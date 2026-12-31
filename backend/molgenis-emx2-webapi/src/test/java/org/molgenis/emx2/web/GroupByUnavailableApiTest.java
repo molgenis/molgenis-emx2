@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.sql.SqlDatabase;
+import org.molgenis.emx2.sql.groupby.GroupBySettings;
 import org.molgenis.emx2.utils.EnvironmentProperty;
 
 @Tag("slow")
@@ -33,6 +34,7 @@ class GroupByUnavailableApiTest extends ApiTestBase {
   private static final String SCHEMA_NAME = GroupByUnavailableApiTest.class.getSimpleName();
   private static final String EVENTS = "Events";
   private static final String KINDS = "Kinds";
+  private static final int PLACES = GroupBySettings.maxConcurrentGroupedCounts();
   private static final String SLOW_GROUP_BY =
       "{ Events_groupBy { _by(path: \\\"kind\\\") { name } } }";
   private static final String WRONG_GROUP_BY =
@@ -74,12 +76,12 @@ class GroupByUnavailableApiTest extends ApiTestBase {
             .statusCode(503);
 
         List<Future<Response>> running = new ArrayList<>();
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < PLACES; i++) {
           running.add(executor.submit(() -> post(SLOW_GROUP_BY)));
         }
-        awaitBlockedQueries(3);
+        awaitBlockedQueries(PLACES);
         assertUnavailable(
-            post("{ Events_groupBy(timeout: 1) { _count } }"), "ran 3 grouped counts");
+            post("{ Events_groupBy(timeout: 1) { _count } }"), "ran " + PLACES + " grouped counts");
         for (Future<Response> groupBy : running) {
           assertUnavailable(groupBy.get(60, TimeUnit.SECONDS), "did not finish within");
         }

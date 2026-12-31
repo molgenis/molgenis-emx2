@@ -37,7 +37,7 @@ Optionally, you can change defaults using either java properties or using env va
 * `MOLGENIS_ADMIN_PW`
 * `MOLGENIS_GROUP_BY_WORK_MEM_MB` // memory in MB that each grouped count may use per sort or hash step before it spills to disk, default 64. See [PostgreSQL settings](#postgresql-settings)
 * `MOLGENIS_GROUP_BY_MAX_TIMEOUT_SECONDS` // the highest time limit in seconds that a grouped count may ask for with its `timeout`, default 600
-* `MOLGENIS_GROUP_BY_MAX_CONCURRENT` // the number of grouped counts that the server runs at once, default 3. A grouped count that arrives when all places are taken waits for at most its time limit, and is refused after that
+* `MOLGENIS_GROUP_BY_MAX_CONCURRENT` // the number of grouped counts that the server runs at once, default 6. A grouped count that arrives when all places are taken waits for at most its time limit, and is refused after that
 * `MOLGENIS_SERVICE_URL` // must be a valid URL with scheme and host, used to reference back to the service in generated links, e.g. in emails, and to recognise requests from the pages of the server itself. Recommended when the server runs behind a reverse proxy, see [Troubleshooting](dev_troubleshooting.md#uploads-and-other-changes-fail-with-cross-site-request-rejected-origin-does-not-match-this-server)
 
 For example:
@@ -56,13 +56,13 @@ MOLGENIS works with the default settings of PostgreSQL. For a server with real d
 | `max_locks_per_transaction` | `1024` | Lets one transaction create or drop a schema with many tables |
 | `max_parallel_workers` | the default of `8`, or the number of cores when that is lower | The number of extra processes that all queries together can use |
 | `work_mem` | the default of `4MB` | The memory per step of a normal query. A grouped count sets its own value |
-| `max_connections` | the default of `100` | MOLGENIS uses at most 13 of them |
+| `max_connections` | the default of `100` | MOLGENIS uses at most 16 of them |
 
 In a container, also give PostgreSQL at least 256 MB of shared memory (`/dev/shm`). Docker gives 64 MB by default, and a parallel query can fail with an error when it needs more. The `docker-compose.yml` file and the Helm chart of MOLGENIS set it.
 
 ## Connections
 
-MOLGENIS keeps 10 connections for normal requests. It adds one for each grouped count that can run at once. That makes 13 by default. When you raise `MOLGENIS_GROUP_BY_MAX_CONCURRENT`, the number grows with it.
+MOLGENIS keeps 10 connections for normal requests. It adds one for each grouped count that can run at once. That makes 16 by default. When you raise `MOLGENIS_GROUP_BY_MAX_CONCURRENT`, the number grows with it.
 
 Connections that wait use little memory. Queries that run at the same time are what a server must be able to carry:
 
@@ -83,7 +83,7 @@ A [grouped count](dev_graphql.md#grouped-counts), a query on `<table>_groupBy`, 
 | `enable_mergejoin` | `off` | A merge join needs sorted rows, and with a composite key PostgreSQL sometimes matches on its first column only |
 | `enable_nestloop` | `off`, except for a grouped count that counts once per set of links | With a filter, PostgreSQL often expects too few rows and then looks them up one by one |
 
-`work_mem` counts per step and per process, and some steps may use twice the value. By default at most 11 processes work for grouped counts: 3 connections and 8 parallel workers. When each of them uses 64 MB, that is 0.7 GB. When you raise `MOLGENIS_GROUP_BY_WORK_MEM_MB` or `MOLGENIS_GROUP_BY_MAX_CONCURRENT`, check that this memory is free.
+`work_mem` counts per step and per process, and some steps may use twice the value. By default at most 14 processes work for grouped counts: 6 connections and 8 parallel workers. When each of them uses 64 MB, that is 0.9 GB. When you raise `MOLGENIS_GROUP_BY_WORK_MEM_MB` or `MOLGENIS_GROUP_BY_MAX_CONCURRENT`, check that this memory is free.
 
 On a machine with 8 GB that runs both MOLGENIS and PostgreSQL, count with 2 GB for `shared_buffers`, about 2.5 GB for Java and 1 GB for grouped counts. The operating system uses the rest to keep files in memory.
 

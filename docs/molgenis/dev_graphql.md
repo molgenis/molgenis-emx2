@@ -1408,7 +1408,7 @@ Read the groups where both names are equal: each gives the count of that dataset
 
 #### Several slow grouped counts
 
-MOLGENIS runs the grouped counts in one GraphQL request one after another. Do you need several slow grouped counts? Send each one in its own request, at the same time. The server runs at most 3 grouped counts at once by default, and the others wait in line.
+MOLGENIS runs the grouped counts in one GraphQL request one after another. Do you need several slow grouped counts? Send each one in its own request, at the same time. The server runs at most 6 grouped counts at once by default, and the others wait in line.
 
 When someone saves rows between two grouped counts, their counts may not match.
 
@@ -1467,7 +1467,7 @@ Its `timeout` argument sets another limit, in whole seconds.
 - No limit may exceed the server maximum, 600 seconds by default. The system administrator sets it with the environment variable `MOLGENIS_GROUP_BY_MAX_TIMEOUT_SECONDS`. A larger value gets an error that gives the maximum.
 - The timeout error names the limit that applied.
 - The timeout error also says that a Manager of the schema or an admin can run the query with a longer limit, up to the server maximum.
-- The server runs at most 3 grouped counts at once, so slow grouped counts do not take every database connection. The system administrator sets the number with the environment variable `MOLGENIS_GROUP_BY_MAX_CONCURRENT`. A grouped count that arrives when the server is busy waits in line, first come first served, for at most its time limit. Once it runs, it gets its full time limit. A grouped count that waited its whole limit is refused with an error that gives the number. Try again later.
+- The server runs at most 6 grouped counts at once by default, so slow grouped counts do not take every database connection. The system administrator sets the number with the environment variable `MOLGENIS_GROUP_BY_MAX_CONCURRENT`. A grouped count that arrives when the server is busy waits in line, first come first served, for at most its time limit. Once it runs, it gets its full time limit. A grouped count that waited its whole limit is refused with an error that gives the number. Try again later.
 - A grouped count that is refused because the server is busy, or that reaches its time limit, answers with HTTP status 503. A grouped count that waited can be sent again later. A grouped count that reached its time limit needs a `filter`, fewer dimensions or a longer `timeout`. Other errors answer with status 400.
 
 ### Fragments

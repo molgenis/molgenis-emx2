@@ -82,6 +82,7 @@ class SqlGroupByQueryTest {
   private static final String THINGS_ONLY_USER = "SqlGroupByQueryTestThingsOnly";
   private static final String COUNT_PEERS_USER = "SqlGroupByQueryTestCountPeers";
   private static final String INHERIT = SCHEMA_NAME + "_inherit";
+  private static final int PLACES = GroupBySettings.maxConcurrentGroupedCounts();
   private static final String VIEWER_USER = "SqlGroupByQueryTestViewer";
   private static final String AGGREGATOR_USER = "SqlGroupByQueryTestAggregator";
   private static final String COUNT_THINGS_USER = "SqlGroupByQueryTestCountThings";
@@ -289,13 +290,15 @@ class SqlGroupByQueryTest {
 
   @Test
   void groupedCountOverTheMaximumNumber_waitsItsTimeLimit_thenIsRefused() throws Exception {
-    whileThreeGroupedCountsRun(
+    whileAllPlacesAreTaken(
         executor -> {
           MolgenisException refused = assertThrows(MolgenisException.class, () -> countPatients(1));
           assertTrue(
               refused
                   .getMessage()
-                  .contains("ran 3 grouped counts for the whole 1 seconds this one waited"),
+                  .contains(
+                      "ran %d grouped counts for the whole 1 seconds this one waited"
+                          .formatted(PLACES)),
               refused.getMessage());
         });
   }
@@ -303,7 +306,7 @@ class SqlGroupByQueryTest {
   @Test
   void groupedCountOverTheMaximumNumber_runsOnceAPlaceIsFree() throws Exception {
     AtomicReference<Future<String>> waiting = new AtomicReference<>();
-    whileThreeGroupedCountsRun(
+    whileAllPlacesAreTaken(
         executor -> {
           waiting.set(executor.submit(() -> countPatients(10)));
           assertThrows(TimeoutException.class, () -> waiting.get().get(1, TimeUnit.SECONDS));
@@ -315,8 +318,10 @@ class SqlGroupByQueryTest {
     void run(ExecutorService executor) throws Exception;
   }
 
-  /** A lock on their base table keeps three grouped counts running until the body is done. */
-  private static void whileThreeGroupedCountsRun(WhileGroupedCountsRun body) throws Exception {
+  /**
+   * A lock on their base table keeps a grouped count running in each place until the body is done.
+   */
+  private static void whileAllPlacesAreTaken(WhileGroupedCountsRun body) throws Exception {
     CountDownLatch locked = new CountDownLatch(1);
     CountDownLatch release = new CountDownLatch(1);
     try (ExecutorService executor = Executors.newCachedThreadPool()) {
@@ -324,7 +329,7 @@ class SqlGroupByQueryTest {
         executor.submit(() -> lockEvents(locked, release));
         assertTrue(locked.await(30, TimeUnit.SECONDS));
         List<Future<String>> running = new ArrayList<>();
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < PLACES; i++) {
           running.add(executor.submit(() -> countRows("Events", 60)));
         }
         awaitBlockedGroupedCounts(running);
@@ -356,7 +361,7 @@ class SqlGroupByQueryTest {
           groupBy.get();
         }
       }
-      assertTrue(System.nanoTime() < deadline, "three grouped counts should wait for the lock");
+      assertTrue(System.nanoTime() < deadline, "all grouped counts should wait for the lock");
       Thread.sleep(50);
     }
   }

@@ -21,7 +21,7 @@ public final class GroupBySettings {
 
   /** Each grouped count uses one database connection. */
   public static int maxConcurrentGroupedCounts() {
-    return setting(MOLGENIS_GROUP_BY_MAX_CONCURRENT, 3);
+    return setting(MOLGENIS_GROUP_BY_MAX_CONCURRENT, 6);
   }
 
   static int maxTimeoutSeconds() {
