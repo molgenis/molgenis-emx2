@@ -25,7 +25,7 @@ public final class DownloadColumns {
     return MG_DRAFT.equals(columnName) || !columnName.startsWith("mg_") || includeSystemColumns;
   }
 
-  public static List<String> withoutHiddenLinks(Table table, List<String> columnNames) {
+  public static List<String> headerWithoutHiddenLinks(Table table, List<String> columnNames) {
     Database database = table.getSchema().getDatabase();
     Set<String> hidden = new HashSet<>();
     Set<String> visible = new HashSet<>();
