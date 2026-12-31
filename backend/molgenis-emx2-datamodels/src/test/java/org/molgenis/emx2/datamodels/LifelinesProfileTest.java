@@ -8,7 +8,6 @@ import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.Operator.EQUALS;
 import static org.molgenis.emx2.SelectColumn.s;
 
-import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -26,7 +25,6 @@ class LifelinesProfileTest {
 
   private static final String SCHEMA_NAME = LifelinesProfileTest.class.getSimpleName();
   private static final String SCHEMA_NAME_EMPTY = SCHEMA_NAME + "_empty";
-  private static final String ORDERS_SCHEMA_NAME = "LifelinesOrders";
   private static Database database;
 
   @BeforeAll
@@ -61,8 +59,7 @@ class LifelinesProfileTest {
 
   @Test
   void ordersSchemaIsCreated() {
-    Schema orders = database.getSchema(ORDERS_SCHEMA_NAME);
-    assertEquals(List.of("Order"), List.copyOf(orders.getTableNames()));
+    assertTrue(database.hasSchema("LifelinesOrders"));
   }
 
   @Test

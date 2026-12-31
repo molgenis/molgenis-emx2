@@ -43,15 +43,27 @@ Who,,,subcohortdeep_group,bool,,true,,,,,,,,,,,,Lifelines,,
 Who,,,subcohortdag3_group,bool,,true,,,,,,,,,,,,Lifelines,,
 Who,,,variants,multiselect,,,,Variant,,,${id},,,,,,,Lifelines,,Variants in which this participant took part
 Order,,,,,,,,,,,,,,,,,,LifelinesOrders,,Selection of variables that a researcher requests
-Order,,,orderNumber,auto_id,1,true,,,,,,,,,"${mg_autoid(format=numbers, length=8)}",,,LifelinesOrders,,
-Order,,,requestId,string,,,,,,,,,,,,,,LifelinesOrders,,Order number as known by Lifelines. Editable and not unique. Sent to the data platform as orderId
+Order,,,orderNumber,auto_id,1,true,,,,,,,,,"${mg_autoid(format=numbers, length=8)}",,,LifelinesOrders,order number,
+Order,,,requestId,string,,,,,,,,,if(requestId && !/^[0-9]+$/.test(requestId)) 'Request id can only contain numbers',,,,,LifelinesOrders,request id,Order number as known by Lifelines. Editable and not unique. Sent to the data platform as orderId
 Order,,,name,string,,,,,,,,,,,,,,LifelinesOrders,,
 Order,,,projectNumber,string,,,,,,,,,,,,,,LifelinesOrders,project number,
 Order,,,state,enum,,true,,,,,,Draft,,,,"Draft,Submitted,Approved,Rejected",,LifelinesOrders,,
-Order,,,contents,json,,true,,,,,,,,,,,,LifelinesOrders,,"Cart: selected variables per assessment, and filters. Holds ids instead of references, so that a refresh of the catalogue never changes an order"
-Order,,,applicationForm,file,,,,,,,,,,,,,,LifelinesOrders,application form,Word or text file to describe the request
-Order,,,user,string,,,,,,,,,,,,,,LifelinesOrders,,
+Order,,,user,string,,true,,,,,,,,,,,,LifelinesOrders,,User name of the researcher who made the order
 Order,,,email,email,,,,,,,,,,,,,,LifelinesOrders,,
-Order,,,creationDate,datetime,,,,,,,,=new Date().toISOString(),,,,,,LifelinesOrders,,
-Order,,,updateDate,datetime,,,,,,,,,,,,,,LifelinesOrders,,
-Order,,,submissionDate,datetime,,,,,,,,,,,,,,LifelinesOrders,,
+Order,,,applicationForm,file,,,,,,,,,,,,,,LifelinesOrders,application form,Word or text file to describe the request
+Order,,,creationDate,date,,true,,,,,,"=new Date().toISOString().substring(0,10)",,,,,,LifelinesOrders,creation date,
+Order,,,updateDate,date,,,,,,,,,,,,,,LifelinesOrders,update date,
+Order,,,submissionDate,date,,,,,,,,,,,,,,LifelinesOrders,submission date,
+Order,,,ageAtBaseline,string_array,,,,,,,,,,,,,,LifelinesOrders,age at baseline,Filter: names of the selected age groups at assessment 1a
+Order,,,ageAtSecondAssessment,string_array,,,,,,,,,,,,,,LifelinesOrders,age at second assessment,Filter: names of the selected age groups at assessment 2a
+Order,,,ageAtThirdAssessment,string_array,,,,,,,,,,,,,,LifelinesOrders,age at third assessment,Filter: names of the selected age groups at assessment 3a
+Order,,,yearOfBirthFrom,int,,,,,,,,,,,,,,LifelinesOrders,year of birth from,Filter: first year of birth. Empty when not limited
+Order,,,yearOfBirthTo,int,,,,,,,,,,,,,,LifelinesOrders,year of birth to,Filter: last year of birth. Empty when not limited
+Order,,,gender,string_array,,,,,,,,,,,,,,LifelinesOrders,,Filter: names of the selected genders
+Order,,,subcohorts,string_array,,,,,,,,,,,,,,LifelinesOrders,,"Filter: selected subcohorts, as the names of their columns in Who"
+Order,,,hiddenAssessments,int_array,,,,,,,,,,,,,,LifelinesOrders,hidden assessments,Filter: ids of the assessments that are hidden in the catalogue
+Order,,,orderLines,refback,,,,Order line,,order,,,,,,,,LifelinesOrders,order lines,Selected cells of the catalogue
+Order line,,,,,,,,,,,,,,,,,,LifelinesOrders,,"Selected cell of the catalogue: a variable in an assessment. Holds ids instead of references, so that a refresh of the catalogue never changes an order"
+Order line,,,order,ref,1,true,,Order,,,,,,,,,,LifelinesOrders,,Order that this line belongs to
+Order line,,,variableId,int,1,true,,,,,,,,,,,,LifelinesOrders,variable id,Id of the Variable in the catalogue
+Order line,,,assessmentId,int,1,true,,,,,,,,,,,,LifelinesOrders,assessment id,Id of the Assessment in the catalogue
