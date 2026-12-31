@@ -1,6 +1,7 @@
 import { describe, assert, test, expect, vi, it } from "vitest";
 import constants from "./constants";
 import {
+  applyComputed,
   applyJsTemplate,
   convertRowToPrimaryKey,
   deepClone,
@@ -11,7 +12,7 @@ import {
   getKeyValue,
 } from "./utils";
 import { contactsMetadata, resourcesMetadata } from "./mockDatasets";
-import { CellValueType } from "metadata-utils/src/types";
+import { CellValueType, ITableMetaData } from "metadata-utils/src/types";
 
 vi.mock("../client/client", () => {
   // For use with convertRowToPrimaryKey
@@ -224,5 +225,24 @@ describe("applyJsTemplate", () => {
     const labelTemplate = "${nonExistantField}";
     const result = applyJsTemplate(object, labelTemplate);
     expect(result).toEqual("someid");
+  });
+});
+
+describe("applyComputed", () => {
+  test("binds mg_form to false outside the form", () => {
+    const metadata = {
+      id: "Patient",
+      columns: [
+        { id: "id", columnType: "STRING" },
+        {
+          id: "source",
+          columnType: "STRING",
+          computed: "mg_form ? 'form' : 'upload'",
+        },
+      ],
+    } as ITableMetaData;
+    expect(applyComputed([{ id: "p1" }], metadata)).toEqual([
+      { id: "p1", source: "upload" },
+    ]);
   });
 });

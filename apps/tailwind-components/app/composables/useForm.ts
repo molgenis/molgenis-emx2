@@ -100,6 +100,7 @@ export default function useForm(
     try {
       computedFunction = new Function(
         "simplePostClient",
+        "mg_form",
         params.join(", "),
         "return eval(`" + column.computed.replaceAll("`", "\\`") + "`)"
       );
@@ -113,6 +114,7 @@ export default function useForm(
         return {
           value: computedFunction.apply(null, [
             simplePostClient,
+            true,
             ...params.map(getValue),
           ]),
         };
@@ -149,13 +151,14 @@ export default function useForm(
 
     const paramsString = params.join(", ");
     const visibilityFunction = new Function(
+      "mg_form",
       paramsString,
       "return " + cleanExpression
     );
 
     // use function with apply to pass parameters dynamically while keeping reactivity
     acc[column.id] = computed(
-      () => !!visibilityFunction.apply(null, params.map(getValue))
+      () => !!visibilityFunction.apply(null, [true, ...params.map(getValue)])
     );
 
     return acc;
@@ -179,11 +182,12 @@ export default function useForm(
           extractParamsFromExpression(requiredExpression);
         const paramsString = params.join(", ");
         const requiredFunction = new Function(
+          "mg_form",
           paramsString,
           "return eval(`" + cleanExpression + "`)"
         );
         acc[column.id] = computed(
-          () => !!requiredFunction.apply(null, params.map(getValue))
+          () => !!requiredFunction.apply(null, [true, ...params.map(getValue)])
         );
       } catch (e) {
         console.error(

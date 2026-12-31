@@ -13,6 +13,7 @@ import {
   buildGraphqlFilter,
   isInvalidBigInt,
   readableStringArray,
+  isColumnVisible,
 } from "./formUtils";
 import {
   columnValue,
@@ -612,6 +613,37 @@ describe("removeKeyColumns", () => {
     const rowData = { some: "Data", key: "primaryKey" };
     const result = removeKeyColumns(metadata, rowData);
     expect(result).toEqual({ some: "Data" });
+  });
+});
+
+describe("mg_form", () => {
+  const metadata = {
+    id: "Patient",
+    columns: [
+      { id: "id", label: "id", columnType: "STRING" },
+      {
+        id: "registryCode",
+        label: "registry code",
+        columnType: "STRING",
+        visible: "!mg_form",
+        required: true,
+      },
+      {
+        id: "formNote",
+        label: "form note",
+        columnType: "STRING",
+        visible: "mg_form",
+      },
+    ],
+  } as ITableMetaData;
+
+  test("isColumnVisible binds mg_form to true", () => {
+    expect(isColumnVisible(metadata.columns[1], {}, metadata)).toBe(false);
+    expect(isColumnVisible(metadata.columns[2], {}, metadata)).toBe(true);
+  });
+
+  test("a required field hidden in the form gives no error", () => {
+    expect(getRowErrors(metadata, { id: "p1" })).toEqual({});
   });
 });
 

@@ -1009,6 +1009,68 @@ describe("useForm", () => {
     });
   });
 
+  describe("mg_form", () => {
+    const patientMetadata = ref<ITableMetaData>({
+      id: "Patient",
+      label: "Patient",
+      schemaId: "test",
+      tableType: "DATA",
+      columns: [
+        { columnType: "STRING", id: "id", label: "id", key: 1 },
+        {
+          columnType: "STRING",
+          id: "registryCode",
+          label: "registry code",
+          visible: "!mg_form",
+          required: true,
+        },
+        {
+          columnType: "STRING",
+          id: "formNote",
+          label: "form note",
+          visible: "mg_form",
+          required: "mg_form",
+        },
+        {
+          columnType: "STRING",
+          id: "source",
+          label: "source",
+          computed: "mg_form ? 'form' : 'upload'",
+        },
+      ],
+    });
+
+    test("hides a field whose visible expression is !mg_form", () => {
+      const formValues = ref<Record<string, columnValue>>({ id: "p1" });
+      const { visibleColumns } = useForm(patientMetadata, formValues);
+      expect(visibleColumns.value.map((column) => column.id)).toEqual([
+        "id",
+        "formNote",
+        "source",
+      ]);
+    });
+
+    test("binds mg_form to true in required and computed expressions", () => {
+      const formValues = ref<Record<string, columnValue>>({ id: "p1" });
+      const { requiredMap, getValue } = useForm(patientMetadata, formValues);
+      expect(requiredMap["formNote"].value).toBe(true);
+      expect(getValue("source")).toBe("form");
+    });
+
+    test("a required field hidden in the form does not block the save", () => {
+      const formValues = ref<Record<string, columnValue>>({
+        id: "p1",
+        formNote: "note",
+      });
+      const { visibleColumnErrors, isValid } = useForm(
+        patientMetadata,
+        formValues
+      );
+      expect(isValid()).toBe(true);
+      expect(visibleColumnErrors.value.registryCode).toBeUndefined();
+    });
+  });
+
   describe("computed columns", () => {
     const computedMetadata = ref<ITableMetaData>({
       id: "persons",

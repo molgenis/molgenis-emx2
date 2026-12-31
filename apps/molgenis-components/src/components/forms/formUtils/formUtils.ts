@@ -328,10 +328,12 @@ function getColumnValidationError(
 export function executeExpression(
   expression: string,
   values: recordValue | undefined,
-  tableMetaData: ITableMetaData
+  tableMetaData: ITableMetaData,
+  isForm: boolean = true
 ) {
   //make sure all columns have keys to prevent reference errors
   const copy: Record<string, columnValue> = deepClone(values);
+  copy.mg_form = isForm;
   tableMetaData.columns.forEach((column: IColumn) => {
     if (!copy.hasOwnProperty(column.id)) {
       copy[column.id] = null;
