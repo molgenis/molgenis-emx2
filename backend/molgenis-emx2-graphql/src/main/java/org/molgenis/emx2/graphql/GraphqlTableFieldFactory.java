@@ -136,7 +136,7 @@ public class GraphqlTableFieldFactory {
       tableTypes.put(tableObjectType, GraphQLTypeReference.typeRef(tableObjectType));
       // build the object
       GraphQLObjectType.Builder tableBuilder = GraphQLObjectType.newObject().name(tableObjectType);
-      for (Column col : table.getColumnsIncludingSubclassesExcludingHeadings()) {
+      for (Column col : table.getColumnsIncludingSubclassesAndModulesExcludingHeadings()) {
         createTableField(col, tableBuilder);
       }
       tableTypes.put(tableObjectType, tableBuilder.build());
@@ -768,7 +768,7 @@ public class GraphqlTableFieldFactory {
     }
     Map<String, Column> columnIdentifierMap =
         table != null
-            ? table.getColumnsIncludingSubclasses().stream()
+            ? table.getColumnsIncludingSubclassesAndModulesExcludingHeadings().stream()
                 .collect(
                     Collectors.toMap(
                         Column::getIdentifier,
@@ -1016,7 +1016,7 @@ public class GraphqlTableFieldFactory {
       rowInputTypes.put(rowInputType, GraphQLTypeReference.typeRef(rowInputType + INPUT));
       GraphQLInputObjectType.Builder inputBuilder =
           GraphQLInputObjectType.newInputObject().name(rowInputType + INPUT);
-      for (Column col : table.getColumnsIncludingSubclassesExcludingHeadings()) {
+      for (Column col : table.getColumnsIncludingSubclassesAndModulesExcludingHeadings()) {
         GraphQLInputType type;
         if (col.isReference()) {
           if (col.isRef()) {

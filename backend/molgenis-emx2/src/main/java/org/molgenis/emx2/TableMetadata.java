@@ -875,6 +875,24 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
     return modules.stream().filter(module -> active.contains(module.getTableName())).toList();
   }
 
+  /** The columns of the module tables, which a root or subclass row reads and writes as its own. */
+  public List<Column> getColumnsOfModules() {
+    if (getTableType() == TableType.MODULE) {
+      return List.of();
+    }
+    return getModuleTables().stream()
+        .flatMap(module -> module.getNonInheritedColumns().stream())
+        .filter(column -> !column.isHeading())
+        .toList();
+  }
+
+  public List<Column> getColumnsIncludingSubclassesAndModulesExcludingHeadings() {
+    return Stream.concat(
+            getColumnsIncludingSubclassesExcludingHeadings().stream(),
+            getColumnsOfModules().stream())
+        .toList();
+  }
+
   /** The columns of type MODULE or MODULE_ARRAY, in which a row selects its modules. */
   public List<Column> getModuleColumns() {
     return getColumns().stream().filter(column -> column.getColumnType().isModule()).toList();

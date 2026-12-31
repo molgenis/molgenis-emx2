@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jooq.*;
 import org.jooq.Record;
 import org.jooq.Result;
@@ -39,8 +40,12 @@ public class SqlRoleManager {
    */
   private static final String RLS_ROLE_PREFIX = "RLS_";
 
+  private static final String SELECT = "SELECT";
+  private static final String INSERT = "INSERT";
+  private static final String UPDATE = "UPDATE";
+
   enum RlsPolicy {
-    SELECT_BYPASS("mg_roles_select_bypass", "SELECT"),
+    SELECT_BYPASS("mg_roles_select_bypass", SELECT),
     EDIT_BYPASS("mg_roles_edit_bypass", "ALL"),
     TABLE_GRANT_BYPASS("mg_roles_table_grant_bypass", "ALL"),
     ROW_MATCH("mg_roles_row_match", "ALL");
@@ -251,6 +256,7 @@ public class SqlRoleManager {
             }
             applyPgGrants(jooq, schemaName, fullRole, tableInTreeName, permission);
           }
+          mirrorRootGrantsOnModules(jooq, schemaName, tableMetadata);
           if (isRowLevel) {
             enableRowLevelSecurityOnTree(jooq, schemaName, tableMetadata);
           } else {
@@ -289,6 +295,7 @@ public class SqlRoleManager {
               revokeAll(jooq, jooqTable, name(rlsFullRole));
             }
           }
+          mirrorRootGrantsOnModules(jooq, schemaName, tableMetadata);
           disableRowLevelSecurityIfUnused(jooq, schemaName, tableMetadata);
         });
     database.getListener().onSchemaChange();
@@ -308,6 +315,81 @@ public class SqlRoleManager {
               + "' instead. Permissions on root tables propagate to all subclasses.");
     }
     return meta;
+  }
+
+  /** Gives a module table created after the grants the same access as the others. */
+  void extendPermissionsToModule(DSLContext jooq, TableMetadata module) {
+    TableMetadata root = module.getRootTable();
+    String schemaName = root.getSchemaName();
+    mirrorRootGrants(jooq, schemaName, root, module);
+    if (hasRowLevelSecurity(jooq, schemaName, root.getTableName())) {
+      enableRowLevelSecurityOnTable(
+          jooq, schemaName, module.getTableName(), rowRoleMatchViaRoot(schemaName, root, module));
+    }
+  }
+
+  private void mirrorRootGrantsOnModules(DSLContext jooq, String schemaName, TableMetadata root) {
+    root.getModuleTables().forEach(module -> mirrorRootGrants(jooq, schemaName, root, module));
+  }
+
+  private void mirrorRootGrants(
+      DSLContext jooq, String schemaName, TableMetadata root, TableMetadata module) {
+    Table<?> moduleTable = table(name(schemaName, module.getTableName()));
+    customRoleGrants(jooq, schemaName, module.getTableName())
+        .keySet()
+        .forEach(role -> revokeAll(jooq, moduleTable, name(role)));
+    customRoleGrants(jooq, schemaName, root.getTableName())
+        .forEach(
+            (role, privileges) ->
+                applyPgGrants(
+                    jooq,
+                    schemaName,
+                    role,
+                    module.getTableName(),
+                    modulePermission(module.getTableName(), privileges)));
+  }
+
+  /** Whoever can change a root row can add, change and remove its module rows. */
+  private static TablePermission modulePermission(String moduleName, Set<String> onRoot) {
+    boolean canUpdate = onRoot.contains(UPDATE);
+    return new TablePermission(moduleName)
+        .select(onRoot.contains(SELECT) ? true : null)
+        .insert(canUpdate || onRoot.contains(INSERT) ? true : null)
+        .update(canUpdate ? true : null)
+        .delete(canUpdate ? true : null);
+  }
+
+  private Map<String, Set<String>> customRoleGrants(
+      DSLContext jooq, String schemaName, String tableName) {
+    List<String> systemRoles =
+        Arrays.stream(Privileges.values())
+            .map(p -> fullRoleName(schemaName, p.toString()))
+            .toList();
+    return jooq
+        .fetch(
+            """
+                SELECT r.rolname, ace.privilege_type
+                FROM pg_class c
+                CROSS JOIN LATERAL aclexplode(c.relacl) ace
+                JOIN pg_roles r ON r.oid = ace.grantee
+                WHERE c.oid = {0}::regclass AND starts_with(r.rolname, {1})""",
+            inline(jooq.render(name(schemaName, tableName))), inline(rolePrefix(schemaName)))
+        .stream()
+        .filter(grant -> !systemRoles.contains(grant.get(ROLNAME, String.class)))
+        .collect(
+            Collectors.groupingBy(
+                grant -> grant.get(ROLNAME, String.class),
+                Collectors.mapping(
+                    grant -> grant.get("privilege_type", String.class), Collectors.toSet())));
+  }
+
+  private static boolean hasRowLevelSecurity(DSLContext jooq, String schemaName, String tableName) {
+    return jooq.fetchExists(
+        jooq.selectOne()
+            .from("pg_class")
+            .where(
+                "oid = {0}::regclass AND relrowsecurity",
+                inline(jooq.render(name(schemaName, tableName)))));
   }
 
   private static void applyPgGrants(
@@ -357,7 +439,9 @@ public class SqlRoleManager {
   private void enableRowLevelSecurityOnTree(
       DSLContext jooq, String schemaName, TableMetadata root) {
     enableRowLevelSecurityOnTable(jooq, schemaName, root.getTableName(), rowRoleMatch(schemaName));
-    for (TableMetadata subclass : root.getSubclassTables()) {
+    for (TableMetadata subclass :
+        Stream.concat(root.getSubclassTables().stream(), root.getModuleTables().stream())
+            .toList()) {
       enableRowLevelSecurityOnTable(
           jooq,
           schemaName,
@@ -389,7 +473,7 @@ public class SqlRoleManager {
             + " USING ("
             + expression
             + ")";
-    if (!"SELECT".equals(policy.command)) {
+    if (!SELECT.equals(policy.command)) {
       sql += " WITH CHECK (" + expression + ")";
     }
     jooq.execute(sql, jooqTable);
@@ -414,7 +498,9 @@ public class SqlRoleManager {
     if (anyRlsGrantRemains) {
       return;
     }
-    for (TableMetadata tableInTree : root.getInheritanceTree()) {
+    for (TableMetadata tableInTree :
+        Stream.concat(root.getInheritanceTree().stream(), root.getModuleTables().stream())
+            .toList()) {
       Table<?> jooqTable = table(name(schemaName, tableInTree.getTableName()));
       dropRlsPolicies(jooq, jooqTable);
       jooq.execute("ALTER TABLE {0} DISABLE ROW LEVEL SECURITY", jooqTable);
@@ -476,7 +562,10 @@ public class SqlRoleManager {
                 .map(
                     pkeyField ->
                         field(name("root_row", pkeyField.getName()))
-                            .eq(field(name(pkeyField.getName()))))
+                            .eq(
+                                field(
+                                    name(
+                                        schemaName, subclass.getTableName(), pkeyField.getName()))))
                 .toList());
 
     return exists(

@@ -136,6 +136,11 @@ public class SqlSchemaMetadata extends SchemaMetadata {
                 SqlTableMetadata.validateColumnIdentifiersAreUnique(result);
                 sm.tables.put(table.getTableName(), result);
                 executeCreateTable(((SqlDatabase) database).getJooq(), result);
+                if (TableType.MODULE.equals(result.getTableType())) {
+                  ((SqlDatabase) database)
+                      .getRoleManager()
+                      .extendPermissionsToModule(((SqlDatabase) database).getJooq(), result);
+                }
               }
               sync(sm);
             });
