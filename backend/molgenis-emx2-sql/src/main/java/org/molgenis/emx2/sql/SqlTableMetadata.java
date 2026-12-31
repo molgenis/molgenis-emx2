@@ -135,6 +135,7 @@ class SqlTableMetadata extends TableMetadata {
     long start = System.currentTimeMillis();
     String oldName = getTableName();
     if (!getTableName().equals(newName)) {
+      ModuleChangeRules.refuseRename(this);
       List<MetadataUtils.TableRef> children =
           MetadataUtils.getInheritingChildren(getJooq(), getSchemaName(), getTableName());
       if (!children.isEmpty()) {
@@ -298,6 +299,7 @@ class SqlTableMetadata extends TableMetadata {
       newColumn.setRequired(true);
     }
 
+    ModuleChangeRules.requireSameKindOfColumn(oldColumn, newColumn);
     validateDisplay(newColumn);
     validateModuleFamily(newColumn);
     validateColumn(newColumn);
@@ -389,6 +391,8 @@ class SqlTableMetadata extends TableMetadata {
     if (column == null) {
       throw new MolgenisException("Drop column " + name + " failed: column does not exist");
     }
+
+    ModuleChangeRules.requireNoSelections(column, getJooq());
 
     long start = System.currentTimeMillis();
     getDatabase()
@@ -530,6 +534,12 @@ class SqlTableMetadata extends TableMetadata {
 
   @Override
   public void drop() {
+    ModuleChangeRules.requireDroppable(this);
+    dropUnchecked();
+  }
+
+  /** For a module that goes together with its root, so nothing is left that names it. */
+  void dropUnchecked() {
     long start = System.currentTimeMillis();
     getDatabase().tx(db -> dropTransaction(db, getSchemaName(), getTableName()));
     getDatabase().getListener().schemaChanged(getSchemaName());

@@ -348,7 +348,7 @@ public class SqlSchema implements Schema {
     for (TableMetadata mergeTable : mergeTableList) {
       // idempotent so we only drop if exists
       if (mergeTable.isDrop() && targetSchema.getTableMetadata(mergeTable.getOldName()) != null) {
-        targetSchema.getTableMetadata(mergeTable.getOldName()).drop();
+        dropMergedTable(targetSchema, mergeSchema, mergeTable.getOldName());
       }
     }
 
@@ -356,6 +356,22 @@ public class SqlSchema implements Schema {
     if (!mergeSchema.getSettings().isEmpty()) {
       targetSchema.setSettings(mergeSchema.getSettings());
     }
+  }
+
+  private static void dropMergedTable(
+      SqlSchemaMetadata targetSchema, SchemaMetadata mergeSchema, String tableName) {
+    SqlTableMetadata target = targetSchema.getTableMetadata(tableName);
+    if (target.getTableType() == TableType.MODULE
+        && isDropped(mergeSchema, target.getRootTable().getTableName())) {
+      target.dropUnchecked();
+    } else {
+      target.drop();
+    }
+  }
+
+  private static boolean isDropped(SchemaMetadata mergeSchema, String tableName) {
+    TableMetadata table = mergeSchema.getTableMetadata(tableName);
+    return table != null && table.isDrop();
   }
 
   @Override

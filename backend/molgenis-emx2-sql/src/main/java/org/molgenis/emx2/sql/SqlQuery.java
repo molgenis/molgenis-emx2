@@ -13,7 +13,6 @@ import java.util.*;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import java.util.stream.Stream;
 import org.jetbrains.annotations.NotNull;
 import org.jooq.*;
 import org.jooq.Record;
@@ -140,7 +139,7 @@ public class SqlQuery extends QueryBean {
     // will generally be all you need
     if (select.getColumnNames().isEmpty()) {
       for (Column c :
-          Stream.concat(table.getColumns().stream(), table.getColumnsOfModules().stream())
+          table.getColumnsIncludingModules().stream()
               .filter(
                   column ->
                       Arrays.stream(options).noneMatch(option -> option == EXCLUDE_MG_COLUMNS)
@@ -335,7 +334,7 @@ public class SqlQuery extends QueryBean {
     } else {
       // select all on root level as default
       if (select.getSubselect().isEmpty()) {
-        Stream.concat(table.getColumns().stream(), table.getColumnsOfModules().stream())
+        table.getColumnsIncludingModules().stream()
             .filter(c -> !c.isHeading())
             .forEach(c -> select.select(c.getName()));
       }

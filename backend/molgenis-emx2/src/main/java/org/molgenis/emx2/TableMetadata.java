@@ -217,7 +217,7 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
 
   public List<Column> getDownloadColumnNames() {
     List<Column> list = new ArrayList<>();
-    for (Column column : getColumns()) {
+    for (Column column : getColumnsIncludingModules()) {
       if (!column.isHeading()) {
         if (column.isFile()) {
           list.add(column(column.getName()));
@@ -884,6 +884,11 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
         .flatMap(module -> module.getNonInheritedColumns().stream())
         .filter(column -> !column.isHeading())
         .toList();
+  }
+
+  /** The columns a row of this table has: its own, inherited ones and those of module tables. */
+  public List<Column> getColumnsIncludingModules() {
+    return Stream.concat(getColumns().stream(), getColumnsOfModules().stream()).toList();
   }
 
   public List<Column> getColumnsIncludingSubclassesAndModulesExcludingHeadings() {
