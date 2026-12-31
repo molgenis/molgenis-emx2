@@ -123,6 +123,12 @@ export function displayOptions(columnType?: string): readonly ColumnDisplay[] {
   return displays.filter((display) => display !== refused);
 }
 
+function hasAllowedValues(columnType?: string): boolean {
+  return ["ENUM", "ENUM_ARRAY", "MODULE", "MODULE_ARRAY"].includes(
+    columnType ?? ""
+  );
+}
+
 function cleanValues(column: EditorColumn): void {
   if (
     column.display &&
@@ -130,7 +136,7 @@ function cleanValues(column: EditorColumn): void {
   ) {
     delete column.display;
   }
-  if (!["ENUM", "ENUM_ARRAY"].includes(column.columnType ?? "")) {
+  if (!hasAllowedValues(column.columnType)) {
     delete column.allowedValues;
   } else if (column.allowedValues) {
     column.allowedValues = column.allowedValues
