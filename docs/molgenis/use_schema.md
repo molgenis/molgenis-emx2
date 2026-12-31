@@ -556,6 +556,8 @@ The rules for a model are:
 - A `module` or `module_array` column keeps its type. No other column can become one. You cannot drop it while a row selects a module in it.
 - You can remove a name from `allowedValues`. Rows that selected the module keep their data.
 - You write a module through its root table or a subclass. MOLGENIS refuses a direct write to the module table.
+- A column name is unique across a root table, its subclasses and its modules.
+- You cannot filter, sort or search on module columns yet.
 
 A download has no file for a module. The file of the root table and of each subclass holds the module columns. Put the module columns in these files when you upload.
 

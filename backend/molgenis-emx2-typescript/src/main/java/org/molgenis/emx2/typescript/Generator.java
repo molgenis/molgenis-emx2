@@ -93,13 +93,12 @@ public class Generator {
 
       Set<String> seenColumns = new LinkedHashSet<>();
       for (Column column : table.getColumnsIncludingSubclasses()) {
-        String columnName = convertToCamelCase(column.getName());
-        if (shouldSkipColumn(column, seenColumns, columnName)) {
-          continue;
+        writeField(writer, schema, column, seenColumns, column.isRequired());
+      }
+      if (table.getInheritNames().isEmpty()) {
+        for (Column column : table.getColumnsOfModules()) {
+          writeField(writer, schema, column, seenColumns, false);
         }
-        String fieldValue = toTypeScriptInterfaceFieldValue(schema, column);
-        String optional = column.isRequired() ? "" : "?";
-        writer.println(String.format("    %s%s: %s;", columnName, optional, fieldValue));
       }
       writer.println("}");
       writer.println("");
@@ -114,6 +113,16 @@ public class Generator {
     writer.println("");
     writer.flush();
     writer.close();
+  }
+
+  private void writeField(
+      PrintWriter writer, Schema schema, Column column, Set<String> seenColumns, boolean required) {
+    String columnName = convertToCamelCase(column.getName());
+    if (!shouldSkipColumn(column, seenColumns, columnName)) {
+      String fieldValue = toTypeScriptInterfaceFieldValue(schema, column);
+      String optional = required ? "" : "?";
+      writer.println(String.format("    %s%s: %s;", columnName, optional, fieldValue));
+    }
   }
 
   private boolean shouldSkipColumn(Column column, Set<String> seenColumns, String columnName) {
