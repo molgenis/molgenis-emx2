@@ -1,4 +1,4 @@
-if (.role == "Range" or .role == "Aggregator")
+if (.isCountRounded)
     {
         "resultCountDescription" : {
             "minRange" : .count - 9,
