@@ -262,7 +262,7 @@ public final class Migrations {
             executeMigrationFile(
                 tdb,
                 "migration41.sql",
-                "add table_metadata.table_indexes and column_metadata.groupBreaks for the cube, and let PostgreSQL run the ontology functions once per query");
+                "add table_metadata.table_indexes and column_metadata.groupBreaks for grouped counts, and let PostgreSQL run the ontology functions once per query");
           }
 
           // if success, update version to SOFTWARE_DATABASE_VERSION

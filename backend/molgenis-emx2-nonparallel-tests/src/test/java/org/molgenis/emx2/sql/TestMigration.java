@@ -146,21 +146,22 @@ public class TestMigration {
   }
 
   @Test
-  void migration41AddsTheCubeColumnsAndRerunIsHarmless() {
+  void migration41AddsTheGroupedCountColumnsAndRerunIsHarmless() {
     SqlDatabase sqlDatabase = (SqlDatabase) TestDatabaseFactory.getTestDatabase();
     DSLContext jooq = sqlDatabase.getJooq();
     jooq.execute("ALTER TABLE \"MOLGENIS\".table_metadata DROP COLUMN table_indexes");
     jooq.execute("ALTER TABLE \"MOLGENIS\".column_metadata DROP COLUMN \"groupBreaks\"");
-    assertEquals(List.of(), cubeColumns(jooq));
+    assertEquals(List.of(), groupByColumns(jooq));
 
-    executeMigrationFile(sqlDatabase, "migration41.sql", "add the cube columns");
-    executeMigrationFile(sqlDatabase, "migration41.sql", "add the cube columns");
+    executeMigrationFile(sqlDatabase, "migration41.sql", "add the grouped count columns");
+    executeMigrationFile(sqlDatabase, "migration41.sql", "add the grouped count columns");
 
     assertEquals(
-        List.of("column_metadata.groupBreaks", "table_metadata.table_indexes"), cubeColumns(jooq));
+        List.of("column_metadata.groupBreaks", "table_metadata.table_indexes"),
+        groupByColumns(jooq));
   }
 
-  private static List<String> cubeColumns(DSLContext jooq) {
+  private static List<String> groupByColumns(DSLContext jooq) {
     return jooq.resultQuery(
             "SELECT table_name || '.' || column_name AS name FROM information_schema.columns"
                 + " WHERE table_schema = 'MOLGENIS' AND udt_name = '_varchar'"

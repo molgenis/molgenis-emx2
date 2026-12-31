@@ -946,7 +946,9 @@ describe("count error display", () => {
         hasCountError: true,
       },
     });
-    expect(wrapper.text()).toContain("Couldn't load options for this filter");
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      "Couldn't load options for this filter."
+    );
     expect(wrapper.findComponent(TreeNode).exists()).toBe(false);
   });
 

@@ -214,9 +214,11 @@ class SqlLinkVisibilityTest {
             role, schema -> schema.query("Variants_agg", s(aggregate, s(stored))).retrieveJSON());
       }
     }
+    SelectColumn person = s(FINDING, s(PERSON, s(ID)));
     assertRefused(
         role,
-        schema -> schema.query("Reports_groupBy", s("count"), s("finding.person")).retrieveJSON());
+        "on table 'People'",
+        schema -> schema.groupBy(REPORTS).select(s("_count"), person).retrieveJSON());
     assertRefused(role, schema -> schema.query(REPORTS, s("finding.person_agg")).retrieveJSON());
     SelectColumn searchText = s(TEXT_SEARCH_COLUMN_NAME + "_agg");
     assertRefused(role, schema -> schema.query(VARIANTS, searchText).retrieveJSON());
@@ -256,8 +258,8 @@ class SqlLinkVisibilityTest {
     assertEquals(List.of("v2"), found(role, "200"));
     assertEquals(List.of(), jsonIds(role, VARIANTS, f(ID, TEXT_SEARCH, "ann")));
     assertEquals(List.of("v1"), jsonIds(role, VARIANTS, f(ID, TEXT_SEARCH, "v1")));
-    String cube = as(role, schema -> cubeOfFound(schema, "ann"));
-    assertFalse(cube.contains("100"), cube);
+    String groupBy = as(role, schema -> groupByOfFound(schema, "ann"));
+    assertFalse(groupBy.contains("100"), groupBy);
   }
 
   @Test
@@ -292,9 +294,9 @@ class SqlLinkVisibilityTest {
   }
 
   @Test
-  void aCubeCountsPeopleInARegion_withViewerOnVariantsOnly() {
+  void aGroupedCount_countsPeopleInARegion_withViewerOnVariantsOnly() {
     Filter inRegion = f(FINDINGS_FIELD, f(VARIANT, f(POSITION, BETWEEN, 50, 150)));
-    String count = as(ONLY_VARIANTS, schema -> cube(schema, PEOPLE, "_count", inRegion));
+    String count = as(ONLY_VARIANTS, schema -> groupBy(schema, PEOPLE, "_count", inRegion));
     assertTrue(count.contains("\"_count\":1}"), count);
   }
 
@@ -316,32 +318,32 @@ class SqlLinkVisibilityTest {
 
   @ParameterizedTest
   @ValueSource(strings = {"Exists", "Range", "Aggregator", "Count"})
-  void aCubeRefusesAFilterOnTheKey_andCountsThroughTheLink(String role) {
+  void aGroupedCountRefusesAFilterOnTheKey_andCountsThroughTheLink(String role) {
     for (Filter filter :
         List.of(
             f(CARRIERS, EQUALS, "ann"),
             f(CARRIERS, f(ID, EQUALS, "ann")),
             f(FIRST_CARRIER, f(ID, EQUALS, "ann")),
             f(TEXT_SEARCH_COLUMN_NAME, LIKE, "ann"))) {
-      assertRefused(role, schema -> cube(schema, VARIANTS, "_exists", filter));
+      assertRefused(role, schema -> groupBy(schema, VARIANTS, "_exists", filter));
     }
     assertRefused(
-        role, schema -> cube(schema, REPORTS, "_exists", f(FINDING, f(PERSON, EQUALS, "ann"))));
+        role, schema -> groupBy(schema, REPORTS, "_exists", f(FINDING, f(PERSON, EQUALS, "ann"))));
     Filter inRegion = f(VARIANTS_FIELD, f(POSITION, BETWEEN, 50, 150));
-    String exists = as(role, schema -> cube(schema, PEOPLE, "_exists", inRegion));
+    String exists = as(role, schema -> groupBy(schema, PEOPLE, "_exists", inRegion));
     assertTrue(exists.contains("true"), exists);
     if (!"Exists".equals(role)) {
-      String count = as(role, schema -> cube(schema, PEOPLE, "_count", inRegion));
+      String count = as(role, schema -> groupBy(schema, PEOPLE, "_count", inRegion));
       assertTrue(count.contains("Count".equals(role) ? "1}" : "10}"), count);
     }
   }
 
-  private static String cube(Schema schema, String table, String field, Filter filter) {
-    return schema.cube(table).select(s(field)).where(filter).retrieveJSON().replace(" ", "");
+  private static String groupBy(Schema schema, String table, String field, Filter filter) {
+    return schema.groupBy(table).select(s(field)).where(filter).retrieveJSON().replace(" ", "");
   }
 
-  private static String cubeOfFound(Schema schema, String term) {
-    return schema.cube(VARIANTS).select(s("_exists"), s(POSITION)).search(term).retrieveJSON();
+  private static String groupByOfFound(Schema schema, String term) {
+    return schema.groupBy(VARIANTS).select(s("_exists"), s(POSITION)).search(term).retrieveJSON();
   }
 
   private static List<String> found(String user, String term) {
@@ -362,8 +364,12 @@ class SqlLinkVisibilityTest {
   }
 
   private static void assertRefused(String user, Function<Schema, Object> query) {
+    assertRefused(user, "VIEWER", query);
+  }
+
+  private static void assertRefused(String user, String reason, Function<Schema, Object> query) {
     MolgenisException exception = assertThrows(MolgenisException.class, () -> as(user, query));
-    assertTrue(exception.getMessage().contains("VIEWER"), exception.getMessage());
+    assertTrue(exception.getMessage().contains(reason), exception.getMessage());
   }
 
   private static List<String> idsInEachWay(String user, String table, Filter filter) {

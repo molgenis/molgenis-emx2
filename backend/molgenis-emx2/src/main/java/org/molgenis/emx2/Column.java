@@ -47,7 +47,7 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
   private Semantic[] semantics = null; // absolute IRI or prefixed name
   private String[] profiles = null; // comma-separated strings
   private String[] allowedValues = null; // permitted values of ENUM/ENUM_ARRAY, in order
-  private String[] groupBreaks = null; // where a cube starts a new group, or one period
+  private String[] groupBreaks = null; // where a grouped count starts a new group, or one period
   private ColumnDisplay display = null;
 
   private Boolean readonly = false;
@@ -139,7 +139,9 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
     return this;
   }
 
-  /** The values where a cube starts a new group, such as 18 and 65, or one period: 5 years. */
+  /**
+   * The values where a grouped count starts a new group, such as 18 and 65, or one period: 5 years.
+   */
   public String[] getGroupBreaks() {
     return groupBreaks;
   }

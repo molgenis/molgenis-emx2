@@ -21,7 +21,7 @@ import org.jooq.conf.Settings;
 import org.jooq.exception.DataAccessException;
 import org.jooq.impl.DSL;
 import org.molgenis.emx2.*;
-import org.molgenis.emx2.sql.cube.CubeSettings;
+import org.molgenis.emx2.sql.groupby.GroupBySettings;
 import org.molgenis.emx2.utils.EnvironmentProperty;
 import org.molgenis.emx2.utils.generator.SnowflakeIdGenerator;
 import org.slf4j.Logger;
@@ -36,7 +36,7 @@ public class SqlDatabase extends HasSettings<Database> implements Database {
 
   public static final String WITH = "with {} = {} ";
   public static final int MAX_EXECUTION_TIME_IN_SECONDS = 10;
-  private static final int CONNECTIONS_WITHOUT_CUBES = 10;
+  private static final int CONNECTIONS_WITHOUT_GROUPED_COUNTS = 10;
   public static final int MAX_EXECUTION_TIME_IN_SECONDS_PROLONGED = 60;
   private static final Settings DEFAULT_JOOQ_SETTINGS =
       new Settings().withQueryTimeout(MAX_EXECUTION_TIME_IN_SECONDS);
@@ -174,8 +174,9 @@ public class SqlDatabase extends HasSettings<Database> implements Database {
       dataSource.setJdbcUrl(url);
       dataSource.setUsername(postgresUser);
       dataSource.setPassword(pass);
-      dataSource.setMinimumIdle(CONNECTIONS_WITHOUT_CUBES);
-      dataSource.setMaximumPoolSize(CONNECTIONS_WITHOUT_CUBES + CubeSettings.maxConcurrentCubes());
+      dataSource.setMinimumIdle(CONNECTIONS_WITHOUT_GROUPED_COUNTS);
+      dataSource.setMaximumPoolSize(
+          CONNECTIONS_WITHOUT_GROUPED_COUNTS + GroupBySettings.maxConcurrentGroupedCounts());
 
       source = dataSource;
     }

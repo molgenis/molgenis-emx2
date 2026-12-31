@@ -167,11 +167,6 @@ public class SqlSchema implements Schema {
   }
 
   @Override
-  public Query cube(String tableName) {
-    return getTable(tableName).cube();
-  }
-
-  @Override
   public Query query(String field, SelectColumn... selection) {
     return new SqlQuery(this.getMetadata(), field, selection);
   }

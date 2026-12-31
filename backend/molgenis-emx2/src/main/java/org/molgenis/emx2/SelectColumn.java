@@ -15,10 +15,10 @@ public class SelectColumn {
   private int offset = 0;
   private Filter filter;
   private Integer level;
-  private List<SelectPath> paths = List.of();
-  private boolean needsEveryPath = false;
+  private List<String> paths = List.of();
+  private boolean includingParents = false;
+  private String parent;
   private List<SelectGroup> groups = List.of();
-  private String other;
   private String[] breaks;
   private Map<String, Order> orderBy = new LinkedHashMap<>();
 
@@ -64,7 +64,9 @@ public class SelectColumn {
     return this;
   }
 
-  /** Rolls an ontology term of a cube up to its ancestor at this depth, the top being 1. */
+  /**
+   * Rolls an ontology term of a grouped count up to its ancestor at this depth, the top being 1.
+   */
   public SelectColumn level(Integer level) {
     this.level = level;
     return this;
@@ -74,27 +76,46 @@ public class SelectColumn {
     return level;
   }
 
-  /** For {@code _by} in a cube: groups by the values that any of these paths reaches. */
-  public SelectColumn paths(SelectPath... paths) {
+  /**
+   * For {@code _by} in a grouped count: groups by the values that any of these paths reaches. A
+   * path has the names of the links with a dot between them, and last the column with the values.
+   */
+  public SelectColumn paths(String... paths) {
     this.paths = List.of(paths);
     return this;
   }
 
-  public List<SelectPath> getPaths() {
+  public List<String> getPaths() {
     return paths;
   }
 
-  /** Groups a row only by the values that all paths reach. */
-  public SelectColumn needsEveryPath(boolean needsEveryPath) {
-    this.needsEveryPath = needsEveryPath;
+  /**
+   * For {@code _by} in a grouped count: an ontology term counts also under each of its parents.
+   * Other values have no parents, and count as they are.
+   */
+  public SelectColumn includingParents(boolean includingParents) {
+    this.includingParents = includingParents;
     return this;
   }
 
-  public boolean needsEveryPath() {
-    return needsEveryPath;
+  public boolean isIncludingParents() {
+    return includingParents;
   }
 
-  /** For {@code _by} in a cube: merges values into groups with a name. */
+  /**
+   * For {@code _by} in a grouped count: counts only the terms directly below this ontology term,
+   * each with the terms below it. Rows without such a term are not in the answer.
+   */
+  public SelectColumn parent(String parent) {
+    this.parent = parent;
+    return this;
+  }
+
+  public String getParent() {
+    return parent;
+  }
+
+  /** For {@code _by} in a grouped count: merges values into groups with a name. */
   public SelectColumn groups(SelectGroup... groups) {
     this.groups = List.of(groups);
     return this;
@@ -104,17 +125,7 @@ public class SelectColumn {
     return groups;
   }
 
-  /** The name of one group for all values that no group holds. */
-  public SelectColumn other(String other) {
-    this.other = other;
-    return this;
-  }
-
-  public String getOther() {
-    return other;
-  }
-
-  /** For {@code _by} in a cube: bins of the query, in place of those of the model. */
+  /** For {@code _by} in a grouped count: bins of the query, in place of those of the model. */
   public SelectColumn breaks(String... breaks) {
     this.breaks = breaks;
     return this;
@@ -134,10 +145,6 @@ public class SelectColumn {
 
   public boolean has(String name) {
     return children.containsKey(name);
-  }
-
-  public SelectColumn getSubselect(String name) {
-    return children.get(name);
   }
 
   public Collection<SelectColumn> getSubselect() {

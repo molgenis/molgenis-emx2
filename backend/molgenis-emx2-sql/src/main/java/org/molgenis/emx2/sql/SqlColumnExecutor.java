@@ -22,7 +22,7 @@ import org.jooq.*;
 import org.jooq.Record;
 import org.jooq.Table;
 import org.molgenis.emx2.*;
-import org.molgenis.emx2.sql.cube.CubeGroupBreaks;
+import org.molgenis.emx2.sql.groupby.GroupBreaks;
 
 public final class SqlColumnExecutor {
   private SqlColumnExecutor() {
@@ -512,7 +512,7 @@ public final class SqlColumnExecutor {
         }
       }
       validateAllowedValues(c);
-      CubeGroupBreaks.validateGroupBreaks(c);
+      GroupBreaks.validateGroupBreaks(c);
       // fix required
       if (c.getKey() == 1 && !c.isRequired()) {
         c.setRequired(true);

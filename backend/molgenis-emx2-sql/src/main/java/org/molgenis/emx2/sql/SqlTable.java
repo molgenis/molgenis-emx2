@@ -17,7 +17,7 @@ import org.molgenis.emx2.Query;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Table;
 import org.molgenis.emx2.sql.autoid.IdGeneratorService;
-import org.molgenis.emx2.sql.cube.Cube;
+import org.molgenis.emx2.sql.groupby.GroupBy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -771,11 +771,6 @@ public class SqlTable implements Table {
   }
 
   @Override
-  public Query cube(SelectColumn columns) {
-    return cube().select(columns);
-  }
-
-  @Override
   public Query where(Filter... filters) {
     return query().where(filters);
   }
@@ -900,13 +895,7 @@ public class SqlTable implements Table {
 
   @Override
   public Query groupBy() {
-    return new SqlQuery(
-        (SqlSchemaMetadata) this.getMetadata().getSchema(), this.getName() + "_groupBy");
-  }
-
-  @Override
-  public Query cube() {
-    return new Cube(metadata);
+    return new GroupBy(metadata);
   }
 
   @Override

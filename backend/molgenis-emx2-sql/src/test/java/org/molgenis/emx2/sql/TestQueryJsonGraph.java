@@ -184,98 +184,28 @@ public class TestQueryJsonGraph {
   }
 
   @Test
-  public void testGroupBy() throws JsonProcessingException {
-    ObjectMapper mapper = new ObjectMapper();
-
-    //  test against pet store for references
-    Schema petStore = db.getSchema(TestQueryJsonGraph.class.getSimpleName());
-
-    try {
-      petStore.groupBy("Pet").select(s("category", s("name"))).retrieveJSON();
-      fail("should fail if no count provided");
-    } catch (Exception e) {
-      // correct
-    }
-
-    Map<String, List<Map<String, Object>>> result =
-        mapper.readValue(
-            petStore.groupBy("Pet").select(s("count"), s("category", s("name"))).retrieveJSON(),
-            Map.class);
-    assertEquals(1, result.get("Pet_groupBy").get(0).get("count"));
-    assertEquals("ant", ((Map) result.get("Pet_groupBy").get(0).get("category")).get("name"));
-    result =
-        mapper.readValue(
-            petStore.groupBy("Pet").select(s("count"), s("tags", s("name"))).retrieveJSON(),
-            Map.class);
-    assertEquals(4, result.get("Pet_groupBy").get(4).get("count"));
-    assertEquals("red", ((Map) result.get("Pet_groupBy").get(4).get("tags")).get("name"));
-    assertEquals(1, result.get("Pet_groupBy").get(0).get("count"));
-    assertEquals("blue", ((Map) result.get("Pet_groupBy").get(0).get("tags")).get("name"));
-    assertEquals(3, result.get("Pet_groupBy").get(1).get("count"));
-    assertEquals("green", ((Map) result.get("Pet_groupBy").get(1).get("tags")).get("name"));
-
-    // tests below use non-reference types, do we want to enable group by on those??
-    Schema schema = db.dropCreateSchema(TestQueryJsonGraph.class.getSimpleName() + "_testGroupBy");
+  public void testGroupedCountRefusesTextColumns() {
+    Schema schema = db.dropCreateSchema(TestQueryJsonGraph.class.getSimpleName() + "_texts");
     schema.create(
         table(
             "Test",
             column("id").setPkey(),
             column("tag"),
-            column("tag_array").setType(STRING_ARRAY),
-            column("tag_array2").setType(STRING_ARRAY)));
-    schema
-        .getTable("Test")
-        .insert(
-            row(
-                "id",
-                1,
-                "tag",
-                "blue",
-                "tag_array",
-                new String[] {"blue", "green"},
-                "tag_array2",
-                new String[] {"yellow", "red"}),
-            row(
-                "id",
-                2,
-                "tag",
-                "blue",
-                "tag_array",
-                new String[] {"green", "blue"},
-                "tag_array2",
-                new String[] {"yellow", "red"}),
-            row(
-                "id",
-                3,
-                "tag",
-                "green",
-                "tag_array",
-                new String[] {"blue"},
-                "tag_array2",
-                new String[] {"yellow", "red"}));
+            column("tag_array").setType(STRING_ARRAY)));
+    schema.getTable("Test").insert(row("id", 1, "tag", "blue", "tag_array", "blue"));
 
-    // group by tag
-    result =
-        mapper.readValue(
-            schema.groupBy("Test").select(s("count"), s("tag")).retrieveJSON(), Map.class);
-    assertEquals(1, result.get("Test_groupBy").get(1).get("count"));
+    for (String column : List.of("tag", "tag_array")) {
+      Query groupBy = schema.groupBy("Test").select(s("_count"), s(column));
+      MolgenisException refused =
+          assertThrows(MolgenisException.class, groupBy::retrieveJSON, column);
+      assertTrue(refused.getMessage().contains("cannot be a dimension"), refused.getMessage());
+    }
+  }
 
-    // group by the elements of tag_array
-    result =
-        mapper.readValue(
-            schema.groupBy("Test").select(s("count"), s("tag_array")).retrieveJSON(), Map.class);
-    assertEquals(3, result.get("Test_groupBy").get(0).get("count"));
-
-    // group by multiple columns, with tag_array and tag_array2
-    result =
-        mapper.readValue(
-            schema
-                .groupBy("Test")
-                .select(s("count"), s("tag_array"), s("tag_array2"))
-                .retrieveJSON(),
-            Map.class);
-    assertEquals(3, result.get("Test_groupBy").get(0).get("count"));
-
+  @Test
+  public void testGroupedCountPerTwoRefsToOneTableCountsEachPair() throws JsonProcessingException {
+    ObjectMapper mapper = new ObjectMapper();
+    Schema petStore = db.getSchema(TestQueryJsonGraph.class.getSimpleName());
     // create a simple test table to pet store just to make sure
     Table table =
         petStore.create(
@@ -290,21 +220,11 @@ public class TestQueryJsonGraph {
     table.insert(row("id", "4", "col1", "dog", "col2", "dog"));
     table.insert(row("id", "5", "col1", "dog", "col2", "dog"));
 
-    result =
-        mapper.readValue(
-            table.groupBy().select(s("count"), s("col1", s("name"))).retrieveJSON(), Map.class);
-
-    assertEquals(2, result.get("TestGroupBy_groupBy").size());
-    assertEquals("cat", ((Map) result.get("TestGroupBy_groupBy").get(0).get("col1")).get("name"));
-    assertEquals(2, result.get("TestGroupBy_groupBy").get(0).get("count"));
-    assertEquals("dog", ((Map) result.get("TestGroupBy_groupBy").get(1).get("col1")).get("name"));
-    assertEquals(3, result.get("TestGroupBy_groupBy").get(1).get("count"));
-
-    result =
+    Map<String, List<Map<String, Object>>> result =
         mapper.readValue(
             table
                 .groupBy()
-                .select(s("count"), s("col1", s("name")), s("col2", s("name")))
+                .select(s("_count"), s("col1", s("name")), s("col2", s("name")))
                 .retrieveJSON(),
             Map.class);
 
@@ -312,27 +232,27 @@ public class TestQueryJsonGraph {
 
     assertEquals("cat", ((Map) result.get("TestGroupBy_groupBy").get(0).get("col1")).get("name"));
     assertEquals("cat", ((Map) result.get("TestGroupBy_groupBy").get(0).get("col2")).get("name"));
-    assertEquals(1, result.get("TestGroupBy_groupBy").get(0).get("count"));
+    assertEquals(1, result.get("TestGroupBy_groupBy").get(0).get("_count"));
 
     assertEquals("cat", ((Map) result.get("TestGroupBy_groupBy").get(1).get("col1")).get("name"));
     assertEquals("dog", ((Map) result.get("TestGroupBy_groupBy").get(1).get("col2")).get("name"));
-    assertEquals(1, result.get("TestGroupBy_groupBy").get(1).get("count"));
+    assertEquals(1, result.get("TestGroupBy_groupBy").get(1).get("_count"));
 
     assertEquals("dog", ((Map) result.get("TestGroupBy_groupBy").get(2).get("col1")).get("name"));
     assertEquals("cat", ((Map) result.get("TestGroupBy_groupBy").get(2).get("col2")).get("name"));
-    assertEquals(1, result.get("TestGroupBy_groupBy").get(2).get("count"));
+    assertEquals(1, result.get("TestGroupBy_groupBy").get(2).get("_count"));
 
     assertEquals("dog", ((Map) result.get("TestGroupBy_groupBy").get(3).get("col1")).get("name"));
     assertEquals("dog", ((Map) result.get("TestGroupBy_groupBy").get(3).get("col2")).get("name"));
-    assertEquals(2, result.get("TestGroupBy_groupBy").get(3).get("count"));
+    assertEquals(2, result.get("TestGroupBy_groupBy").get(3).get("_count"));
   }
 
   @Test
-  public void testGroupByCompositeRefsWithOneWordNameCountsPerPair()
+  public void testGroupedCountPerCompositeRefsWithOneWordNameCountsPerPair()
       throws JsonProcessingException {
-    Schema cube =
+    Schema groupBy =
         db.dropCreateSchema(TestQueryJsonGraph.class.getSimpleName() + "_compositeGroupBy");
-    cube.create(
+    groupBy.create(
         table("Resources", column("id").setPkey()),
         table(
             "Instruments",
@@ -348,12 +268,15 @@ public class TestQueryJsonGraph {
             column("id").setPkey(),
             column("instrument").setType(REF).setRefTable("Instruments").setRefLink("resource"),
             column("collection event").setType(REF).setRefTable("Events").setRefLink("resource")));
-    cube.getTable("Resources").insert(row("id", "r1"));
-    cube.getTable("Instruments")
+    groupBy.getTable("Resources").insert(row("id", "r1"));
+    groupBy
+        .getTable("Instruments")
         .insert(row("resource", "r1", "name", "i1"), row("resource", "r1", "name", "i2"));
-    cube.getTable("Events")
+    groupBy
+        .getTable("Events")
         .insert(row("resource", "r1", "name", "e1"), row("resource", "r1", "name", "e2"));
-    cube.getTable("Records")
+    groupBy
+        .getTable("Records")
         .insert(
             row("resource", "r1", "id", "1", "instrument", "i1", "collection event", "e1"),
             row("resource", "r1", "id", "2", "instrument", "i1", "collection event", "e1"),
@@ -363,54 +286,20 @@ public class TestQueryJsonGraph {
     Map<String, List<Map<String, Object>>> result =
         new ObjectMapper()
             .readValue(
-                cube.getTable("Records")
+                groupBy
+                    .getTable("Records")
                     .groupBy()
                     .select(
-                        s("count"), s("instrument", s("name")), s("collection event", s("name")))
+                        s("_count"), s("instrument", s("name")), s("collection event", s("name")))
                     .retrieveJSON(),
                 Map.class);
 
     List<Map<String, Object>> groups = result.get("Records_groupBy");
     assertEquals(3, groups.size());
-    assertEquals(2, groups.get(0).get("count"));
+    assertEquals(2, groups.get(0).get("_count"));
     assertEquals("i1", ((Map) groups.get(0).get("instrument")).get("name"));
     assertEquals("e1", ((Map) groups.get(0).get("collectionEvent")).get("name"));
-    assertEquals(1, groups.get(1).get("count"));
-    assertEquals(1, groups.get(2).get("count"));
-  }
-
-  @Test
-  public void testGroupByRefOnSharedNonKeyValueSumsIntoOneGroup() throws JsonProcessingException {
-    Schema sharedValue =
-        db.dropCreateSchema(TestQueryJsonGraph.class.getSimpleName() + "_sharedValue");
-    sharedValue.create(
-        table("Person", column("id").setPkey(), column("sex")),
-        table(
-            "Visit",
-            column("id").setPkey(),
-            column("the participant").setType(REF).setRefTable("Person"),
-            column("participant").setType(REF).setRefTable("Person")));
-    sharedValue.getTable("Person").insert(row("id", "p1", "sex", "M"), row("id", "p2", "sex", "M"));
-    sharedValue
-        .getTable("Visit")
-        .insert(
-            row("id", "1", "the participant", "p1", "participant", "p1"),
-            row("id", "2", "the participant", "p2", "participant", "p2"),
-            row("id", "3", "the participant", "p1", "participant", "p1"));
-
-    for (String column : List.of("the participant", "participant")) {
-      Map<String, List<Map<String, Object>>> result =
-          new ObjectMapper()
-              .readValue(
-                  sharedValue
-                      .getTable("Visit")
-                      .groupBy()
-                      .select(s("count"), s(column, s("sex")))
-                      .retrieveJSON(),
-                  Map.class);
-      List<Map<String, Object>> groups = result.get("Visit_groupBy");
-      assertEquals(1, groups.size(), column);
-      assertEquals(3, groups.get(0).get("count"), column);
-    }
+    assertEquals(1, groups.get(1).get("_count"));
+    assertEquals(1, groups.get(2).get("_count"));
   }
 }

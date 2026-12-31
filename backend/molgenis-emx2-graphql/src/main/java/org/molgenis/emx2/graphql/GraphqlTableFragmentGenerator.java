@@ -12,7 +12,7 @@ import java.util.stream.Collectors;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.TableMetadata;
-import org.molgenis.emx2.sql.cube.CubePermissions;
+import org.molgenis.emx2.sql.groupby.GroupByPermissions;
 
 public final class GraphqlTableFragmentGenerator {
   private final Schema schema;
@@ -102,7 +102,7 @@ public final class GraphqlTableFragmentGenerator {
     List<Column> columns = rowShape ? rowColumns(table) : table.getStoredColumns();
     return (depth == 0 ? table.getPrimaryKeyColumns() : columns)
         .stream()
-            .filter(column -> !column.isReference() || CubePermissions.canViewLink(column))
+            .filter(column -> !column.isReference() || GroupByPermissions.canViewLink(column))
             .toList();
   }
 
