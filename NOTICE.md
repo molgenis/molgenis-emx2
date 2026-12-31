@@ -228,6 +228,31 @@ Malone, J., Brown, A., Lister, A.L. et al. The Software Ontology (SWO): a resour
 - Website: [https://bioportal.bioontology.org/ontologies/VARIO](https://bioportal.bioontology.org/ontologies/VARIO)
 - License:
 
+### OHDSI OMOP Common Data Model and vocabulary tables
+
+- Website: [https://github.com/OHDSI/CommonDataModel](https://github.com/OHDSI/CommonDataModel)
+- License: [Apache-2.0](#apache-license-version-20). The OMOP model and the Synthea demo data come from OHDSI CommonDataModel, EunomiaDatasets, Tutorial-ETL and omock. Details are in `data/_models/specific/omop_cdm_LICENSE.md` and `data/_demodata/applications/omop_synthea/LICENSE`.
+
+### Logical Observation Identifiers Names and Codes (LOINC)
+
+- Website: [https://loinc.org](https://loinc.org)
+- License: [https://loinc.org/license](https://loinc.org/license). The OMOP demo data holds LOINC codes and names.
+
+### SNOMED Clinical Terms (SNOMED CT)
+
+- Website: [https://www.snomed.org](https://www.snomed.org)
+- License: [SNOMED CT Affiliate License](https://www.snomed.org/get-snomed). The OMOP demo data holds SNOMED CT concept names as OHDSI EunomiaDatasets ships them.
+
+### RxNorm
+
+- Website: [https://www.nlm.nih.gov/research/umls/rxnorm/](https://www.nlm.nih.gov/research/umls/rxnorm/)
+- License: [UMLS Metathesaurus License](https://www.nlm.nih.gov/research/umls/knowledge_sources/metathesaurus/release/license_agreement.html). The OMOP demo data holds RxNorm concept names.
+
+### Unified Code for Units of Measure (UCUM)
+
+- Website: [https://ucum.org](https://ucum.org)
+- License: [UCUM License, Version 1.1](https://unitsofmeasure.org/license). The OMOP demo data holds UCUM codes.
+
 ## Licenses
 
 Below licenses that require to be included in the code based per their license.
