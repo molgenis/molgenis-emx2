@@ -2,8 +2,8 @@
 
 Steps:
 
-* Install [Postgresql 15](https://www.postgresql.org/download/) (for macOS we recommend using [Postgres.app](https://postgresapp.com/))
-* Create postgresql database with name 'molgenis' and with superadmin user/pass 'molgenis'. On Linux/Mac commandline:
+* Install [Postgresql 18](https://www.postgresql.org/download/) (for macOS we recommend using [Postgres.app](https://postgresapp.com/))
+* Create postgresql database with name 'molgenis' and a user with user/pass 'molgenis'. On Linux/Mac commandline:
     ```console
     psql postgres
     ```
