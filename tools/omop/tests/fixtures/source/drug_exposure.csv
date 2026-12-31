@@ -1,0 +1,4 @@
+drug_exposure_id,person_id,drug_concept_id,drug_exposure_start_date,drug_exposure_end_date,drug_type_concept_id,quantity,days_supply,visit_occurrence_id
+1,1,1503297,2020-01-10,2020-01-10,32818,60,30,101
+2,2,1503297,2020-01-10,2020-01-10,32818,,,201
+3,3,1308216,2020-02-01,2020-02-01,32819,,,301

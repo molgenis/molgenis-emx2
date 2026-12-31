@@ -1,0 +1,17 @@
+concept_class_id,concept_class_name,concept_class_concept_id
+Undefined,Undefined,0
+Gender,Gender,0
+Race,Race,0
+Ethnicity,Ethnicity,0
+Visit,Visit,0
+Type Concept,Type Concept,0
+Unit,Unit,0
+Lab Test,Lab Test,0
+Clinical Observation,Clinical Observation,0
+Clinical Finding,Clinical Finding,0
+Ingredient,Ingredient,0
+Procedure,Procedure,0
+Device,Device,0
+Answer,Answer,0
+Field,Field,0
+Domain,Domain,0

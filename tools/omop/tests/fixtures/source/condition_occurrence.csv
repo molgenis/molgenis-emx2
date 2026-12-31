@@ -1,0 +1,7 @@
+condition_occurrence_id,person_id,condition_concept_id,condition_start_date,condition_end_date,condition_type_concept_id,stop_reason,visit_occurrence_id
+1,1,201826,2020-01-10,2020-01-11,32817,resolved,101
+2,2,201826,2020-01-10,,32817,,201
+3,2,320128,2020-01-10,,32817,,201
+4,3,4112343,2020-02-01,,32817,,301
+5,1,201826,2020-03-05,,32817,,102
+6,4,320128,2020-02-15,,32817,,401

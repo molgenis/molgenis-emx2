@@ -1,0 +1,14 @@
+domain_id,domain_name,domain_concept_id
+Metadata,Metadata,0
+Gender,Gender,0
+Race,Race,0
+Ethnicity,Ethnicity,0
+Visit,Visit,0
+Type Concept,Type Concept,0
+Unit,Unit,0
+Measurement,Measurement,0
+Observation,Observation,0
+Condition,Condition,0
+Drug,Drug,0
+Procedure,Procedure,0
+Device,Device,0

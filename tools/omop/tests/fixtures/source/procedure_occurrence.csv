@@ -1,0 +1,2 @@
+procedure_occurrence_id,person_id,procedure_concept_id,procedure_date,procedure_type_concept_id,visit_occurrence_id
+1,1,4249893,2020-01-10,32817,101

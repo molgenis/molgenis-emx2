@@ -20,3 +20,21 @@ sourceSets {
         }
     }
 }
+
+// the scripts that creating a schema from OMOP_CDM_V5_4 installs; the zip always matches tools/omop/src
+tasks.register('zipOmopScripts', Zip) {
+    from("$rootDir/tools/omop/src") {
+        include 'omop/**'
+        exclude '**/__pycache__/**', '**/*.pyc'
+    }
+    archiveFileName = 'omop.zip'
+    destinationDirectory = layout.buildDirectory.dir('omop-scripts')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+processResources {
+    from(tasks.named('zipOmopScripts')) {
+        into '_scripts/omop'
+    }
+}

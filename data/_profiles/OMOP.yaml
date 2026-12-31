@@ -5,3 +5,5 @@ description: "OHDSI OMOP Common Data Model v5.4.2. Upload the vocabulary tables 
 profileTags: OMOP
 
 demoData: _demodata/applications/omop_synthea
+
+scripts: _scripts/omop
