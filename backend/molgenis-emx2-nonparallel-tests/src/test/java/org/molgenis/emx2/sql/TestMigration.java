@@ -146,7 +146,7 @@ public class TestMigration {
   }
 
   @Test
-  void migration41AddsTheGroupedCountColumnsAndRerunIsHarmless() {
+  void migration42AddsTheGroupedCountColumnsAndRerunIsHarmless() {
     SqlDatabase sqlDatabase = (SqlDatabase) TestDatabaseFactory.getTestDatabase();
     DSLContext jooq = sqlDatabase.getJooq();
     jooq.execute("ALTER TABLE \"MOLGENIS\".table_metadata DROP COLUMN table_indexes");
