@@ -6,7 +6,7 @@ import Tabs from "../../../tailwind-components/app/components/Tabs.vue";
 import { useSelection } from "../composables/useSelection";
 
 definePageMeta({
-  layout: "wide",
+  layout: "lifelines",
   redirect: "/shop/catalogue",
 });
 
