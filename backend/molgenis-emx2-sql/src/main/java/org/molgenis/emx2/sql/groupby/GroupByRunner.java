@@ -85,9 +85,7 @@ class GroupByRunner {
       return new SqlMolgenisException("Grouped count failed", e);
     }
     logger.warn(advice.logMessage());
-    String message = advice.userMessage();
-    return new ServerBusyException(
-        isInOpenTransaction ? message : "Transaction failed: " + message);
+    return new ServerBusyException(advice.userMessage());
   }
 
   private static Configuration withTimeLeft(Configuration configuration, long deadline) {

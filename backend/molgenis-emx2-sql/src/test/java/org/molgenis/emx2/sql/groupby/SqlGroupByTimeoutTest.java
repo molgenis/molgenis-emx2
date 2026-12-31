@@ -130,7 +130,7 @@ class SqlGroupByTimeoutTest {
     String message =
         timeoutMessage(database.getSchema(SLOW_SCHEMA_NAME), recordsPerInstrumentAndEvent());
     assertEquals(
-        "Transaction failed: Grouped count on Patients did not finish within 1 seconds. List steps in"
+        "Grouped count on Patients did not finish within 1 seconds. List steps in"
             + " the query: Patients.records. An indexes entry would serve it: table Records:"
             + " instrument,event,patient. Add a filter, or split it per group: run"
             + " one grouped count per value of a dimension. A Manager of the schema or an admin can run the"
