@@ -4,6 +4,9 @@ MOLGENIS EMX2 offers the possibility to execute scripts that enable the administ
 
 In the 'tasks' menu item (also available via [http://servername/apps/tasks](http://servername/apps/tasks) you can define scripts and view jobs.
 
+In the new user interface, administrators find the same scripts and jobs under the 'Jobs & Scripts' menu item of a schema.
+Scripts and jobs are shared by the whole server, so every schema shows the same list.
+
 ## Scripts
 
 Currently, Python and bash scripts are supported.

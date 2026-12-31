@@ -19,10 +19,7 @@ export default defineEventHandler((event) => {
     });
   }
   const host: string = config.public.apiBase;
-  const path: string[] = (event._path as string).split("/");
-  let target: string;
-
-  target = joinURL(host, "api", path[path.length - 1] || "");
+  const target = joinURL(host, event.path);
 
   logger.info("to : ", target);
 
