@@ -223,6 +223,8 @@ const byType = computed<Record<ColumnType, Case>>(() => {
     ONTOLOGY_ARRAY: { column: ontologyTable, data: terms },
     ENUM: { data: "unknown" },
     ENUM_ARRAY: { data: grow(["research", "clinical", "rare"]) },
+    MODULE: { data: "RNA" },
+    MODULE_ARRAY: { data: grow(["DNA", "RNA"]) },
     HEADING: { data: "Contact details" },
     SECTION: { data: "Clinical" },
   };
