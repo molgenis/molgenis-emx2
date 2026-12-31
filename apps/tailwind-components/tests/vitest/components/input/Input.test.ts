@@ -92,6 +92,8 @@ describe("input", () => {
   it.each([
     ["ENUM with 2 values", "ENUM", ["a", "b"], 2, undefined],
     ["ENUM_ARRAY with 3 values", "ENUM_ARRAY", ["a", "b", "c"], 3, "true"],
+    ["MODULE with 2 modules", "MODULE", ["DNA", "RNA"], 2, undefined],
+    ["MODULE_ARRAY with 2 modules", "MODULE_ARRAY", ["DNA", "RNA"], 2, "true"],
   ] as const)(
     "routes %s to its listbox",
     (_title, type, values, expected, multiselectable) => {

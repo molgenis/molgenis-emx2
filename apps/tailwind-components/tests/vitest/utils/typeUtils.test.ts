@@ -460,3 +460,15 @@ describe("assertMenu", () => {
     ).toThrow(/linkType/);
   });
 });
+
+describe("getInitialFormValues for modules", () => {
+  it("splits the default of a MODULE_ARRAY column", () => {
+    const metadata = {
+      columns: [
+        { id: "col1", defaultValue: "DNA, RNA", columnType: "MODULE_ARRAY" },
+      ],
+    } as ITableMetaData;
+
+    expect(getInitialFormValues(metadata)).toEqual({ col1: ["DNA", "RNA"] });
+  });
+});

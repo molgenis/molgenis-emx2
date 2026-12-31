@@ -28,7 +28,10 @@ export function getInitialFormValues(metadata: ITableMetaData) {
           }
         } else if (column.columnType === "BOOL") {
           accum[column.id] = getBooleanValue(column.defaultValue);
-        } else if (column.columnType === "ENUM_ARRAY") {
+        } else if (
+          column.columnType === "ENUM_ARRAY" ||
+          column.columnType === "MODULE_ARRAY"
+        ) {
           accum[column.id] = splitCsvString(column.defaultValue);
         } else {
           accum[column.id] = column.defaultValue;

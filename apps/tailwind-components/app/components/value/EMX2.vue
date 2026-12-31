@@ -72,7 +72,7 @@ defineEmits<{
 
   <ValueString
     v-else-if="
-      ['STRING', 'AUTO_ID', 'UUID', 'PERIOD', 'ENUM'].includes(
+      ['STRING', 'AUTO_ID', 'UUID', 'PERIOD', 'ENUM', 'MODULE'].includes(
         metadata.columnType
       )
     "

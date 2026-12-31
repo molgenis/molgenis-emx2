@@ -298,9 +298,11 @@
     @blur="emit('blur')"
   />
   <InputEnum
-    v-else-if="['ENUM', 'ENUM_ARRAY'].includes(typeUpperCase)"
+    v-else-if="
+      ['ENUM', 'ENUM_ARRAY', 'MODULE', 'MODULE_ARRAY'].includes(typeUpperCase)
+    "
     :id="id"
-    :isArray="typeUpperCase === 'ENUM_ARRAY'"
+    :isArray="typeUpperCase.endsWith('_ARRAY')"
     v-model="modelValue as string | string[] | null | undefined"
     :allowedValues="allowedValues ?? []"
     :valid="valid"
