@@ -201,7 +201,8 @@ public class QueryEntryType {
           resultSet.put("count", count);
           resultSet.put(
               "isCountRounded",
-              !PermissionEvaluator.canCount(table.getSchema(), table.getMetadata()));
+              PermissionEvaluator.getAggregateLevel(table.getSchema(), table.getMetadata())
+                  != AggregateLevel.COUNT);
           resultSets.add(resultSet);
         } else if (includeStrategy.equals(IncludedResultsetResponses.ALL)) {
           resultSets.add(resultSet);
