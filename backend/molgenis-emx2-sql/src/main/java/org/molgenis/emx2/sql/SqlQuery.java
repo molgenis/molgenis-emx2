@@ -6,6 +6,7 @@ import static org.molgenis.emx2.Operator.*;
 import static org.molgenis.emx2.Query.Option.EXCLUDE_MG_COLUMNS;
 import static org.molgenis.emx2.Query.Option.INCLUDE_FILE_CONTENTS;
 import static org.molgenis.emx2.SelectColumn.s;
+import static org.molgenis.emx2.sql.SqlTableMetadataExecutor.isInSearchText;
 import static org.molgenis.emx2.sql.SqlTableMetadataExecutor.searchColumnName;
 import static org.molgenis.emx2.sql.groupby.GroupByPermissions.canView;
 import static org.molgenis.emx2.sql.groupby.GroupByPermissions.canViewLink;
@@ -19,6 +20,7 @@ import java.util.*;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.jetbrains.annotations.NotNull;
 import org.jooq.*;
 import org.jooq.Record;
@@ -458,7 +460,7 @@ public class SqlQuery extends QueryBean {
           jsonFilterQueryConditions(table, null, tableAlias, filterAlias, filters, searchTerms));
     }
     if (searchTerms.length > 0) {
-      conditions.add(jsonSearchConditions(table, filterAlias, searchTerms));
+      conditions.add(whereSearch(table, filterAlias, searchTerms));
     }
     if (column != null) {
       conditions.add(refJoinCondition(column, tableAlias, filterAlias));
@@ -533,7 +535,7 @@ public class SqlQuery extends QueryBean {
           return and(
               jsonFilterQueryConditions(table, column, tableAlias, subAlias, filter, searchTerms));
         case TRIGRAM_SEARCH, TEXT_SEARCH:
-          return jsonSearchConditions(table, subAlias, toStringArray(filter.getValues()));
+          return whereSearch(table, subAlias, toStringArray(filter.getValues()));
         case MATCH_ANY_INCLUDING_PARENTS,
         MATCH_PATH,
         MATCH_ALL,
@@ -564,78 +566,157 @@ public class SqlQuery extends QueryBean {
     throw new MolgenisException("Unkown exception");
   }
 
-  private Condition jsonSearchConditions(
-      SqlTableMetadata table, String subAlias, String[] searchTerms) {
-    // create search
-    List<Condition> searchCondition = new ArrayList<>();
-    Field<?> searchText = searchText(table, subAlias);
-    for (String term : searchTerms) {
-      List<Condition> search = new ArrayList<>();
-      search.add(searchText.likeIgnoreCase("%" + term + "%"));
-      // also search in ontology tables linked to current table
-      table.getColumns().stream()
-          .filter(Column::isOntology)
-          .filter(SqlQuery::isVisible)
-          .forEach(
-              ontologyColumn -> {
-                Table<Record> ontologyTable = ontologyColumn.getRefTable().getJooqTable();
-                if (ontologyColumn.isArray()) {
-                  // include if array overlap between ontology table and our selected values in our
-                  // ref_array
-                  search.add(
-                      condition(
-                          "{0} && ARRAY({1})",
-                          ontologyColumn.getJooqField(),
-                          DSL.select(field("name"))
-                              .from(ontologyTable)
-                              .where(
-                                  field(
-                                          name(
-                                              ontologyTable.getName(),
-                                              searchColumnName(ontologyTable.getName())))
-                                      .likeIgnoreCase("%" + term + "%"))));
-                } else {
-                  // include if our ref is in the ontology terms list that would be found given our
-                  // search terms
-                  search.add(
-                      ontologyColumn
-                          .getJooqField()
-                          .in(
-                              DSL.select(field("name"))
-                                  .from(ontologyTable)
-                                  .where(
-                                      field(
-                                              name(
-                                                  ontologyTable.getName(),
-                                                  searchColumnName(ontologyTable.getName())))
-                                          .likeIgnoreCase("%" + term + "%"))));
-                }
-              });
-
-      TableMetadata parent = table.getInheritedTable();
-      while (parent != null) {
-        search.add(searchText(parent, subAlias).likeIgnoreCase("%" + term + "%"));
-        parent = parent.getInheritedTable();
-      }
-      searchCondition.add(or(search));
-    }
-    return and(searchCondition);
+  /** Each term must be in the own fields of the row, or in a row that a visible link points to. */
+  private Condition whereSearch(TableMetadata table, String tableAlias, String... terms) {
+    return and(
+        Arrays.stream(terms).map(term -> whereTermIsFound(table, tableAlias, term)).toList());
   }
 
-  /** The stored search text holds the key of each link, so without some links it is made here. */
-  private Field<?> searchText(TableMetadata table, String tableAlias) {
-    List<Column> columns = table.getStoredColumns();
-    if (columns.stream().allMatch(SqlQuery::isVisible)) {
-      return field(name(alias(tableAlias), searchColumnName(table.getTableName())));
+  /**
+   * PostgreSQL cannot combine the indexes of several tables in one condition, and an array with
+   * many keys inside an "or" does not fit in memory. Both are therefore a part of a union of keys.
+   */
+  private Condition whereTermIsFound(TableMetadata table, String tableAlias, String term) {
+    List<TableMetadata> levels = new ArrayList<>();
+    for (TableMetadata level = table; level != null; level = level.getInheritedTable()) {
+      levels.add(level);
     }
-    List<Field<?>> texts = new ArrayList<>(List.of(inline("")));
-    columns.stream()
-        .filter(column -> !column.isSystemColumn() && !column.isFile() && isVisible(column))
-        .flatMap(column -> column.getCompositeFields().stream())
-        .forEach(
-            stored ->
-                texts.add(field(name(alias(tableAlias), stored.getName())).cast(String.class)));
-    return field("concat_ws(' ', {0})", String.class, list(texts));
+    Map<Table<Record>, FoundKeys> keys = new HashMap<>();
+    List<Column> largeArrays = new ArrayList<>();
+    for (TableMetadata level : levels) {
+      for (Column link : searchedLinks(level)) {
+        TableMetadata linked = link.getRefTable();
+        FoundKeys found =
+            keys.computeIfAbsent(
+                linked.getJooqTable(), name -> firstKeys(selectKeys(linked, term)));
+        if (link.isRefArray() && found.isMany() && !table.getPrimaryKeyFields().isEmpty()) {
+          largeArrays.add(link);
+        }
+      }
+    }
+    boolean fewKeys = keys.values().stream().noneMatch(FoundKeys::isMany);
+    if (largeArrays.isEmpty() && (levels.size() == 1 || !fewKeys)) {
+      return or(
+          levels.stream()
+              .map(level -> whereLevelMatches(level, tableAlias, term, keys, largeArrays))
+              .toList());
+    }
+    List<Select<Record>> found = new ArrayList<>();
+    for (TableMetadata level : levels) {
+      String levelAlias = tableAlias + "-" + level.getTableName();
+      found.add(
+          selectKeys(
+              level, levelAlias, whereLevelMatches(level, levelAlias, term, keys, largeArrays)));
+    }
+    for (Column link : largeArrays) {
+      String linkAlias = tableAlias + "-" + link.getTableName() + "-" + link.getName();
+      FoundKeys linkedKeys = keys.get(link.getRefTable().getJooqTable());
+      found.add(
+          selectKeys(link.getTable(), linkAlias, whereLinkPointsTo(link, linkAlias, linkedKeys)));
+    }
+    List<Field<?>> primaryKey = new ArrayList<>();
+    for (Field<?> key : table.getPrimaryKeyFields()) {
+      primaryKey.add(field(name(alias(tableAlias), key.getName())));
+    }
+    return row(primaryKey).in(found.stream().reduce(Select::unionAll).orElseThrow());
+  }
+
+  private Condition whereLevelMatches(
+      TableMetadata level,
+      String tableAlias,
+      String term,
+      Map<Table<Record>, FoundKeys> keys,
+      List<Column> largeArrays) {
+    List<Condition> matches = new ArrayList<>();
+    matches.add(searchText(level, tableAlias).likeIgnoreCase("%" + term + "%"));
+    for (Column link : searchedLinks(level)) {
+      if (!largeArrays.contains(link)) {
+        matches.add(
+            whereLinkPointsTo(link, tableAlias, keys.get(link.getRefTable().getJooqTable())));
+      }
+    }
+    return or(matches);
+  }
+
+  private Select<Record> selectKeys(TableMetadata table, String tableAlias, Condition where) {
+    return DSL.select(table.getPrimaryKeyFields())
+        .from(table.getJooqTable().as(alias(tableAlias)))
+        .where(where);
+  }
+
+  private Field<?> searchText(TableMetadata table, String tableAlias) {
+    return field(name(alias(tableAlias), searchColumnName(table.getTableName())));
+  }
+
+  /** A key that a level has from the table it inherits from is searched at that table. */
+  private static List<Column> searchedLinks(TableMetadata level) {
+    return level.getStoredColumns().stream()
+        .filter(column -> column.isReference() && !isInSearchText(column) && isVisible(column))
+        .filter(column -> level.getInheritedTable() == null || column.getKey() != 1)
+        .toList();
+  }
+
+  /** An index helps only when there are few keys, so it reads some of them first. */
+  private FoundKeys firstKeys(Select<?> keys) {
+    return new FoundKeys(
+        keys,
+        schema.getJooq().selectFrom(keys.asTable(KEYS)).limit(MAX_KEYS_FOR_OVERLAP + 1).fetch());
+  }
+
+  private record FoundKeys(Select<?> all, Result<?> first) {
+    boolean isMany() {
+      return first.size() > MAX_KEYS_FOR_OVERLAP;
+    }
+  }
+
+  /** An ontology is searched by all its text, and another table only by its key. */
+  private Select<Record> selectKeys(TableMetadata table, String term) {
+    String tableAlias = "searched-" + table.getTableName();
+    String pattern = "%" + term + "%";
+    Condition inText = searchText(table, tableAlias).likeIgnoreCase(pattern);
+    List<Condition> matches = new ArrayList<>();
+    if (table.getTableType() == TableType.ONTOLOGIES) {
+      matches.add(inText);
+    } else {
+      List<Field<?>> ownKey = new ArrayList<>();
+      for (Column key : table.getPrimaryKeyColumns()) {
+        if (key.isReference()) {
+          matches.add(
+              whereLinkPointsTo(key, tableAlias, firstKeys(selectKeys(key.getRefTable(), term))));
+        } else {
+          ownKey.add(field(name(alias(tableAlias), key.getName())));
+        }
+      }
+      if (!ownKey.isEmpty()) {
+        Field<String> keyText = field("concat_ws(' ', {0})", String.class, list(ownKey));
+        matches.add(and(inText, keyText.likeIgnoreCase(pattern)));
+      }
+    }
+    return selectKeys(table, tableAlias, or(matches));
+  }
+
+  private Condition whereLinkPointsTo(Column link, String tableAlias, FoundKeys keys) {
+    if (link.isRefArray()) {
+      return whereRefArrayContainsAny(link, tableAlias, keys);
+    }
+    List<Reference> references = link.getReferences();
+    if (keys.isMany()) {
+      List<Field<?>> fields = new ArrayList<>();
+      references.forEach(ref -> fields.add(field(name(alias(tableAlias), ref.getColumnName()))));
+      return row(fields).in(keys.all());
+    }
+    List<Condition> eachKey = new ArrayList<>();
+    for (Record key : keys.first()) {
+      eachKey.add(
+          and(
+              references.stream()
+                  .map(
+                      ref ->
+                          field(name(alias(tableAlias), ref.getColumnName()))
+                              .eq(key.get(ref.getReferencedColumnName())))
+                  .toList()));
+    }
+    return eachKey.isEmpty() ? falseCondition() : or(eachKey);
   }
 
   private Collection<Field<?>> jsonSubselectFields(
@@ -1177,7 +1258,11 @@ public class SqlQuery extends QueryBean {
 
   private Condition whereConditions(
       TableMetadata table, String tableAlias, Filter filter, String[] searchTerms) {
-    Condition searchCondition = whereConditionSearch(table, tableAlias, searchTerms);
+    String[] words =
+        Arrays.stream(searchTerms)
+            .flatMap(term -> Stream.of(term.split(" ")))
+            .toArray(String[]::new);
+    Condition searchCondition = words.length == 0 ? null : whereSearch(table, tableAlias, words);
     Condition filterCondition = whereConditionsFilter(table, tableAlias, filter);
 
     if (searchCondition != null && filterCondition != null) {
@@ -1205,10 +1290,8 @@ public class SqlQuery extends QueryBean {
               filters.getSubfilters().stream()
                   .map(f -> whereConditionsFilter(table, tableAlias, f))
                   .toList()));
-    } else if (isSearchBesideHiddenKeys(table, filters)) {
-      conditions.add(
-          jsonSearchConditions(
-              (SqlTableMetadata) table, tableAlias, toStringArray(filters.getValues())));
+    } else if (isSearch(filters)) {
+      conditions.add(whereSearch(table, tableAlias, toStringArray(filters.getValues())));
     } else {
       Column column =
           getColumnByName(
@@ -1242,10 +1325,9 @@ public class SqlQuery extends QueryBean {
     return conditions.isEmpty() ? null : and(conditions);
   }
 
-  private static boolean isSearchBesideHiddenKeys(TableMetadata table, Filter filter) {
+  private static boolean isSearch(Filter filter) {
     return TEXT_SEARCH_COLUMN_NAME.equals(filter.getColumn())
-        && List.of(TEXT_SEARCH, TRIGRAM_SEARCH).contains(filter.getOperator())
-        && !table.getStoredColumns().stream().allMatch(SqlQuery::isVisible);
+        && List.of(TEXT_SEARCH, TRIGRAM_SEARCH).contains(filter.getOperator());
   }
 
   private Condition whereColumnOperator(
@@ -1627,28 +1709,6 @@ public class SqlQuery extends QueryBean {
         "exists (select 1 from unnest({0}) as between_element(v) where {1})", columnName, ranges);
   }
 
-  private Condition whereConditionSearch(
-      TableMetadata table, String tableAlias, String[] searchTerms) {
-    List<Condition> searchConditions = new ArrayList<>();
-    while (table != null) {
-      List<Condition> subConditions = new ArrayList<>();
-      // will get inherit tables too
-      for (String term : searchTerms) {
-        for (String subTerm : term.split(" ")) {
-          subTerm = subTerm.trim();
-          Field<?> field = searchText(table, tableAlias);
-          // short terms with 'like', longer with trigram
-          subConditions.add(field.likeIgnoreCase("%" + subTerm + "%"));
-        }
-      }
-      table = table.getInheritedTable();
-      if (!subConditions.isEmpty()) {
-        searchConditions.add(and(subConditions));
-      }
-    }
-    return searchConditions.isEmpty() ? null : and(searchConditions);
-  }
-
   private Condition whereColumnInSubquery(Column c, SelectSelectStep subQuery, String outerAlias) {
     if (c.isRefArray()) {
       return whereRefArrayContainsAny(c, outerAlias, subQuery);
@@ -1675,16 +1735,16 @@ public class SqlQuery extends QueryBean {
    * is faster to join the elements of all arrays with the keys.
    */
   private Condition whereRefArrayContainsAny(Column column, String tableAlias, Select<?> keys) {
+    return whereRefArrayContainsAny(column, tableAlias, firstKeys(keys));
+  }
+
+  private Condition whereRefArrayContainsAny(Column column, String tableAlias, FoundKeys keys) {
     List<Reference> ownReferences =
         column.getReferences().stream().filter(ref -> !ref.isOverlappingRef()).toList();
-    if (ownReferences.size() == 1) {
-      Result<?> firstKeys =
-          schema.getJooq().selectFrom(keys.asTable(KEYS)).limit(MAX_KEYS_FOR_OVERLAP + 1).fetch();
-      if (firstKeys.size() <= MAX_KEYS_FOR_OVERLAP) {
-        return whereArrayOverlaps(column, tableAlias, ownReferences.getFirst(), firstKeys);
-      }
+    if (ownReferences.size() == 1 && !keys.isMany()) {
+      return whereArrayOverlaps(column, tableAlias, ownReferences.getFirst(), keys.first());
     }
-    return whereArrayElementIsIn(column, tableAlias, keys);
+    return whereArrayElementIsIn(column, tableAlias, keys.all());
   }
 
   /** One overlap for each combination of values in the columns that the key shares with the row. */
