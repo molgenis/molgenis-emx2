@@ -13,6 +13,8 @@ export default defineNuxtConfig({
     public: {
       // Database with the catalogue, override with NUXT_PUBLIC_SCHEMA
       schema: "ll_demo",
+      // Database with the orders, override with NUXT_PUBLIC_ORDERS_SCHEMA
+      ordersSchema: "LifelinesOrders",
     },
   },
   tailwindcss: {

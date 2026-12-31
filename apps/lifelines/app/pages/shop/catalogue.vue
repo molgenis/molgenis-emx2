@@ -16,12 +16,9 @@ import ParticipantFilterForm from "../../components/ParticipantFilterForm.vue";
 import SectionList from "../../components/SectionList.vue";
 import VariableGrid from "../../components/VariableGrid.vue";
 import VariableSearch from "../../components/VariableSearch.vue";
+import { useCatalogueFilters } from "../../composables/useCatalogueFilters";
 import { useSelection } from "../../composables/useSelection";
 import { groupBySection } from "../../utils/groupBySection";
-import {
-  emptyParticipantFilters,
-  type ParticipantFilters,
-} from "../../utils/participantFilters";
 import type { SectionSelection } from "../../utils/variableFilter";
 
 interface CatalogueResponse {
@@ -66,11 +63,10 @@ const genders = computed(() => toOptions(data.value?.data.Gender));
 const selectedSection = ref<SectionSelection | null>(null);
 const selection = useSelection();
 const search = ref<string>("");
-const hiddenAssessmentIds = ref<number[]>([]);
+const { filters, hiddenAssessmentIds } = useCatalogueFilters();
 const shownAssessments = computed(() =>
   assessments.value.filter(({ id }) => !hiddenAssessmentIds.value.includes(id))
 );
-const filters = ref<ParticipantFilters>(emptyParticipantFilters());
 
 function toOptions(terms: Pick<IGender, "name" | "label">[] = []) {
   return terms.map(({ name, label }) => ({ value: name, label }));

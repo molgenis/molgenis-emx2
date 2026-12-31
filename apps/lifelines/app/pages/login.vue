@@ -5,7 +5,9 @@ import SignInForm from "../../../tailwind-components/app/components/SignInForm.v
 import { useSession } from "../../../tailwind-components/app/composables/useSession";
 import { useSettings } from "../../../tailwind-components/app/composables/useSettings";
 import { oidcLoginUrl } from "../../../tailwind-components/app/utils/oidcLogin";
-import { storeSelection, useSelection } from "../composables/useSelection";
+import { storeCatalogueState } from "../composables/catalogueStorage";
+import { useCatalogueFilters } from "../composables/useCatalogueFilters";
+import { useSelection } from "../composables/useSelection";
 
 definePageMeta({
   layout: "lifelines",
@@ -14,9 +16,14 @@ definePageMeta({
     async function () {
       const router = useRouter();
       const selection = useSelection();
+      const { filters, hiddenAssessmentIds } = useCatalogueFilters();
       const settings = await useSettings();
       if (settings.value?.isOidcEnabled) {
-        storeSelection(selection.value);
+        storeCatalogueState({
+          selection: selection.value,
+          filters: filters.value,
+          hiddenAssessmentIds: hiddenAssessmentIds.value,
+        });
         const { href } = router.resolve("/shop/catalogue");
         return navigateTo(oidcLoginUrl(window.location.pathname + href), {
           external: true,
