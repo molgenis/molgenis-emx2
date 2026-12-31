@@ -19,6 +19,8 @@ import fetchRowData, {
   RowNotFoundError,
 } from "../../../../../tailwind-components/app/composables/fetchRowData";
 import fetchTableMetadata from "../../../../../tailwind-components/app/composables/fetchTableMetadata";
+import fetchTableWithModules from "../../../../../tailwind-components/app/composables/fetchTableWithModules";
+import { columnsOfSelectedModules } from "../../../../../metadata-utils/src/moduleColumns";
 import { useSchemaPermissions } from "../../../../../tailwind-components/app/composables/useSchemaPermissions";
 import { useSession } from "../../../../../tailwind-components/app/composables/useSession";
 import { useTablePermission } from "../../../../../tailwind-components/app/composables/useTablePermission";
@@ -104,8 +106,19 @@ async function fetchRecordData() {
   }
 }
 
+async function fetchRecordWithColumns() {
+  const record = await fetchRecordData();
+  const { table, schema } = await fetchTableWithModules(record.recordTable);
+  const columns = schema
+    ? columnsOfSelectedModules(table.columns, schema, record.recordRow)
+    : table.columns;
+  return { ...record, columns };
+}
+
 // useAsyncData sets data to undefined when a refresh fails, so keep the last good state.
-let lastGoodRecordData: Awaited<ReturnType<typeof fetchRecordData>> | undefined;
+let lastGoodRecordData:
+  | Awaited<ReturnType<typeof fetchRecordWithColumns>>
+  | undefined;
 
 const {
   data: recordData,
@@ -113,7 +126,7 @@ const {
   refresh,
 } = await useAsyncData(
   `${schemaId}/${tableId}/${keys || JSON.stringify(entityKeysObject)}`,
-  fetchRecordData,
+  fetchRecordWithColumns,
   { default: () => lastGoodRecordData }
 );
 if (recordError.value) {
@@ -166,7 +179,7 @@ function handleCellClick(event: cellPayload) {
 }
 
 const recordColumns = computed<IColumn[]>(() =>
-  visibleColumns(recordTable.value.columns, {
+  visibleColumns(recordData.value!.columns, {
     term: filterValue.value,
     showMgColumns: isAdmin.value,
   })
