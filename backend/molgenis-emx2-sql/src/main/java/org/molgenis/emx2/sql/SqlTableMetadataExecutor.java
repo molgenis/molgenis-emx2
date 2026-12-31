@@ -23,7 +23,7 @@ final class SqlTableMetadataExecutor {
 
   public static final String MG_TABLECLASS_UPDATE = "_MG_TABLECLASS_UPDATE";
   private static final String INDEX_MARKER = "_INDEX";
-  private static final int NO_TIMEOUT = 0;
+  static final int NO_TIMEOUT = 0;
 
   private SqlTableMetadataExecutor() {}
 

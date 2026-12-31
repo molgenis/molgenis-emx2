@@ -6,8 +6,7 @@ import static org.molgenis.emx2.Constants.MG_TABLECLASS;
 import static org.molgenis.emx2.sql.MetadataUtils.*;
 import static org.molgenis.emx2.sql.SqlDatabase.MAX_EXECUTION_TIME_IN_SECONDS;
 import static org.molgenis.emx2.sql.SqlTableMetadataExecutor.MG_TABLECLASS_UPDATE;
-import static org.molgenis.emx2.sql.SqlTableMetadataExecutor.isInSearchText;
-import static org.molgenis.emx2.sql.SqlTableMetadataExecutor.rewriteSearchText;
+import static org.molgenis.emx2.sql.SqlTableMetadataExecutor.NO_TIMEOUT;
 import static org.molgenis.emx2.sql.SqlTableMetadataExecutor.updateSearchIndexTriggerFunction;
 
 import java.io.IOException;
@@ -274,22 +273,13 @@ public final class Migrations {
               (SqlDatabase) tdb, linksInSearchText ? 41 : SOFTWARE_DATABASE_VERSION);
         });
 
-    // one transaction for all tables can need more locks than PostgreSQL has
     if (linksInSearchText) {
-      for (String schemaName : db.getSchemaNames()) {
-        db.tx(tdb -> migration42takeLinksOutOfSearchText((SqlDatabase) tdb, schemaName));
-      }
+      executeMigrationFile(
+          db,
+          "migration41.sql",
+          "take the keys of links out of the stored search text",
+          NO_TIMEOUT);
       updateDatabaseVersion(db, SOFTWARE_DATABASE_VERSION);
-    }
-  }
-
-  private static void migration42takeLinksOutOfSearchText(SqlDatabase db, String schemaName) {
-    for (TableMetadata table : db.getSchema(schemaName).getMetadata().getTables()) {
-      if (table.getStoredColumns().stream()
-          .anyMatch(column -> column.isReference() && !isInSearchText(column))) {
-        updateSearchIndexTriggerFunction(db.getJooq(), table, table.getTableName());
-        rewriteSearchText(db.getJooq(), table);
-      }
     }
   }
 
@@ -349,9 +339,14 @@ public final class Migrations {
   }
 
   static void executeMigrationFile(Database db, String sqlFile, String message) {
+    executeMigrationFile(db, sqlFile, message, MAX_EXECUTION_TIME_FOR_LONG_JOBS_IN_SECONDS);
+  }
+
+  private static void executeMigrationFile(
+      Database db, String sqlFile, String message, int timeoutInSeconds) {
     DSLContext jooq = ((SqlDatabase) db).getJooq();
     try {
-      jooq.settings().setQueryTimeout(MAX_EXECUTION_TIME_FOR_LONG_JOBS_IN_SECONDS);
+      jooq.settings().setQueryTimeout(timeoutInSeconds);
       String sql = new String(Migrations.class.getResourceAsStream(sqlFile).readAllBytes());
       jooq.execute(sql);
       logger.debug(message + "(file = " + sqlFile);

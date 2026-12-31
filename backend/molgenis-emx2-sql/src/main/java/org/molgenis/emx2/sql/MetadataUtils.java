@@ -172,6 +172,10 @@ public final class MetadataUtils {
         }
       }
     }
+    if (version == null) {
+      throw new MolgenisException(
+          "Cannot read the version of the database: table \"MOLGENIS\".database_metadata is empty");
+    }
     return version;
   }
 
