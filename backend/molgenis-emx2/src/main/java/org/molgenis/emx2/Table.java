@@ -51,6 +51,12 @@ public interface Table {
 
   Query groupBy();
 
+  /**
+   * Counts matching rows per ontology term, for use as filter options. The selected leaf columns
+   * are the paths to count; they must all refer to the same ontology.
+   */
+  Query facet();
+
   List<Row> retrieveRows(Query.Option... options);
 
   Table getInheritedTable();

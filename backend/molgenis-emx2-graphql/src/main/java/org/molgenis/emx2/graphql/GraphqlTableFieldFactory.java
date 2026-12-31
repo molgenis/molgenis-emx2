@@ -46,6 +46,29 @@ public class GraphqlTableFieldFactory {
           .field(
               GraphQLFieldDefinition.newFieldDefinition().name("url").type(Scalars.GraphQLString))
           .build();
+  private static final String FACET_PATH = "path";
+  private static final GraphQLObjectType FACET_OPTION =
+      GraphQLObjectType.newObject()
+          .name("MolgenisFacetOption")
+          .field(
+              GraphQLFieldDefinition.newFieldDefinition().name("name").type(Scalars.GraphQLString))
+          .field(
+              GraphQLFieldDefinition.newFieldDefinition().name("label").type(Scalars.GraphQLString))
+          .field(
+              GraphQLFieldDefinition.newFieldDefinition()
+                  .name("definition")
+                  .type(Scalars.GraphQLString))
+          .field(
+              GraphQLFieldDefinition.newFieldDefinition()
+                  .name("parent")
+                  .description("Name of the parent term")
+                  .type(Scalars.GraphQLString))
+          .field(
+              GraphQLFieldDefinition.newFieldDefinition()
+                  .name(COUNT_FIELD)
+                  .description("Number of rows that have this term or one of its descendants")
+                  .type(Scalars.GraphQLInt))
+          .build();
   private static final List<String> AGG_FIELDS = List.of("max", "min", SUM_FIELD, "avg");
   private final Schema schema;
 
@@ -106,6 +129,31 @@ public class GraphqlTableFieldFactory {
         .name(table.getIdentifier() + "_groupBy")
         .type(GraphQLList.list(createTableGroupByType(table)))
         .dataFetcher(fetcherForTableQueryField(table))
+        .argument(
+            GraphQLArgument.newArgument()
+                .name(FILTER_ARGUMENT)
+                .type(getTableFilterInputType(table))
+                .build())
+        .argument(GraphQLArgument.newArgument().name(SEARCH).type(Scalars.GraphQLString).build())
+        .build();
+  }
+
+  public GraphQLFieldDefinition tableFacetField(TableMetadata table) {
+    return GraphQLFieldDefinition.newFieldDefinition()
+        .name(table.getIdentifier() + FACET_SUFFIX)
+        .description("Ontology terms in use, with the number of rows for each")
+        .type(GraphQLList.list(FACET_OPTION))
+        .dataFetcher(fetcherForTableFacetField(table))
+        .argument(
+            GraphQLArgument.newArgument()
+                .name(FACET_PATH)
+                .description(
+                    "Ontology columns to count, for example \"tags\" or \"orders.tags\". A row counts"
+                        + " once if any of the paths has the term.")
+                .type(
+                    GraphQLNonNull.nonNull(
+                        GraphQLList.list(GraphQLNonNull.nonNull(Scalars.GraphQLString))))
+                .build())
         .argument(
             GraphQLArgument.newArgument()
                 .name(FILTER_ARGUMENT)
@@ -892,6 +940,55 @@ public class GraphqlTableFieldFactory {
         return null;
       }
     };
+  }
+
+  private DataFetcher<Object> fetcherForTableFacetField(TableMetadata tableMetadata) {
+    Table table = schema.getTable(tableMetadata.getTableName());
+    return environment -> {
+      Query query = table.facet();
+      List<String> paths = environment.getArgument(FACET_PATH);
+      for (String path : paths) {
+        addFacetPath(query.getSelect(), table.getMetadata(), path);
+      }
+      Map<String, Object> filter = environment.getArgument(FILTER_ARGUMENT);
+      if (filter != null) {
+        query.where(convertMapToFilterArray(table.getMetadata(), filter));
+      }
+      String search = environment.getArgument(SEARCH);
+      if (search != null && !search.isBlank()) {
+        query.search(search);
+      }
+      Map<String, Object> result = (Map<String, Object>) transform(query.retrieveJSON());
+      return result.get(environment.getField().getName());
+    };
+  }
+
+  private void addFacetPath(SelectColumn select, TableMetadata table, String path) {
+    SelectColumn current = select;
+    TableMetadata currentTable = table;
+    boolean isNew = true;
+    for (String id : path.split("\\.")) {
+      Column column =
+          currentTable == null ? null : currentTable.getColumnByIdIncludingSubclasses(id);
+      if (column == null) {
+        throw new MolgenisException("Unknown facet path: " + path);
+      }
+      SelectColumn next = current.getSubselect(column.getName());
+      if (next == null) {
+        next = new SelectColumn(column.getName());
+        current.subselect(next);
+        isNew = true;
+      } else if (next.getSubselect().isEmpty()) {
+        throw new MolgenisException("Facet path overlaps with another path: " + path);
+      } else {
+        isNew = false;
+      }
+      current = next;
+      currentTable = column.isReference() ? column.getRefTable() : null;
+    }
+    if (!isNew) {
+      throw new MolgenisException("Facet path overlaps with another path: " + path);
+    }
   }
 
   private Map<String, Order> convertOrderByIdsToNames(

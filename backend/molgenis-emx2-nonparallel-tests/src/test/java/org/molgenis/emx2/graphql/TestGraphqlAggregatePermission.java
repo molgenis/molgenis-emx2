@@ -61,6 +61,11 @@ public class TestGraphqlAggregatePermission {
     assertThrows(MolgenisException.class, () -> execute("{Pet_groupBy{sum{weight},tags{name}}}"));
   }
 
+  @Test
+  void aggregateShouldNotHaveFacetGraphql() {
+    assertThrows(MolgenisException.class, () -> execute("{Pet_facet(path:[\"tags\"]){count}}"));
+  }
+
   private JsonNode execute(String query) throws IOException {
     String result = convertExecutionResultToJson(grapql.executeWithoutSession(query));
     JsonNode node = new ObjectMapper().readTree(result);

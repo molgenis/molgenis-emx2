@@ -106,6 +106,7 @@ public final class GraphqlFactory {
         }
         if (tableField.hasGroupByPermission(table)) {
           queryBuilder.field(tableField.tableGroupByField(table));
+          queryBuilder.field(tableField.tableFacetField(table));
         }
       }
     }

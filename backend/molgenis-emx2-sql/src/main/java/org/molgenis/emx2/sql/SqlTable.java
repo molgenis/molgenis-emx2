@@ -4,6 +4,7 @@ import static org.jooq.impl.DSL.*;
 import static org.molgenis.emx2.ColumnType.AUTO_ID;
 import static org.molgenis.emx2.Constants.*;
 import static org.molgenis.emx2.MutationType.*;
+import static org.molgenis.emx2.sql.SqlQuery.FACET_SUFFIX;
 import static org.molgenis.emx2.sql.SqlTypeUtils.getTypedValue;
 
 import java.time.LocalDateTime;
@@ -896,6 +897,12 @@ public class SqlTable implements Table {
   public Query groupBy() {
     return new SqlQuery(
         (SqlSchemaMetadata) this.getMetadata().getSchema(), this.getName() + "_groupBy");
+  }
+
+  @Override
+  public Query facet() {
+    return new SqlQuery(
+        (SqlSchemaMetadata) this.getMetadata().getSchema(), this.getName() + FACET_SUFFIX);
   }
 
   @Override

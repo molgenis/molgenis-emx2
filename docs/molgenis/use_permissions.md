@@ -28,8 +28,8 @@ Finally there is one role that carries no permission on data at all:
 Roles inherit from each other in this order: **member** < **exists** < **range** < **aggregator** <
 **count** < **viewer** < **editor** < **manager** < **owner**. Each role can do everything the roles
 before it can. For every table the [GraphQL API](dev_graphql.md#table-query-and-mutation-functions)
-offers a row query (`Pet`), an aggregate query (`Pet_agg`) and a grouped aggregate query
-(`Pet_groupBy`). Which of these you can use depends on your role:
+offers a row query (`Pet`), an aggregate query (`Pet_agg`), a grouped aggregate query
+(`Pet_groupBy`) and a query for filter options (`Pet_facet`). Which of these you can use depends on your role:
 
 | Query | Member | Exists | Range | Aggregator | Count | Viewer and up |
 |-------|--------|--------|-------|------------|-------|---------------|
@@ -41,6 +41,8 @@ offers a row query (`Pet`), an aggregate query (`Pet_agg`) and a grouped aggrega
 | `Pet_groupBy { sum }` | – | – | – | – | - | ✓ |
 | Group by an ontology column: `Pet_groupBy { count, tags { name } }` | – | – | – | – | ✓ | ✓ |
 | Group by any other column: `Pet_groupBy { count, category { name } }` | – | – | – | – | – | ✓ |
+| Count per term of an ontology column: `Pet_facet(path: ["tags"]) { name, count }` | – | – | – | – | ✓ | ✓ |
+| Count per term via a reference: `Order_facet(path: ["pet.tags"]) { name, count }` | – | – | – | – | – | ✓ |
 | `filter` and `search` arguments on the queries above | – | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Retrieve rows from ontology tables: `Tag { name }` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
