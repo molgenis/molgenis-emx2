@@ -1,5 +1,6 @@
 package org.molgenis.emx2.web;
 
+import static java.util.Objects.requireNonNull;
 import static org.molgenis.emx2.Constants.FILE_CONTENTS;
 import static org.molgenis.emx2.Constants.FILE_EXTENSION;
 import static org.molgenis.emx2.Constants.FILE_FILENAME;
@@ -96,7 +97,7 @@ public final class FileApi {
   }
 
   private static boolean isRowOf(Database database, Row row, TableMetadata table) {
-    String[] tableClass = row.getString(MG_TABLECLASS).split("\\.", 2);
+    String[] tableClass = requireNonNull(row.getString(MG_TABLECLASS)).split("\\.", 2);
     TableMetadata rowTable =
         database.getSchema(tableClass[0]).getTable(tableClass[1]).getMetadata();
     return Stream.concat(rowTable.getAncestorsRootFirst().stream(), Stream.of(rowTable))
