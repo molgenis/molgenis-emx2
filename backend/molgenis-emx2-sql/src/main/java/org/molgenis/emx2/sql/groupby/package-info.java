@@ -31,10 +31,9 @@
  *       breaks is a dimension with one group per bin.
  *   <li><b>Path dimension</b>: a {@code _by}, one dimension along one or more paths, such as {@code
  *       samples.dataset} and {@code cohorts.dataset}. The answer does not show the tables on those
- *       paths. A row counts once under each value that any path reaches, or that every path
- *       reaches.
+ *       paths. A row counts once under each value that any path reaches.
  *   <li><b>Named group</b>: several values of a path dimension as one group, as the query names
- *       them. The other values stay groups of their own, or come together in one last group.
+ *       them. The other values stay groups of their own.
  *   <li><b>Label</b>: text of a linked row, {@code name}. The query groups by the key of that row
  *       and joins the text to the finished groups.
  *   <li><b>Aggregate</b>: a number per group: {@code _count}, {@code _exists}, {@code _range},

@@ -214,18 +214,11 @@ class SqlLinkVisibilityTest {
             role, schema -> schema.query("Variants_agg", s(aggregate, s(stored))).retrieveJSON());
       }
     }
-    MolgenisException refused =
-        assertThrows(
-            MolgenisException.class,
-            () ->
-                as(
-                    role,
-                    schema ->
-                        schema
-                            .groupBy(REPORTS)
-                            .select(s("_count"), s(FINDING, s(PERSON, s(ID))))
-                            .retrieveJSON()));
-    assertTrue(refused.getMessage().contains("on table 'People'"), refused.getMessage());
+    SelectColumn person = s(FINDING, s(PERSON, s(ID)));
+    assertRefused(
+        role,
+        "on table 'People'",
+        schema -> schema.groupBy(REPORTS).select(s("_count"), person).retrieveJSON());
     assertRefused(role, schema -> schema.query(REPORTS, s("finding.person_agg")).retrieveJSON());
     SelectColumn searchText = s(TEXT_SEARCH_COLUMN_NAME + "_agg");
     assertRefused(role, schema -> schema.query(VARIANTS, searchText).retrieveJSON());
@@ -371,8 +364,12 @@ class SqlLinkVisibilityTest {
   }
 
   private static void assertRefused(String user, Function<Schema, Object> query) {
+    assertRefused(user, "VIEWER", query);
+  }
+
+  private static void assertRefused(String user, String reason, Function<Schema, Object> query) {
     MolgenisException exception = assertThrows(MolgenisException.class, () -> as(user, query));
-    assertTrue(exception.getMessage().contains("VIEWER"), exception.getMessage());
+    assertTrue(exception.getMessage().contains(reason), exception.getMessage());
   }
 
   private static List<String> idsInEachWay(String user, String table, Filter filter) {

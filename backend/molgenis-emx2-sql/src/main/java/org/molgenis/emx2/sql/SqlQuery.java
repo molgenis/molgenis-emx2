@@ -654,10 +654,7 @@ public class SqlQuery extends QueryBean {
     }
 
     for (SelectColumn select : selection.getSubselect()) {
-      Column column =
-          select.getColumn().endsWith("_agg")
-              ? getSelectedColumn(table, select.getColumn().replace("_agg", ""))
-              : getSelectedColumn(table, select.getColumn());
+      Column column = getSelectedColumn(table, select.getColumn().replaceAll("_agg$", ""));
 
       // add the fields, using subselects for references
       if (column.isFile()) {

@@ -195,7 +195,7 @@ class GraphqlGroupByFieldFactory {
     GraphQLArgument filter =
         argument(FILTER_ARGUMENT, tableFields.getTableFilterInputType(linkedTable));
     GraphQLFieldDefinition field = field(link.getIdentifier(), groupByType(linkedTable, false));
-    boolean hasLevels = link.isOntology() && linkedTable.getColumn(PARENT) != null;
+    boolean hasLevels = GroupByFieldType.hasParents(link);
     return field.transform(
         builder -> {
           builder.argument(filter);

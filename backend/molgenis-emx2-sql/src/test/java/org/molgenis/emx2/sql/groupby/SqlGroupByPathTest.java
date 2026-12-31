@@ -316,12 +316,11 @@ class SqlGroupByPathTest {
     Query groupBy =
         schema.groupBy(table).select(s(COUNT), by(paths.toArray(String[]::new))).where(filter);
     int values = 0;
-    for (JsonNode group : new ObjectMapper().readTree(groupBy.retrieveJSON()).iterator().next()) {
+    for (JsonNode group : groups(groupBy)) {
       if (group.path("by").isObject()) {
         String name = group.get("by").get("name").asText();
-        Query agg = schema.agg(table).select(s("count")).where(and(filter, option.apply(name)));
-        JsonNode counted = new ObjectMapper().readTree(agg.retrieveJSON()).iterator().next();
-        assertEquals(counted.get("count").asInt(), group.get(COUNT).asInt(), name);
+        int expected = aggregateCount(table, and(filter, option.apply(name)));
+        assertEquals(expected, group.get(COUNT).asInt(), name);
         values++;
       }
     }
@@ -602,13 +601,12 @@ class SqlGroupByPathTest {
       String place, Filter filter, Function<String, Filter> option) throws JsonProcessingException {
     Query groupBy = schema.groupBy("Patients").select(s(COUNT), by("samples.type")).where(filter);
     Map<String, Integer> counts = new HashMap<>();
-    for (JsonNode group : new ObjectMapper().readTree(groupBy.retrieveJSON()).iterator().next()) {
+    for (JsonNode group : groups(groupBy)) {
       counts.put(group.at("/by/name").asText(), group.get(COUNT).asInt());
     }
     for (String type : List.of("serum", "plasma", "tumour")) {
-      Query agg = schema.agg("Patients").select(s("count")).where(and(filter, option.apply(type)));
-      JsonNode counted = new ObjectMapper().readTree(agg.retrieveJSON()).iterator().next();
-      assertEquals(counted.get("count").asInt(), counts.getOrDefault(type, 0), type);
+      int expected = aggregateCount("Patients", and(filter, option.apply(type)));
+      assertEquals(expected, counts.getOrDefault(type, 0), type);
     }
   }
 
@@ -854,7 +852,7 @@ class SqlGroupByPathTest {
                 s("individual", s(COUNT)))
             .where(f("individual", f("subpopulations", f("cohort role", EQUALS, role))));
     Map<String, Integer> result = new HashMap<>();
-    for (JsonNode group : new ObjectMapper().readTree(groupBy.retrieveJSON()).iterator().next()) {
+    for (JsonNode group : groups(groupBy)) {
       if (group.get("sample").isObject() && group.get("sample").equals(group.get("role"))) {
         result.put(group.at("/sample/name").asText(), group.at("/individual/_count").asInt());
       }
@@ -929,6 +927,14 @@ class SqlGroupByPathTest {
   private static void assertFiltered(String expected, Filter filter, SelectColumn... columns) {
     assertEquals(
         "[" + expected + "]", answer(schema.groupBy("Patients").select(columns).where(filter)));
+  }
+
+  private static int aggregateCount(String table, Filter filter) throws JsonProcessingException {
+    return groups(schema.agg(table).select(s("count")).where(filter)).get("count").asInt();
+  }
+
+  private static JsonNode groups(Query query) throws JsonProcessingException {
+    return new ObjectMapper().readTree(query.retrieveJSON()).iterator().next();
   }
 
   private static String answer(Query groupBy) {

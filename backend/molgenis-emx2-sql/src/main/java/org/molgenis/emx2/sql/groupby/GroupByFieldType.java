@@ -44,4 +44,9 @@ public enum GroupByFieldType {
     }
     return GroupBreaks.hasBreaks(column) ? BIN : NONE;
   }
+
+  public static boolean hasParents(Column column) {
+    return column.isOntology()
+        && column.getRefTable().getColumn(GroupByOntologyLevel.PARENT) != null;
+  }
 }

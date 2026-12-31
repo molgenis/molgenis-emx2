@@ -78,19 +78,14 @@ public class TestSumQuery {
   private static Map<String, Integer> sumPerValue(SelectColumn dimension, String name)
       throws JsonProcessingException {
     Map<String, Integer> sums = new HashMap<>();
-    new ObjectMapper()
-        .readTree(sumPer(dimension))
-        .get("Samples_groupBy")
+    sumPer(dimension)
         .forEach(group -> sums.put(group.at(name).asText(), group.at("/_sum/n").asInt()));
     return sums;
   }
 
   @Test
   public void testSumPerCombinationOfRefArrayAndRef() throws JsonProcessingException {
-    JsonNode groups =
-        new ObjectMapper()
-            .readTree(sumPer(s(TYPE_ARRAY, s(NAME)), s(TYPE, s(NAME))))
-            .get("Samples_groupBy");
+    JsonNode groups = sumPer(s(TYPE_ARRAY, s(NAME)), s(TYPE, s(NAME)));
     Map<String, Integer> sums = new HashMap<>();
     groups.forEach(
         group ->
@@ -134,13 +129,10 @@ public class TestSumQuery {
         groups);
   }
 
-  private static String sumPer(SelectColumn... dimensions) {
+  private static JsonNode sumPer(SelectColumn... dimensions) throws JsonProcessingException {
     List<SelectColumn> columns = new ArrayList<>(List.of(s(SUM_FIELD, s(N))));
     columns.addAll(List.of(dimensions));
-    return schema
-        .getTable(SAMPLES)
-        .groupBy()
-        .select(columns.toArray(SelectColumn[]::new))
-        .retrieveJSON();
+    Query groupBy = schema.getTable(SAMPLES).groupBy().select(columns.toArray(SelectColumn[]::new));
+    return new ObjectMapper().readTree(groupBy.retrieveJSON()).get("Samples_groupBy");
   }
 }

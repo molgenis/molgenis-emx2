@@ -16,7 +16,6 @@ import graphql.parser.Parser;
 import graphql.parser.ParserOptions;
 import graphql.validation.ValidationError;
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -157,13 +156,14 @@ public class GraphqlExecutor {
       }
     }
     if (!executionResult.getErrors().isEmpty()) {
-      List<GraphQLError> errors = new ArrayList<>(executionResult.getErrors());
-      // first, because a caller must not repeat a request while the server is busy
-      errors.sort(Comparator.comparing(error -> !isServerBusy(error)));
-      MolgenisException exception = toException(errors.getFirst());
-      for (GraphQLError remainingError : errors.subList(1, errors.size())) {
-        exception.addSuppressed(new MolgenisException(remainingError.getMessage()));
-      }
+      // busy first, because a caller must not repeat a request while the server is busy
+      List<MolgenisException> exceptions =
+          executionResult.getErrors().stream()
+              .map(GraphqlExecutor::toException)
+              .sorted(Comparator.comparing(error -> !(error instanceof ServerBusyException)))
+              .toList();
+      MolgenisException exception = exceptions.getFirst();
+      exceptions.stream().skip(1).forEach(exception::addSuppressed);
       throw exception;
     }
 
@@ -174,21 +174,17 @@ public class GraphqlExecutor {
     return executionResult;
   }
 
-  private static boolean isServerBusy(GraphQLError error) {
-    return error instanceof ExceptionWhileDataFetching failure
-        && failure.getException() instanceof ServerBusyException;
-  }
-
   /** Keeps apart what the user may not ask, so that a caller can skip it. */
   private static MolgenisException toException(GraphQLError error) {
     if (error instanceof ValidationError) {
       return new GraphqlException(error.getMessage());
     }
-    if (error instanceof ExceptionWhileDataFetching failure
-        && failure.getException() instanceof PermissionDeniedException) {
+    Throwable cause =
+        error instanceof ExceptionWhileDataFetching failure ? failure.getException() : null;
+    if (cause instanceof PermissionDeniedException) {
       return new PermissionDeniedException(error.getMessage());
     }
-    if (isServerBusy(error)) {
+    if (cause instanceof ServerBusyException) {
       return new ServerBusyException(error.getMessage());
     }
     return new MolgenisException(error.getMessage());

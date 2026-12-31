@@ -92,7 +92,7 @@ final class GroupByJson {
   private static Map<String, Object> pathValueToJson(
       GroupBySelectedPathDimension dimension, Record row) {
     List<GroupByColumn> columns = dimension.valueColumns();
-    if (columns.isEmpty() || row.get(columns.getFirst().alias()) == null) {
+    if (row.get(columns.getFirst().alias()) == null) {
       return null;
     }
     if (dimension.breaks() != null) {

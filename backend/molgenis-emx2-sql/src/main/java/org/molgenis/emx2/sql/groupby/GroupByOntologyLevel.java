@@ -61,23 +61,22 @@ record GroupByOntologyLevel(
   private CommonTableExpression<?> createChildrenCte() {
     Select<Record2<Object, Object>> children = createSelfSelect(parent().cast(CLOB).eq(childrenOf));
     Select<Record2<Object, Object>> termsBelowFoundTerms =
-        select(term(), field(name(FOUND_TERMS, ANCESTOR)))
+        select(term(), foundAncestor())
             .from(terms())
             .join(table(FOUND_TERMS))
-            .on(parent().eq(field(name(FOUND_TERMS, TERM))));
+            .on(parent().eq(foundTerm()));
     CommonTableExpression<?> foundTerms =
         FOUND_TERMS.fields(TERM, ANCESTOR).as(children.union(termsBelowFoundTerms));
-    return ancestorsAlias.as(
-        withRecursive(foundTerms)
-            .select(field(name(FOUND_TERMS, TERM)), field(name(FOUND_TERMS, ANCESTOR)))
-            .from(foundTerms));
+    return createAncestorsCte(foundTerms);
   }
 
   private CommonTableExpression<?> createAllParentsCte() {
-    CommonTableExpression<?> foundTerms = createFoundTerms(noCondition());
-    Field<Object> term = field(name(FOUND_TERMS, TERM));
-    Field<Object> ancestor = field(name(FOUND_TERMS, ANCESTOR));
-    return ancestorsAlias.as(withRecursive(foundTerms).select(term, ancestor).from(foundTerms));
+    return createAncestorsCte(createFoundTerms(noCondition()));
+  }
+
+  private CommonTableExpression<?> createAncestorsCte(CommonTableExpression<?> foundTerms) {
+    return ancestorsAlias.as(
+        withRecursive(foundTerms).select(foundTerm(), foundAncestor()).from(foundTerms));
   }
 
   /**
@@ -98,9 +97,7 @@ record GroupByOntologyLevel(
                 field(name(PATHS, TERM)),
                 function("unnest", Object.class, field(name(PATHS, PATH))).as(ANCESTOR))
             .from(table(PATHS))
-            .unionAll(
-                select(field(name(FOUND_TERMS, TERM)), field(name(FOUND_TERMS, ANCESTOR)))
-                    .from(foundTerms)));
+            .unionAll(select(foundTerm(), foundAncestor()).from(foundTerms)));
   }
 
   private Select<Record3<Object, String[], Integer>> createTopPathsSelect() {
@@ -132,10 +129,10 @@ record GroupByOntologyLevel(
   }
 
   private Select<Record2<Object, Object>> createParentsOfFoundTermsSelect() {
-    return select(field(name(FOUND_TERMS, TERM)), parent())
+    return select(foundTerm(), parent())
         .from(table(FOUND_TERMS))
         .join(terms())
-        .on(term().eq(field(name(FOUND_TERMS, ANCESTOR))))
+        .on(term().eq(foundAncestor()))
         .where(parent().isNotNull());
   }
 
@@ -145,10 +142,7 @@ record GroupByOntologyLevel(
         FOUND_TERMS
             .fields(TERM, ANCESTOR, TERM_LEVEL)
             .as(createTopTermsSelect().unionAll(createChildrenOfFoundTermsSelect()));
-    return ancestorsAlias.as(
-        withRecursive(foundTerms)
-            .select(field(name(FOUND_TERMS, TERM)), field(name(FOUND_TERMS, ANCESTOR)))
-            .from(foundTerms));
+    return createAncestorsCte(foundTerms);
   }
 
   private Select<Record3<Object, Object, Integer>> createTopTermsSelect() {
@@ -157,14 +151,13 @@ record GroupByOntologyLevel(
 
   private Select<Record3<Object, Object, Integer>> createChildrenOfFoundTermsSelect() {
     Field<Integer> parentLevel = field(name(FOUND_TERMS, TERM_LEVEL), Integer.class);
-    Field<Object> ancestorOfParent = field(name(FOUND_TERMS, ANCESTOR));
     return select(
             term(),
-            when(parentLevel.lt(inline(level)), term()).otherwise(ancestorOfParent),
+            when(parentLevel.lt(inline(level)), term()).otherwise(foundAncestor()),
             parentLevel.plus(inline(1)))
         .from(terms())
         .join(table(FOUND_TERMS))
-        .on(parent().eq(field(name(FOUND_TERMS, TERM))));
+        .on(parent().eq(foundTerm()));
   }
 
   Condition sameTerm(Field<Object> term) {
@@ -193,5 +186,13 @@ record GroupByOntologyLevel(
 
   private static Field<Object> parent() {
     return field(TERMS.append(PARENT));
+  }
+
+  private static Field<Object> foundTerm() {
+    return field(name(FOUND_TERMS, TERM));
+  }
+
+  private static Field<Object> foundAncestor() {
+    return field(name(FOUND_TERMS, ANCESTOR));
   }
 }

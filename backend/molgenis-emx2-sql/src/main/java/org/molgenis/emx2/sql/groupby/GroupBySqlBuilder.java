@@ -432,10 +432,7 @@ final class GroupBySqlBuilder {
     }
     List<Field<?>> result = new ArrayList<>();
     for (int i = 0; i < fields.size(); i++) {
-      List<GroupByColumn> columns = dimension.columns();
-      // the values under other have no column in the pairs
-      Name alias = i < columns.size() ? columns.get(i).alias() : name("value " + i);
-      result.add(fields.get(i).as(alias));
+      result.add(fields.get(i).as(dimension.columns().get(i).alias()));
     }
     return result;
   }

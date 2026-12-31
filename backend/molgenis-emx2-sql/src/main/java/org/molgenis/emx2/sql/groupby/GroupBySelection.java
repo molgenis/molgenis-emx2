@@ -467,7 +467,8 @@ class GroupBySelection {
       checkParent(end, level);
     }
     boolean countsParents =
-        (select.isIncludingParents() || select.getParent() != null) && hasParents(end);
+        (select.isIncludingParents() || select.getParent() != null)
+            && GroupByFieldType.hasParents(end);
     List<Column> links = path.links();
     Collection<Filter> conditions = table.filter().getSubfilters();
     GroupBySelectedTable first = null;
@@ -609,16 +610,11 @@ class GroupBySelection {
       throw new MolgenisException(
           "'%s' needs an ontology. %s is not one".formatted(argument, describe(column)));
     }
-    if (!hasParents(column)) {
+    if (!GroupByFieldType.hasParents(column)) {
       throw new MolgenisException(
           "'%s' needs table '%s' to have a parent column"
               .formatted(argument, column.getRefTableName()));
     }
-  }
-
-  private static boolean hasParents(Column column) {
-    return column.isOntology()
-        && column.getRefTable().getColumn(GroupByOntologyLevel.PARENT) != null;
   }
 
   private static void checkSelectsNoDimension(GroupBySelectedTable table) {
