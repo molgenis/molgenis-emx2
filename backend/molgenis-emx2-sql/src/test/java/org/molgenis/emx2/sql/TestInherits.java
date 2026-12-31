@@ -353,6 +353,30 @@ class TestInherits {
   }
 
   @Test
+  void everyRowInsertedThroughTheRootLandsInTheSubclassItNames() {
+    String schemaName = TestInherits.class.getSimpleName() + "_rowsnamesubclass";
+    Schema schema = db.dropCreateSchema(schemaName);
+    Table person = schema.create(table("Person", column("name").setPkey()));
+    Table employee =
+        schema.create(table("Employee", column("salary").setType(INT)).setInheritName("Person"));
+    String employeeClass = schemaName + ".Employee";
+
+    person.insert(
+        row(MG_TABLECLASS, employeeClass, "name", "a", "salary", 1),
+        row("name", "b"),
+        row(MG_TABLECLASS, employeeClass, "name", "c", "salary", 3),
+        row(MG_TABLECLASS, "Employee", "name", "d", "salary", 4));
+
+    assertEquals(
+        List.of("a 1", "c 3", "d 4"),
+        employee.query().select(s("name"), s("salary")).retrieveRows().stream()
+            .map(row -> row.getString("name") + " " + row.getInteger("salary"))
+            .sorted()
+            .toList());
+    assertEquals(4, person.retrieveRows().size());
+  }
+
+  @Test
   void reimportWithDanglingParentGivesMessage() {
     String parentSchemaName = TestInherits.class.getSimpleName() + "_reimport_parent";
     String childSchemaName = TestInherits.class.getSimpleName() + "_reimport_child";

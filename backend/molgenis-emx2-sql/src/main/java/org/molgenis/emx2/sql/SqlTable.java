@@ -174,8 +174,9 @@ public class SqlTable implements Table {
           for (Row row : rows) {
 
             // set table class if not set, and see for first time
-            if (row.notEmpty(MG_TABLECLASS)
-                && !subclassRows.containsKey(row.getString(MG_TABLECLASS))) {
+            if (!row.notEmpty(MG_TABLECLASS)) {
+              row.set(MG_TABLECLASS, tableClass);
+            } else if (!subclassRows.containsKey(row.getString(MG_TABLECLASS))) {
 
               // validate
               String rowTableName = row.getString(MG_TABLECLASS);
@@ -206,8 +207,6 @@ public class SqlTable implements Table {
                           + "'");
                 }
               }
-            } else {
-              row.set(MG_TABLECLASS, tableClass);
             }
 
             // create batches for each table class
