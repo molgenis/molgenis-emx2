@@ -281,6 +281,7 @@ public class SqlTable implements Table {
 
     // execute
     SqlTable table = schema.getTable(subclassName.split("\\.")[1]);
+    table.requireNotModule();
     if (UPDATE.equals(transactionType)) {
       List<Column> updateColumns = getUpdateColumns(table, columnsProvided);
       SqlRowProcessor rowProcessor =
@@ -322,7 +323,7 @@ public class SqlTable implements Table {
               table.getStoredRootRows(rows, transactionType));
       SqlRowProcessor rowProcessor = new SqlRowProcessor(schema.getDatabase(), insertColumns);
       rowProcessor.validateAndCompute(rows);
-      modules.validate(insertColumns, insertColumns);
+      modules.validate(insertColumns, getColumnsToOverwriteOnConflict(insertColumns));
       count.set(
           count.get()
               + table.insertBatch(rows, SAVE.equals(transactionType), insertColumns).size());
@@ -436,7 +437,7 @@ public class SqlTable implements Table {
    * Key of a row as a list of typed values, decomposing references into their underlying columns so
    * rows coming from the database compare equal to rows coming from the request.
    */
-  private static List<Object> getKeyValues(Row row, List<Column> keyColumns) {
+  static List<Object> getKeyValues(Row row, List<Column> keyColumns) {
     List<Object> keyValues = new ArrayList<>();
     for (Column key : keyColumns) {
       if (key.isReference()) {

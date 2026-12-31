@@ -1,5 +1,6 @@
 package org.molgenis.emx2.sql;
 
+import static org.molgenis.emx2.MutationType.INSERT;
 import static org.molgenis.emx2.MutationType.SAVE;
 import static org.molgenis.emx2.MutationType.UPDATE;
 
@@ -107,7 +108,7 @@ class ModuleBatch {
       List<Integer> indexes = indexes(i -> storedSelections.get(i).contains(module.getName()));
       if (!indexes.isEmpty()) {
         storedModuleRows.put(module.getName(), readStoredRows(module, indexes));
-        indexes.forEach(i -> completeWithStoredValues(module.getName(), i));
+        indexes.forEach(i -> completeWithStoredValues(module, i));
       }
     }
   }
@@ -131,8 +132,8 @@ class ModuleBatch {
     return result;
   }
 
-  private void completeWithStoredValues(String moduleName, int index) {
-    Row stored = storedModuleRows.get(moduleName).get(index);
+  private void completeWithStoredValues(SqlTable module, int index) {
+    Row stored = storedModuleRows.get(module.getName()).get(index);
     if (stored == null) {
       return;
     }
@@ -140,7 +141,9 @@ class ModuleBatch {
     if (type == UPDATE) {
       rows.set(index, stored.overrideWith(row, Set.of()));
     } else {
-      SqlTable.copyFiles(row.getKeptFiles(), stored, row);
+      Set<String> moduleFiles = new HashSet<>(row.getKeptFiles());
+      moduleFiles.retainAll(module.getMetadata().getNonInheritedColumnNames());
+      SqlTable.copyFiles(moduleFiles, stored, row);
     }
   }
 
@@ -148,7 +151,7 @@ class ModuleBatch {
    * Applies the rules of the columns of the selected modules.
    *
    * @param columns all columns of the table
-   * @param writtenColumns the columns of the table that this write changes
+   * @param writtenColumns the columns of the table that this write changes on a stored row
    */
   void validate(List<Column> columns, List<Column> writtenColumns) {
     if (modules.isEmpty()) {
@@ -161,7 +164,7 @@ class ModuleBatch {
         selections.add(Set.of());
         continue;
       }
-      if (type == UPDATE) {
+      if (storedRows.get(i) != null) {
         restoreUnwrittenSelections(row, storedRows.get(i), writtenColumns);
       }
       Set<String> selection = getSelection(row);
@@ -174,7 +177,7 @@ class ModuleBatch {
     }
   }
 
-  // validation may have filled a default in a module column that this update does not write
+  // the selection that stays stored counts, not a sent or defaulted value that is not written
   private void restoreUnwrittenSelections(Row row, Row stored, List<Column> writtenColumns) {
     Set<String> written = new HashSet<>();
     writtenColumns.forEach(column -> written.add(column.getName()));
@@ -203,13 +206,19 @@ class ModuleBatch {
 
   /** Writes the rows of the selected modules and deletes those of the modules switched off. */
   void write() {
+    Set<Integer> effective = lastIndexOfEachRow();
     for (SqlTable module : modules) {
       String name = module.getName();
       List<Integer> switchedOff =
-          indexes(i -> storedSelections.get(i).contains(name) && !selections.get(i).contains(name));
+          indexes(
+              i ->
+                  effective.contains(i)
+                      && storedSelections.get(i).contains(name)
+                      && !selections.get(i).contains(name));
       SqlTable.deleteBatch(module, switchedOff.stream().map(rows::get).toList());
 
-      List<Integer> selected = indexes(i -> selections.get(i).contains(name));
+      List<Integer> selected =
+          indexes(i -> effective.contains(i) && selections.get(i).contains(name));
       if (type == UPDATE) {
         Map<Integer, Row> stored = storedModuleRows.getOrDefault(name, Map.of());
         update(module, selected.stream().filter(stored::containsKey).map(rows::get).toList());
@@ -221,11 +230,25 @@ class ModuleBatch {
     }
   }
 
+  // an update batch can hold one row twice, and the last one wins, as in the table itself
+  private Set<Integer> lastIndexOfEachRow() {
+    if (type != UPDATE) {
+      return new HashSet<>(indexes(i -> true));
+    }
+    List<Column> keys = table.getMetadata().getPrimaryKeyColumns();
+    Map<List<Object>, Integer> last = new HashMap<>();
+    for (int i = 0; i < rows.size(); i++) {
+      last.put(SqlTable.getKeyValues(rows.get(i), keys), i);
+    }
+    return new HashSet<>(last.values());
+  }
+
+  // upsert: a module row that no selection names must not block the row from selecting the module
   private void insert(SqlTable module, List<Row> moduleRows) {
     if (!moduleRows.isEmpty()) {
       module.insertLocalBatch(
           moduleRows,
-          type == SAVE,
+          type != INSERT,
           SqlTable.getLocalStoredColumns(
               module, SqlTable.getInsertColumns(module, columnsProvided)));
     }

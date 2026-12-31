@@ -238,4 +238,23 @@ class TestModuleImportExport {
         refused.getMessage().contains("put its columns in the file of " + SAMPLE),
         refused.getMessage());
   }
+
+  @Test
+  void importCannotNameAModuleAsTableClass(@TempDir Path tmp) throws IOException {
+    Schema target = database.dropCreateSchema(TARGET_NAME);
+    SchemaMetadata model = new SchemaMetadata();
+    model.create(
+        table(SAMPLE, column("id").setPkey(), column("kind", MODULE_ARRAY)),
+        table(BIOPSY).setInheritNames(SAMPLE),
+        module(BLOOD, SAMPLE, column("volume", INT)));
+    target.migrate(model);
+    Files.writeString(
+        tmp.resolve(SAMPLE + ".csv"), "id,mg_tableclass,volume\nx1," + BLOOD + ",5\n");
+
+    MolgenisException refused =
+        assertThrows(MolgenisException.class, () -> MolgenisIO.fromDirectory(tmp, target, true));
+
+    assertTrue(refused.getMessage().contains("is a module"), refused.getMessage());
+    assertTrue(target.getTable(SAMPLE).retrieveRows().isEmpty());
+  }
 }
