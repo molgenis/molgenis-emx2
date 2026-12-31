@@ -59,6 +59,19 @@ describe("formatFilterValue", () => {
     });
   });
 
+  describe("bins", () => {
+    it.each([
+      ["18,65", "18 ≤ x < 65"],
+      [",18", "x < 18"],
+      ["65,", "x ≥ 65"],
+      ["P18Y,P65Y", "18 ≤ x < 65"],
+    ])("shows %s as %s", (bin, expected) => {
+      expect(
+        formatFilterValue({ operator: "in_bin", value: [bin] }, {})
+      ).toEqual({ displayValue: expected, values: [] });
+    });
+  });
+
   describe("several ranges", () => {
     it("shows a count and lists each range as a - b in the hover", () => {
       const result = formatFilterValue(

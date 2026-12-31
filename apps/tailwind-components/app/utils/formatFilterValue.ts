@@ -25,6 +25,13 @@ export function formatFilterValue(
       return { displayValue: ranges[0] ?? "", values: [] };
     }
 
+    case "in_bin": {
+      const bins = value.map(formatBin);
+      if (bins.length > 1)
+        return { displayValue: `${bins.length}`, values: bins };
+      return { displayValue: bins[0] ?? "", values: [] };
+    }
+
     case "notNull":
       return { displayValue: "has value", values: [] };
 
@@ -65,6 +72,14 @@ function resolveLabel(
   }
   const strKey = String(value);
   return optionLabels[strKey] ?? strKey;
+}
+
+function formatBin(bin: string): string {
+  const [from = "", to = ""] = bin
+    .split(",")
+    .map((bound) => bound.replace(/^P(-?\d+)Y$/, "$1"));
+  if (from && to) return `${from} ≤ x < ${to}`;
+  return from ? `x ≥ ${from}` : `x < ${to}`;
 }
 
 function formatRange([min, max]: [unknown, unknown]): string {
