@@ -2,7 +2,6 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import DashboardChartPanel from "../../../../app/components/dashboard/DashboardChartPanel.vue";
 import DashboardPivotPanel from "../../../../app/components/dashboard/DashboardPivotPanel.vue";
-import InputListbox from "../../../../app/components/input/Listbox.vue";
 import {
   loadSamplePaths,
   sampleQuery,
@@ -154,25 +153,6 @@ const mountChart = (path: string[], over: Partial<ChartPanel> = {}) =>
   );
 
 describe("sample page components", () => {
-  it("shows the dimension picker: a Listbox of paths with their type and description", async () => {
-    const options = await loadSamplePaths("Collections");
-    const wrapper = track(
-      mount(InputListbox, {
-        props: { id: "paths", options, enableSearch: true },
-      })
-    );
-    const items = wrapper.findAll("li[role=option]");
-    expect(items.map((item) => item.find("span").text())).toEqual([
-      "Countries",
-      "Design",
-      "Status",
-      "Subpopulations › Countries",
-      "Subpopulations › Status",
-    ]);
-    expect(items[1]!.find(".sr-only").text()).toContain("How the study");
-    expect(items[2]!.find("button").exists()).toBe(false);
-  });
-
   it("shows a pie of the top 10 statuses with the rest and none", async () => {
     const wrapper = mountChart(["status"]);
     await flushPromises();
@@ -230,9 +210,9 @@ describe("sample page components", () => {
 });
 
 describe("sample paths", () => {
-  it("lists only the dimensions of each root, as sorted breadcrumbs", async () => {
+  it("lists only the dimensions of each root, as breadcrumbs", async () => {
     const labels = (paths: { label: string }[]) =>
-      paths.map((entry) => entry.label);
+      paths.map((entry) => entry.label).sort();
     expect(labels(await loadSamplePaths("Collections"))).toEqual([
       "Countries",
       "Design",

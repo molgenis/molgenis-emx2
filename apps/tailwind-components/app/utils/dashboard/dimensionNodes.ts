@@ -1,10 +1,9 @@
 import type { ColumnType, IColumn } from "../../../../metadata-utils/src/types";
-import type { IListboxOption } from "../../../types/listbox";
 import fetchGraphql from "../../composables/fetchGraphql";
 import fetchTableMetadata from "../../composables/fetchTableMetadata";
 import { isBinnable, leafKind, type IGroupByColumn } from "./leaf";
 
-export interface IDimensionPath extends IListboxOption {
+export interface IDimensionPath {
   value: string;
   label: string;
   path: string[];
@@ -103,12 +102,6 @@ async function readGroupByTypes(schemaId: string): Promise<GroupByTypes> {
   );
 }
 
-export function sortPaths(paths: IDimensionPath[]): IDimensionPath[] {
-  return paths.sort(
-    (a, b) => a.path.length - b.path.length || a.label.localeCompare(b.label)
-  );
-}
-
 export interface IFieldNode {
   kind: "column" | "table";
   dimension: IDimensionPath;
@@ -118,7 +111,7 @@ export async function loadDimensionPaths(
   schemaId: string,
   rootTableId: string
 ): Promise<IDimensionPath[]> {
-  return sortPaths(await pathsIn(schemaId, rootTableId, []));
+  return pathsIn(schemaId, rootTableId, []);
 }
 
 async function pathsIn(
@@ -246,8 +239,6 @@ export function toDimensionPath(
     value: columns.map((column) => column.id).join("/"),
     path: columns.map((column) => column.id),
     label: columns.map((column) => column.label).join(" › "),
-    secondary: leaf.columnType.toLowerCase(),
-    ...(leaf.description ? { description: leaf.description } : {}),
     columns,
   };
 }

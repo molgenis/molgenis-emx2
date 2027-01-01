@@ -7,7 +7,6 @@ import {
 } from "graphql";
 import type { ColumnType, IColumn } from "../../../../metadata-utils/src/types";
 import {
-  sortPaths,
   toDimensionPath,
   type IDimensionPath,
   type IFieldNode,
@@ -144,7 +143,7 @@ export async function loadSamplePaths(
           ...[...own, design].map((leaf) => toDimensionPath([], leaf)),
           ...own.map((leaf) => toDimensionPath([subpopulations], leaf)),
         ];
-  return sortPaths(paths);
+  return paths;
 }
 
 export async function loadSampleFields(

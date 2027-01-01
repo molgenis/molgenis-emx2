@@ -23,11 +23,6 @@ type AddKind = "chart" | "pivot" | "count";
 interface IFieldsTree {
   rootLabel: string;
   load: (trail: IColumn[]) => Promise<IFieldNode[]>;
-  mode?: "browse" | "pick";
-  pickKind?: IFieldNode["kind"];
-  selected?: string | null;
-  taken?: string[];
-  id?: string;
 }
 
 interface INodeRow {
@@ -68,17 +63,10 @@ const MENU_ITEMS: Record<IFieldNode["kind"], { to: AddKind; label: string }[]> =
     table: [{ to: "count", label: "Count tile" }],
   };
 
-const props = withDefaults(defineProps<IFieldsTree>(), {
-  mode: "browse",
-  pickKind: "column",
-  selected: null,
-  taken: () => [],
-  id: undefined,
-});
+const props = defineProps<IFieldsTree>();
 
 const emit = defineEmits<{
   add: [node: IFieldNode, to: AddKind];
-  pick: [node: IFieldNode];
   dragStart: [node: IFieldNode];
   dragEnd: [];
 }>();
@@ -97,7 +85,6 @@ const menu = ref<{
   right: string;
 } | null>(null);
 const menuElement = ref<HTMLElement | null>(null);
-const picking = computed(() => props.mode === "pick");
 
 const rootNode = computed<IFieldNode>(() => ({
   kind: "table",
@@ -188,11 +175,6 @@ function isOpen(node: IFieldNode): boolean {
 const revealed = reactive<Record<string, boolean>>({});
 const announcement = ref("");
 
-const usableOf = (nodes: IFieldNode[]) =>
-  picking.value && props.pickKind === "table"
-    ? nodes.filter((node) => node.kind === "table")
-    : nodes;
-
 function reveal(row: IHiddenRow) {
   const key = keyOf(row.node);
   revealed[key] = true;
@@ -209,8 +191,7 @@ const rows = computed<(INodeRow | IStatusRow | IHiddenRow)[]>(() => {
     retry: IFieldNode | null = null
   ) => out.push({ type: "status", key: `${key}#status`, depth, text, retry });
   const walk = (nodes: IFieldNode[], depth: number, everyone: boolean) => {
-    const usable = usableOf(nodes);
-    const shown = everyone ? usable : usable.filter(reaches);
+    const shown = everyone ? nodes : nodes.filter(reaches);
     shown.forEach((node, index) => {
       const key = keyOf(node);
       const expandable = node.kind === "table";
@@ -240,7 +221,7 @@ const rows = computed<(INodeRow | IStatusRow | IHiddenRow)[]>(() => {
         walk(children, depth + 1, everyone);
         const count = everyone
           ? 0
-          : usableOf(children).filter((child) => !reaches(child)).length;
+          : children.filter((child) => !reaches(child)).length;
         if (count > 0) {
           out.push({
             type: "hidden",
@@ -280,15 +261,9 @@ const tabKey = computed(() =>
     : "/"
 );
 
-const pickable = (row: INodeRow) =>
-  picking.value &&
-  row.node.kind === props.pickKind &&
-  !props.taken.includes(row.key);
-
 function activate(row: INodeRow) {
   activeKey.value = row.key;
-  if (pickable(row)) emit("pick", row.node);
-  else if (row.open !== null) toggle(row);
+  if (row.open !== null) toggle(row);
 }
 
 function toggle(row: INodeRow) {
@@ -333,8 +308,7 @@ function onTreeKey(event: KeyboardEvent, row: INodeRow) {
       else move(list.slice(0, at).findLast((entry) => entry.depth < row.depth));
       break;
     case "Enter":
-      if (pickable(row) || picking.value) activate(row);
-      else if (row.open === null) openMenu(row.node, addButtonOf(row.key));
+      if (row.open === null) openMenu(row.node, addButtonOf(row.key));
       else toggle(row);
       break;
     default:
@@ -399,7 +373,6 @@ useEventListener(document, "pointerdown", (event: PointerEvent) => {
 });
 
 function startDrag(event: DragEvent, node: IFieldNode) {
-  if (picking.value) return;
   event.dataTransfer?.setData("text/plain", node.dimension.label);
   if (event.dataTransfer) event.dataTransfer.effectAllowed = "copy";
   emit("dragStart", node);
@@ -407,10 +380,7 @@ function startDrag(event: DragEvent, node: IFieldNode) {
 </script>
 
 <template>
-  <div
-    class="flex flex-col gap-2 min-w-0"
-    :class="picking ? 'min-h-0 flex-1' : ''"
-  >
+  <div class="flex flex-col gap-2 min-w-0">
     <label :for="`${uid}-search`" class="sr-only">Search fields</label>
     <InputSearch
       :id="`${uid}-search`"
@@ -419,11 +389,8 @@ function startDrag(event: DragEvent, node: IFieldNode) {
       placeholder="Search fields"
     />
     <p class="text-body-sm text-input-description">
-      {{
-        picking
-          ? "Searches up to three tables deep. Open a deeper level to search it."
-          : "Searches up to three tables deep. Open a deeper level to search it. Drag a field onto the page, or use Add."
-      }}
+      Searches up to three tables deep. Open a deeper level to search it. Drag a
+      field onto the page, or use Add.
     </p>
     <p
       role="status"
@@ -436,14 +403,10 @@ function startDrag(event: DragEvent, node: IFieldNode) {
       }}
     </p>
     <div
-      :id="id"
       ref="tree"
       role="tree"
       :aria-label="`Fields of ${rootLabel}`"
-      class="overflow-y-auto border border-theme rounded-alt bg-content text-record-value"
-      :class="
-        picking ? 'min-h-0 flex-1 max-h-96 lg:max-h-none' : 'max-h-screen'
-      "
+      class="overflow-y-auto max-h-screen border border-theme rounded-alt bg-content text-record-value"
       @scroll="menu && closeMenu(false)"
     >
       <template v-for="row in rows" :key="row.key">
@@ -455,31 +418,20 @@ function startDrag(event: DragEvent, node: IFieldNode) {
           :aria-setsize="row.size"
           :aria-posinset="row.position"
           :aria-expanded="row.open ?? undefined"
-          :aria-selected="pickable(row) ? selected === row.key : undefined"
-          :aria-disabled="
-            picking && row.node.kind === pickKind && taken.includes(row.key)
-              ? true
-              : undefined
-          "
           :aria-labelledby="`${uid}-label-${row.key}`"
           :aria-describedby="
             row.description ? `${uid}-description-${row.key}` : undefined
           "
           :tabindex="tabKey === row.key ? 0 : -1"
-          :draggable="!picking"
-          class="group/row flex items-start gap-1 py-1 pr-1 hover:bg-hover focus:bg-hover"
-          :class="[
-            picking ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing',
-            { 'bg-hover': pickable(row) && selected === row.key },
-          ]"
+          draggable="true"
+          class="group/row flex items-start gap-1 py-1 pr-1 cursor-grab active:cursor-grabbing hover:bg-hover focus:bg-hover"
           :style="{ paddingLeft: `${row.depth + 0.25}rem` }"
           @click="activate(row)"
           @keydown.self="onTreeKey($event, row)"
           @dragstart="startDrag($event, row.node)"
-          @dragend="!picking && emit('dragEnd')"
+          @dragend="emit('dragEnd')"
         >
           <span
-            v-if="!picking"
             data-drag-handle
             aria-hidden="true"
             class="mt-1 flex w-3 shrink-0 justify-center text-input-description"
@@ -520,7 +472,6 @@ function startDrag(event: DragEvent, node: IFieldNode) {
             >
           </span>
           <span
-            v-if="!picking"
             class="shrink-0"
             :class="
               tabKey === row.key

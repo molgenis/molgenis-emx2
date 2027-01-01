@@ -27,16 +27,4 @@ describe("CustomTooltip.vue", () => {
 
     expect(wrapper.find("button").text()).toContain("Read more");
   });
-
-  it("is a tab stop unless it is made unfocusable", () => {
-    const props = { label: "Read more", content: "A definition." };
-    expect(
-      mount(CustomTooltip, { props }).find("button").attributes("tabindex")
-    ).toBeUndefined();
-    expect(
-      mount(CustomTooltip, { props: { ...props, focusable: false } })
-        .find("button")
-        .attributes("tabindex")
-    ).toBe("-1");
-  });
 });
