@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { createReusableTemplate } from "@vueuse/core";
+import {
+  createReusableTemplate,
+  usePreferredReducedMotion,
+} from "@vueuse/core";
 import {
   computed,
   nextTick,
@@ -549,7 +552,10 @@ async function resolveMissing() {
 watch([panels, rootPaths, root], resolveMissing, { immediate: true });
 
 const dragField = ref<IFieldNode | null>(null);
-const dropAction = ref<FieldAction | null>(null);
+type Hover = FieldAction | { to: "blocked"; panelId: string };
+const dropAction = ref<Hover | null>(null);
+const pointer = ref({ x: 0, y: 0 });
+const motion = usePreferredReducedMotion();
 const announcement = ref("");
 
 function describeAdded(node: IFieldNode, action: FieldAction): string {
@@ -578,16 +584,44 @@ function addField(node: IFieldNode, action: FieldAction) {
     announcement.value = `${node.dimension.label} cannot be added there`;
     return;
   }
+  const grown = next.length > panels.value.length;
   panels.value = next;
   announcement.value = describeAdded(node, action);
+  if (grown) nextTick(() => reveal(next[next.length - 1]!.id));
 }
 
-function actionAt(element: Element | null): FieldAction | null {
+function reveal(id: string, tries = 40) {
+  const element = grid.value?.querySelector<HTMLElement>(
+    `[data-panel-id="${CSS.escape(id)}"]`
+  );
+  const menu = element?.querySelector<HTMLElement>("[data-panel-menu]");
+  if (!element || (!menu && tries > 0)) {
+    if (tries > 0) setTimeout(() => reveal(id, tries - 1), 50);
+    return;
+  }
+  element.scrollIntoView({
+    behavior: motion.value === "reduce" ? "auto" : "smooth",
+    block: "nearest",
+  });
+  menu?.focus({ preventScroll: true });
+}
+
+function refuse(node: IFieldNode) {
+  announcement.value = refusal(node);
+}
+
+const refusal = (node: IFieldNode) =>
+  `${node.dimension.label} is a table, so it cannot group this panel. Drop it beside the panels for a count tile, or open it in the fields list and drag one of its fields.`;
+
+function actionAt(element: Element | null): Hover | null {
   const node = dragField.value;
   if (!node) return null;
   const onPage: FieldAction = { to: node.kind === "table" ? "count" : "chart" };
   const panelElement = element?.closest<HTMLElement>("[data-panel-id]");
-  if (!panelElement || node.kind !== "column") return onPage;
+  if (!panelElement) return onPage;
+  if (node.kind !== "column") {
+    return { to: "blocked", panelId: panelElement.dataset.panelId ?? "" };
+  }
   const panel = panels.value.find(
     (entry) => entry.id === panelElement.dataset.panelId
   );
@@ -611,9 +645,21 @@ function endDrag() {
 function onDragOver(event: DragEvent) {
   const action = actionAt(event.target as Element | null);
   dropAction.value = action;
+  pointer.value = { x: event.clientX ?? 0, y: event.clientY ?? 0 };
   if (!action) return;
+  if (action.to === "blocked") {
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
+    return;
+  }
   event.preventDefault();
   if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+}
+
+function onDragEnd() {
+  const action = dropAction.value;
+  const node = dragField.value;
+  endDrag();
+  if (node && action?.to === "blocked") refuse(node);
 }
 
 function onDragLeave(event: DragEvent) {
@@ -629,12 +675,36 @@ function onDrop(event: DragEvent) {
   endDrag();
   if (!node || !action) return;
   event.preventDefault();
-  addField(node, action);
+  if (action.to === "blocked") refuse(node);
+  else addField(node, action);
 }
 
 const dropsOnPage = computed(
   () => dropAction.value?.to === "chart" || dropAction.value?.to === "count"
 );
+
+const cue = computed(() => {
+  const action = dropAction.value;
+  const node = dragField.value;
+  if (!action || !node) return null;
+  const position = { left: pointer.value.x + 16, top: pointer.value.y + 16 };
+  if (action.to === "blocked") {
+    return { ...position, text: refusal(node), warning: true };
+  }
+  const label = node.dimension.label;
+  const text = {
+    level: `Add ${label} as ${
+      action.to === "level" && action.edge === "columns"
+        ? "column"
+        : "row level"
+    }`,
+    replace: `Show ${label}`,
+    chart: `New chart of ${label}`,
+    pivot: `New pivot table of ${label}`,
+    count: `New count tile of ${label}`,
+  }[action.to];
+  return { ...position, text, warning: false };
+});
 
 function edgeOf(panel: IDashboardPanel) {
   const action = dropAction.value;
@@ -823,7 +893,7 @@ function hrefOf(panel: CountPanel): string {
         :rootLabel="rootLabel"
         @add="(node, to) => addField(node, { to })"
         @dragStart="dragField = $event"
-        @dragEnd="endDrag"
+        @dragEnd="onDragEnd"
       />
       <div
         data-drop-zone
@@ -1032,6 +1102,19 @@ function hrefOf(panel: CountPanel): string {
     </div>
 
     <p role="status" class="sr-only">{{ announcement }}</p>
+
+    <div
+      v-if="cue"
+      data-drop-cue
+      aria-hidden="true"
+      class="pointer-events-none fixed z-40 max-w-80 rounded-alt border-2 border-current px-2 py-1 text-body-sm font-bold shadow-md"
+      :class="
+        cue.warning ? 'bg-invalid text-invalid' : 'bg-content text-record-value'
+      "
+      :style="{ left: `${cue.left}px`, top: `${cue.top}px` }"
+    >
+      {{ cue.text }}
+    </div>
 
     <Modal
       v-if="queryPanel"

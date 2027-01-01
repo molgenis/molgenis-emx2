@@ -56,12 +56,19 @@ describe("applyField: the Add menu", () => {
       id: "p2",
       kind: "chart",
       dimension: { path: ["design"] },
-      layout: { height: 4, width: 1 },
+      layout: { height: 3, width: 1 },
       selected: [],
     });
     expect(
       apply([chart], node("column", "design"), { to: "pivot" }).at(-1)
-    ).toMatchObject({ kind: "pivot", rows: [{ path: ["design"] }] });
+    ).toMatchObject({
+      kind: "pivot",
+      rows: [{ path: ["design"] }],
+      layout: { height: 2, width: 2 },
+    });
+    expect(
+      apply([chart], node("column", "countries"), { to: "chart" }).at(-1)
+    ).toMatchObject({ kind: "chart", layout: { height: 3, width: 2 } });
     expect(
       apply([chart], node("table", "subpopulations"), { to: "count" }).at(-1)
     ).toMatchObject({

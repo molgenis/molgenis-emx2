@@ -220,6 +220,173 @@ const menuItem = (name: string) =>
     ),
   ].find((entry) => entry.textContent?.trim() === name);
 
+describe("a new panel", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const menuToggle = (id: string) =>
+    document.querySelector(`[data-panel-id="${id}"] [data-panel-menu]`);
+
+  it("scrolls into view, smoothly and nearest, and takes focus, whether it comes from the Add menu or a drop", async () => {
+    const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+    const wrapper = mountPage([chart()]);
+    await settle();
+    await addFromTree(wrapper, "Design", "Chart");
+    await afterFocusReturn();
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll.mock.contexts[0]).toBe(
+      wrapper.get('[data-panel-id="p2"]').element
+    );
+    expect(scroll).toHaveBeenCalledWith({
+      behavior: "smooth",
+      block: "nearest",
+    });
+    expect(document.activeElement).toBe(menuToggle("p2"));
+
+    await dropOn(wrapper, "Countries", within(wrapper, "[data-drop-zone]"));
+    await afterFocusReturn();
+    expect(scroll).toHaveBeenCalledTimes(2);
+    expect(scroll.mock.contexts[1]).toBe(
+      wrapper.get('[data-panel-id="p3"]').element
+    );
+    expect(document.activeElement).toBe(menuToggle("p3"));
+  });
+
+  it("does not scroll when a drop only changes a panel, and does not animate under reduced motion", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("prefers-reduced-motion"),
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+    const wrapper = mountPage([chart()]);
+    await settle();
+    await dropOn(wrapper, "Design", within(wrapper, '[data-panel-id="p1"]'));
+    await afterFocusReturn();
+    expect(scroll).not.toHaveBeenCalled();
+
+    await addFromTree(wrapper, "Countries", "Chart");
+    await afterFocusReturn();
+    expect(scroll).toHaveBeenCalledWith({
+      behavior: "auto",
+      block: "nearest",
+    });
+  });
+});
+
+describe("the drop cue and table fields", () => {
+  const cue = (wrapper: VueWrapper) => wrapper.find("[data-drop-cue]");
+  const start = (wrapper: VueWrapper, label: string) =>
+    fire(treeItem(wrapper, label).element, "dragstart");
+  const over = async (wrapper: VueWrapper, target: Element) => {
+    const event = fire(target, "dragover");
+    await settle();
+    return event as Event & { dataTransfer: { dropEffect: string } };
+  };
+
+  it("names the result next to the pointer for each target, outlines the target, and clears on dragleave, drop and dragend", async () => {
+    const wrapper = mountPage([chart(), pivot()]);
+    await settle();
+    start(wrapper, "Design");
+
+    await over(wrapper, edge(wrapper, "p2", "columns"));
+    expect(cue(wrapper).text()).toBe("Add Design as column");
+    expect(cue(wrapper).attributes("aria-hidden")).toBe("true");
+    const column = edge(wrapper, "p2", "columns");
+    expect(column.className).toContain("outline-current");
+    expect(column.className).not.toContain("bg-hover");
+
+    await over(wrapper, edge(wrapper, "p2", "rows"));
+    expect(cue(wrapper).text()).toBe("Add Design as row level");
+    expect(edge(wrapper, "p2", "rows").className).toContain("outline-current");
+    expect(edge(wrapper, "p2", "columns").className).not.toContain(
+      "outline-current"
+    );
+
+    await over(wrapper, within(wrapper, '[data-panel-id="p1"]'));
+    expect(cue(wrapper).text()).toBe("Show Design");
+
+    await over(wrapper, within(wrapper, "[data-drop-zone]"));
+    expect(cue(wrapper).text()).toBe("New chart of Design");
+
+    fire(within(wrapper, "[data-drop-zone]"), "dragleave");
+    await settle();
+    expect(cue(wrapper).exists()).toBe(false);
+
+    await over(wrapper, edge(wrapper, "p2", "rows"));
+    fire(edge(wrapper, "p2", "rows"), "drop");
+    await settle();
+    expect(cue(wrapper).exists()).toBe(false);
+  });
+
+  const refusal =
+    "Subpopulations is a table, so it cannot group this panel. Drop it beside the panels for a count tile, or open it in the fields list and drag one of its fields.";
+
+  it("warns in the cue while a table field hovers a table or a chart: not-allowed cursor, no outline, gone on dragleave", async () => {
+    const wrapper = mountPage([chart(), pivot()]);
+    await settle();
+    start(wrapper, "Subpopulations");
+
+    for (const target of [
+      edge(wrapper, "p2", "rows"),
+      edge(wrapper, "p2", "columns"),
+      within(wrapper, '[data-panel-id="p2"] tbody td'),
+      within(wrapper, '[data-panel-id="p1"]'),
+    ]) {
+      const event = await over(wrapper, target);
+      expect(event.dataTransfer.dropEffect).toBe("none");
+      expect(event.defaultPrevented).toBe(false);
+      expect(cue(wrapper).text()).toBe(refusal);
+      expect(cue(wrapper).classes()).toContain("bg-invalid");
+      expect(cue(wrapper).attributes("aria-hidden")).toBe("true");
+    }
+    expect(edge(wrapper, "p2", "rows").className).not.toContain(
+      "outline-current"
+    );
+    expect(wrapper.find("[data-drop-replace]").exists()).toBe(false);
+
+    fire(within(wrapper, "[data-drop-zone]"), "dragleave");
+    await settle();
+    expect(cue(wrapper).exists()).toBe(false);
+  });
+
+  it("changes nothing on a drop there and announces the same text, whether the browser delivers the drop or only dragend", async () => {
+    const wrapper = mountPage([chart(), pivot()]);
+    await settle();
+    const announced = () =>
+      wrapper.findAll("[role=status]").map((entry) => entry.text());
+    start(wrapper, "Subpopulations");
+    await over(wrapper, within(wrapper, '[data-panel-id="p2"] tbody td'));
+    fire(treeItem(wrapper, "Subpopulations").element, "dragend");
+    await settle();
+    expect(announced()).toContain(refusal);
+    expect(cue(wrapper).exists()).toBe(false);
+
+    start(wrapper, "Subpopulations");
+    await over(wrapper, within(wrapper, '[data-panel-id="p1"]'));
+    fire(within(wrapper, '[data-panel-id="p1"]'), "drop");
+    await settle();
+    expect(announced()).toContain(refusal);
+    expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+  });
+
+  it("leaves a table field dropped on the page as a count tile", async () => {
+    const wrapper = mountPage([pivot()]);
+    await settle();
+    start(wrapper, "Subpopulations");
+    const page = await over(wrapper, within(wrapper, "[data-drop-zone]"));
+    expect(page.dataTransfer.dropEffect).toBe("copy");
+    expect(page.defaultPrevented).toBe(true);
+    expect(cue(wrapper).text()).toBe("New count tile of Subpopulations");
+    fire(within(wrapper, "[data-drop-zone]"), "drop");
+    await settle();
+    expect(lastPanels(wrapper).at(-1)).toMatchObject({ kind: "count" });
+  });
+});
+
 describe("adding panels", () => {
   it("adds a chart and a pivot table on one root through the fields list", async () => {
     const wrapper = mountPage([]);
@@ -227,7 +394,10 @@ describe("adding panels", () => {
     await addFromTree(wrapper, "Status", "Chart");
     await addFromTree(wrapper, "Design", "Pivot table");
     await dropOn(wrapper, "Countries", edge(wrapper, "p2", "columns"));
-    expect(lastPanels(wrapper)).toEqual([chart(), pivot()]);
+    expect(lastPanels(wrapper)).toEqual([
+      chart({ layout: { height: 3, width: 1 } }),
+      pivot({ layout: { height: 2, width: 2 } }),
+    ]);
     expect(totalOf(wrapper, "Count of collections grouped by Status")).toBe(60);
     expect(
       totalOf(wrapper, "Count of collections grouped by Design, Countries")

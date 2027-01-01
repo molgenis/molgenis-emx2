@@ -155,17 +155,19 @@ describe("DashboardPage fields sidebar", () => {
     });
   });
 
-  it("takes no drop of a table on a chart's dimension or a drop with no field in hand", async () => {
+  it("refuses a table dropped on a chart, and takes a drop with no field in hand for nothing", async () => {
     const wrapper = mountPage([chart]);
     await settle();
     await drag(
       rowOf(wrapper, "Subpopulations").element,
       within(wrapper, '[data-panel-id="p1"]')
     );
-    expect(panelsOf(wrapper)).toMatchObject([
-      { id: "p1", kind: "chart" },
-      { id: "p2", kind: "count", path: ["subpopulations"] },
-    ]);
+    expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+    expect(
+      wrapper.findAll("[role=status]").map((entry) => entry.text())
+    ).toContain(
+      "Subpopulations is a table, so it cannot group this panel. Drop it beside the panels for a count tile, or open it in the fields list and drag one of its fields."
+    );
     const stray = fire(within(wrapper, "[data-drop-zone]"), "dragover");
     expect(stray.defaultPrevented).toBe(false);
   });

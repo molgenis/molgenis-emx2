@@ -2,7 +2,7 @@ import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { IDashboardPanel } from "../../../types/dashboard";
 import type { IFieldNode } from "./dimensionNodes";
 import type { ResolveDimension } from "./filter";
-import { defaultLayout } from "./layout";
+import { defaultLayout, newPanelLayout } from "./layout";
 import { newPanel, validOrder } from "./panel";
 
 export type PivotEdge = "rows" | "columns";
@@ -35,16 +35,18 @@ export function applyField(
   if (action.to === "count" || action.to === "chart" || action.to === "pivot") {
     const wanted = action.to === "count" ? "table" : "column";
     if (node.kind !== wanted) return panels;
-    return [
-      ...panels,
-      newPanel(
-        nextPanelId(panels),
-        action.to,
-        [dimension],
-        defaultLayout(action.to),
-        resolve
-      ),
-    ];
+    const made = newPanel(
+      nextPanelId(panels),
+      action.to,
+      [dimension],
+      defaultLayout(action.to),
+      resolve
+    );
+    const layout =
+      made.kind === "chart"
+        ? newPanelLayout("chart", resolve(dimension), made.order)
+        : newPanelLayout(action.to, [], "count");
+    return [...panels, { ...made, layout }];
   }
   if (node.kind !== "column") return panels;
   const target = panels.find((panel) => panel.id === action.panelId);

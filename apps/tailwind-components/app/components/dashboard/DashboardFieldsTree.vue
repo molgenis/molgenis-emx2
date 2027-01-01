@@ -467,14 +467,25 @@ function startDrag(event: DragEvent, node: IFieldNode) {
           "
           :tabindex="tabKey === row.key ? 0 : -1"
           :draggable="!picking"
-          class="group/row flex items-start gap-1 py-1 pr-1 cursor-pointer hover:bg-hover focus:bg-hover"
-          :class="{ 'bg-hover': pickable(row) && selected === row.key }"
+          class="group/row flex items-start gap-1 py-1 pr-1 hover:bg-hover focus:bg-hover"
+          :class="[
+            picking ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing',
+            { 'bg-hover': pickable(row) && selected === row.key },
+          ]"
           :style="{ paddingLeft: `${row.depth + 0.25}rem` }"
           @click="activate(row)"
           @keydown.self="onTreeKey($event, row)"
           @dragstart="startDrag($event, row.node)"
           @dragend="!picking && emit('dragEnd')"
         >
+          <span
+            v-if="!picking"
+            data-drag-handle
+            aria-hidden="true"
+            class="mt-1 flex w-4 shrink-0 justify-center text-input-description"
+          >
+            <BaseIcon name="drag" :width="16" />
+          </span>
           <span
             class="mt-1 flex w-4 shrink-0 justify-center"
             aria-hidden="true"

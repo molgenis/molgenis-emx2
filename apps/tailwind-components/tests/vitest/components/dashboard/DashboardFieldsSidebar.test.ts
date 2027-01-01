@@ -110,6 +110,33 @@ const menuItems = () =>
   );
 
 describe("DashboardFieldsSidebar", () => {
+  it("shows a muted grip on every draggable row, always, outside the accessible name, with the grab cursor", async () => {
+    const { wrapper } = mountSidebar(async () => [
+      node([], col("status", "Status", "ONTOLOGY")),
+      node([], col("withdrawn", "Withdrawn", "BOOL")),
+    ]);
+    await settle();
+    const rows = items(wrapper).filter(
+      (item) => item.attributes("draggable") === "true"
+    );
+    expect(rows.length).toBeGreaterThan(1);
+    for (const row of rows) {
+      const grip = row.get("[data-drag-handle]");
+      expect(grip.attributes("aria-hidden")).toBe("true");
+      expect(grip.classes()).toContain("text-input-description");
+      expect(grip.classes().join(" ")).not.toMatch(
+        /hidden|invisible|group-hover|opacity/
+      );
+      expect(row.classes()).toContain("cursor-grab");
+      expect(row.classes()).toContain("active:cursor-grabbing");
+      expect(row.classes()).not.toContain("cursor-pointer");
+      const name = row.attributes("aria-labelledby")!;
+      expect(row.get(`#${CSS.escape(name)}`).text()).not.toContain(
+        grip.text() || "\u0000"
+      );
+    }
+  });
+
   it("wraps a long label onto more lines, beside its tag, and keeps the fields in the order the loader gives them", async () => {
     const long = "Number of participants with samples";
     const number = { ...col("people", long, "NON_NEGATIVE_INT"), binned: true };
