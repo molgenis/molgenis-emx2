@@ -3,7 +3,6 @@ import type { IDashboardPanel } from "../../../types/dashboard";
 import type { IFieldNode } from "./dimensionNodes";
 import type { ResolveDimension } from "./filter";
 import { defaultLayout } from "./layout";
-import { leafKind } from "./leaf";
 import { newPanel, validOrder } from "./panel";
 
 export type PivotEdge = "rows" | "columns";
@@ -22,24 +21,8 @@ export function nextPanelId(panels: IDashboardPanel[]): string {
   return `p${Math.max(0, ...used) + 1}`;
 }
 
-export function fieldTag(column: IColumn): string {
-  switch (leafKind(column)) {
-    case "term":
-      if (column.columnType === "ONTOLOGY") return "ontology";
-      if (column.columnType === "ONTOLOGY_ARRAY") return "ontology_array";
-      return "ref";
-    case "bool":
-      return "boolean";
-    case "enum":
-      return "enum";
-    case "date":
-      return "date";
-    case "number":
-      return "number";
-    case "other":
-      return "ref";
-  }
-}
+export const fieldTag = (column: IColumn): string =>
+  column.columnType.toLowerCase();
 
 export function applyField(
   panels: IDashboardPanel[],

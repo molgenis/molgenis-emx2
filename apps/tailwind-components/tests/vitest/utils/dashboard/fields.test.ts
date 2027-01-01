@@ -1,3 +1,4 @@
+import type { IColumn } from "../../../../../metadata-utils/src/types";
 import { describe, expect, it } from "vitest";
 import type { IDashboardPanel } from "../../../../types/dashboard";
 import type { IFieldNode } from "../../../../app/utils/dashboard/dimensionNodes";
@@ -165,23 +166,34 @@ describe("applyField: a drop on a panel", () => {
 });
 
 describe("fieldTag", () => {
-  it("names the kind of a column in words a reader knows", () => {
-    expect(
-      [
-        "status",
-        "countries",
-        "subpopulations",
-        "multipleEntries",
-        "startDate",
-        "participants",
-      ].map((id) => fieldTag(c.columnsOf[id]!))
-    ).toEqual([
+  it("is the column's EMX2 type name in lower case, for every type", () => {
+    const columns = [
+      "status",
+      "countries",
+      "subpopulations",
+      "dataSources",
+      "organisation",
+      "multipleEntries",
+      "startDate",
+      "startDates",
+      "issued",
+      "participants",
+    ].map((id) => c.columnsOf[id]!);
+    expect([
+      ...columns.map(fieldTag),
+      fieldTag({ id: "name", columnType: "STRING" } as IColumn),
+    ]).toEqual([
       "ontology",
       "ontology_array",
+      "refback",
+      "ref_array",
       "ref",
-      "boolean",
+      "bool",
       "date",
-      "number",
+      "date_array",
+      "datetime",
+      "non_negative_int",
+      "string",
     ]);
   });
 });

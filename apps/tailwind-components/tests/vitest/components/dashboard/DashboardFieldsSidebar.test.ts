@@ -130,7 +130,7 @@ describe("DashboardFieldsSidebar", () => {
     const label = rowOf(wrapper, long).get('[id*="-label-"]');
     expect(label.classes()).not.toContain("truncate");
     expect(label.classes()).toContain("break-words");
-    expect(rowOf(wrapper, long).text()).toContain("number");
+    expect(rowOf(wrapper, long).text()).toContain("non_negative_int");
   });
 
   it("shows the root table opened and its columns, and loads a branch only when it opens", async () => {
@@ -181,8 +181,8 @@ describe("DashboardFieldsSidebar", () => {
     );
     expect(description.text()).toBe("Where the study stands");
     expect(status.text()).toContain("ontology");
-    expect(rowOf(wrapper, "Withdrawn").text()).toContain("boolean");
-    expect(rowOf(wrapper, "Events").text()).toContain("ref");
+    expect(rowOf(wrapper, "Withdrawn").text()).toContain("bool");
+    expect(rowOf(wrapper, "Events").text()).toContain("ref_array");
   });
 
   it("moves with the arrow keys and opens a branch with Enter or the right arrow", async () => {
