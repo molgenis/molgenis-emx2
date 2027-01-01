@@ -1,6 +1,7 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import DashboardPage from "../../../../app/components/dashboard/DashboardPage.vue";
+import type { IColumn } from "../../../../../metadata-utils/src/types";
 import {
   toDimensionPath,
   type IFieldNode,
@@ -40,7 +41,7 @@ const mounted: VueWrapper[] = [];
 
 function mountPage(
   panels: IDashboardPanel[],
-  extra: Record<string, unknown> = { loadFields: loadSampleFields }
+  extra: Record<string, unknown> = {}
 ) {
   const wrapper: VueWrapper = mount(DashboardPage, {
     props: {
@@ -50,6 +51,7 @@ function mountPage(
       query: sampleQuery,
       rootTables: SAMPLE_ROOTS,
       loadPaths: loadSamplePaths,
+      loadFields: loadSampleFields,
       tableLink: (tableId: string) => `/demo/${tableId}`,
       ...extra,
     },
@@ -103,15 +105,11 @@ const within = (wrapper: VueWrapper, selector: string) =>
   wrapper.find(selector).element;
 
 describe("DashboardPage fields sidebar", () => {
-  it("shows the sidebar to a page that can load fields, and none to a read-only page", async () => {
-    const editable = mountPage([]);
+  it("shows the sidebar beside the panels, open, with the columns of the root", async () => {
+    const wrapper = mountPage([]);
     await settle();
-    expect(editable.find('aside[aria-label="Fields"]').exists()).toBe(true);
-    expect(rowOf(editable, "Status").exists()).toBe(true);
-    const readOnly = mountPage([], {});
-    await settle();
-    expect(readOnly.find('aside[aria-label="Fields"]').exists()).toBe(false);
-    expect(readOnly.find('[role="tree"]').exists()).toBe(false);
+    expect(wrapper.find('aside[aria-label="Fields"]').exists()).toBe(true);
+    expect(rowOf(wrapper, "Status").exists()).toBe(true);
   });
 
   it("adds a chart for a column dropped on the page, and a count tile for a table", async () => {
@@ -192,7 +190,7 @@ describe("DashboardPage fields sidebar", () => {
     expect(panelsOf(wrapper)).toMatchObject([
       { id: "p1", kind: "pivot", rows: [{ path: ["status"] }] },
     ]);
-    expect(wrapper.find('p[role="status"]').text()).toBe(
+    expect(wrapper.findAll('p[role="status"]').at(-1)!.text()).toBe(
       "Added a pivot table of Status"
     );
   });
@@ -228,5 +226,69 @@ describe("DashboardPage fields sidebar", () => {
       { kind: "chart", dimension: { path: ["events", "design"] } },
     ]);
     expect(wrapper.text()).not.toContain("cannot be found");
+  });
+
+  describe("a path deeper than the loaded three tables", () => {
+    const table = (id: string): IColumn => ({
+      id,
+      label: id,
+      columnType: "REF_ARRAY",
+      refSchemaId: "demo",
+      refTableId: id,
+    });
+    const chain = [table("events"), table("visits"), table("rooms")];
+    const leaf: IColumn = {
+      id: "design",
+      label: "Design",
+      columnType: "ONTOLOGY",
+    };
+    const asked: string[] = [];
+    const deepFields = async (
+      root: string,
+      trail: IColumn[]
+    ): Promise<IFieldNode[]> => {
+      asked.push(trail.map((column) => column.id).join("/"));
+      if (trail.length < 3) {
+        const next = chain[trail.length]!;
+        return [{ kind: "table", dimension: toDimensionPath(trail, next) }];
+      }
+      return [{ kind: "column", dimension: toDimensionPath(trail, leaf) }];
+    };
+    const deepChart = (path: string[]): IDashboardPanel => ({
+      ...chart,
+      dimension: { path },
+    });
+
+    it("resolves a stored path step by step through the field loader, so it survives a reload", async () => {
+      asked.length = 0;
+      const wrapper = mountPage(
+        [deepChart(["events", "visits", "rooms", "design"])],
+        {
+          loadFields: deepFields,
+        }
+      );
+      await settle();
+      expect(wrapper.text()).not.toContain("cannot be found");
+      expect(asked).toEqual(
+        expect.arrayContaining([
+          "",
+          "events",
+          "events/visits",
+          "events/visits/rooms",
+        ])
+      );
+    });
+
+    it("still reports a stored path that no step finds, and does not ask again", async () => {
+      asked.length = 0;
+      const wrapper = mountPage([deepChart(["events", "nothing"])], {
+        loadFields: deepFields,
+      });
+      await settle();
+      expect(wrapper.text()).toContain("cannot be found");
+      const once = asked.length;
+      await settle();
+      expect(asked).toHaveLength(once);
+    });
   });
 });

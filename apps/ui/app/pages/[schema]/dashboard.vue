@@ -81,7 +81,7 @@ const tableLink = (tableId: string, schemaId?: string) =>
         :query="query"
         :rootTables="rootTables"
         :loadPaths="loadPaths"
-        :loadFields="bar.canManage ? fieldsOf : undefined"
+        :loadFields="fieldsOf"
         :tableLink="tableLink"
       >
         <template #dashboards>

@@ -60,7 +60,7 @@ interface IDashboardPage {
   query: GroupByQuery;
   rootTables: { id: string; label: string }[];
   loadPaths: (rootTableId: string) => Promise<IDimensionPath[]>;
-  loadFields?: (rootTableId: string, trail: IColumn[]) => Promise<IFieldNode[]>;
+  loadFields: (rootTableId: string, trail: IColumn[]) => Promise<IFieldNode[]>;
   tableLink: (tableId: string, schemaId?: string) => string;
 }
 
@@ -122,16 +122,13 @@ const rootPaths = computed(() =>
   root.value ? pathsByRoot.value[root.value] ?? null : null
 );
 const addedPaths = ref<IDimensionPath[]>([]);
+const resolving = ref(0);
+const tried = new Set<string>();
 const knownPaths = computed(() =>
   rootPaths.value ? [...rootPaths.value, ...addedPaths.value] : null
 );
-const loadTrail = computed(() => {
-  const load = props.loadFields;
-  const rootId = root.value;
-  return load && rootId !== null && !unknownRoot.value
-    ? (trail: IColumn[]) => load(rootId, trail)
-    : null;
-});
+const loadTrail = (trail: IColumn[]) =>
+  props.loadFields(root.value ?? "", trail);
 const rootError = computed(() =>
   root.value ? rootErrors.value[root.value] : undefined
 );
@@ -145,8 +142,7 @@ const loading = computed(
   () =>
     root.value !== null &&
     !unknownRoot.value &&
-    rootPaths.value === null &&
-    !rootError.value
+    ((rootPaths.value === null && !rootError.value) || resolving.value > 0)
 );
 const rootOptions = computed(() =>
   props.rootTables.map(({ id, label }) => ({ value: id, label }))
@@ -473,6 +469,63 @@ const pendingMessage = computed(() => {
   } and their selections.`;
 });
 
+async function walk(
+  path: string[],
+  kind: IFieldNode["kind"]
+): Promise<IDimensionPath | null> {
+  let trail: IColumn[] = [];
+  let found: IFieldNode | undefined;
+  for (const id of path) {
+    const nodes = await loadTrail(trail);
+    found = nodes.find((node) => node.dimension.path.at(-1) === id);
+    if (!found) return null;
+    trail = found.dimension.columns;
+  }
+  return found?.kind === kind ? found.dimension : null;
+}
+
+async function resolveMissing() {
+  const rootId = root.value;
+  if (!rootPaths.value || rootId === null || unknownRoot.value) return;
+  const wanted = panels.value
+    .flatMap((panel): { path: string[]; kind: IFieldNode["kind"] }[] =>
+      panel.kind === "count"
+        ? panel.path.length && countTarget(panel) === null
+          ? [{ path: panel.path, kind: "table" as const }]
+          : []
+        : panelDimensions(panel)
+            .filter((dimension) => resolveColumns(dimension) === null)
+            .map(({ path }) => ({ path, kind: "column" as const }))
+    )
+    .map((entry) => ({
+      ...entry,
+      key: `${rootId}|${entry.kind}|${entry.path.join("/")}`,
+    }))
+    .filter(({ key }) => !tried.has(key));
+  if (wanted.length === 0) return;
+  wanted.forEach(({ key }) => tried.add(key));
+  resolving.value++;
+  try {
+    const found = await Promise.all(
+      wanted.map(({ path, kind }) => walk(path, kind))
+    );
+    if (root.value !== rootId) return;
+    const fresh = found.filter(
+      (entry): entry is IDimensionPath =>
+        entry !== null &&
+        !knownPaths.value?.some((known) => known.value === entry.value)
+    );
+    if (fresh.length) addedPaths.value = [...addedPaths.value, ...fresh];
+  } catch (reason) {
+    console.error("The dashboard could not look up a deep column", reason);
+    wanted.forEach(({ key }) => tried.delete(key));
+  } finally {
+    resolving.value--;
+  }
+}
+
+watch([panels, rootPaths, root], resolveMissing, { immediate: true });
+
 const dragField = ref<IFieldNode | null>(null);
 const dropAction = ref<FieldAction | null>(null);
 const announcement = ref("");
@@ -750,7 +803,7 @@ function hrefOf(panel: Extract<IDashboardPanel, { kind: "count" }>): string {
 
     <div class="flex flex-col gap-4 lg:flex-row lg:items-start">
       <DashboardFieldsSidebar
-        v-if="loadTrail"
+        v-if="root !== null && !unknownRoot"
         :key="root ?? ''"
         :load="loadTrail"
         :rootLabel="rootLabel"
@@ -762,7 +815,7 @@ function hrefOf(panel: Extract<IDashboardPanel, { kind: "count" }>): string {
         data-drop-zone
         class="flex min-w-0 flex-1 flex-col gap-4"
         :class="
-          loadTrail
+          root !== null && !unknownRoot
             ? [
                 'min-h-64 rounded-alt border-2 border-dashed',
                 dropsOnPage ? 'border-current bg-hover' : 'border-transparent',
@@ -965,6 +1018,7 @@ function hrefOf(panel: Extract<IDashboardPanel, { kind: "count" }>): string {
       v-model:visible="dialogVisible"
       :root="root"
       :paths="knownPaths"
+      :loadFields="loadTrail"
       :rootLabel="rootLabel"
       :error="rootError"
       :query="query"

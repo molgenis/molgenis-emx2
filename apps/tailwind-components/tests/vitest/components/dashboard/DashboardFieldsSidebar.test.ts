@@ -17,6 +17,9 @@ const col = (
 const subpopulations = col("subpopulations", "Subpopulations", "REFBACK");
 const events = col("events", "Events", "REF_ARRAY", "Visits and follow-ups");
 
+const visits = col("visits", "Visits", "REF_ARRAY");
+const rooms = col("rooms", "Rooms", "REF_ARRAY");
+
 const tree: Record<string, IFieldNode[]> = {
   "": [
     col("status", "Status", "ONTOLOGY", "Where the study stands"),
@@ -34,7 +37,14 @@ const tree: Record<string, IFieldNode[]> = {
     node([subpopulations], col("countries", "Countries", "ONTOLOGY_ARRAY")),
     node([subpopulations], col("design", "Design", "ONTOLOGY")),
   ],
-  events: [node([events], col("kind", "Kind", "ENUM"))],
+  events: [node([events], col("kind", "Kind", "ENUM")), node([events], visits)],
+  "events/visits": [
+    node([events, visits], col("clinic", "Clinic", "ONTOLOGY")),
+    node([events, visits], rooms),
+  ],
+  "events/visits/rooms": [
+    node([events, visits, rooms], col("windows", "Windows", "BOOL")),
+  ],
 };
 
 function node(trail: IColumn[], column: IColumn): IFieldNode {
@@ -205,9 +215,106 @@ describe("DashboardFieldsSidebar", () => {
     );
     await wrapper.find('input[type="search"]').setValue("follow-ups");
     expect(labels(wrapper)).toEqual(["1:Collections", "2:Events"]);
-    await wrapper.find('input[type="search"]').setValue("kind");
+    await wrapper.find('input[type="search"]').setValue("nothing like it");
+    await settle();
     expect(labels(wrapper)).toEqual(["1:Collections"]);
     expect(wrapper.text()).toContain("No field matches");
+  });
+
+  it("finds a column in a level never opened, up to three tables deep, and one on the fourth table only after it opens", async () => {
+    const { wrapper, loader } = mountSidebar();
+    await settle();
+    const box = () => wrapper.find('input[type="search"]');
+    await box().setValue("clinic");
+    await settle();
+    expect(labels(wrapper)).toEqual([
+      "1:Collections",
+      "2:Events",
+      "3:Visits",
+      "4:Clinic",
+    ]);
+    expect(rowOf(wrapper, "Events").attributes("aria-expanded")).toBe("true");
+    await box().setValue("kind");
+    await settle();
+    expect(labels(wrapper)).toEqual(["1:Collections", "2:Events", "3:Kind"]);
+
+    await box().setValue("windows");
+    await settle();
+    expect(labels(wrapper)).toEqual(["1:Collections"]);
+    expect(wrapper.text()).toContain("No field matches");
+
+    await box().setValue("");
+    for (const [label, level] of [
+      ["Events", 2],
+      ["Visits", 3],
+      ["Rooms", 4],
+    ] as const) {
+      await rowOf(wrapper, label, level).trigger("click");
+      await settle();
+    }
+    await box().setValue("windows");
+    expect(labels(wrapper)).toContain("5:Windows");
+
+    const asked = loader.mock.calls.map(([trail]) =>
+      trail.map((column) => column.id).join("/")
+    );
+    expect(new Set(asked).size).toBe(asked.length);
+    expect(asked.filter((trail) => trail.split("/").length > 2)).toEqual([
+      "events/visits/rooms",
+    ]);
+  });
+
+  it("ends each open branch with how many loaded fields the search hid, and shows them of that branch only", async () => {
+    const { wrapper } = mountSidebar();
+    await settle();
+    const box = () => wrapper.find('input[type="search"]');
+    const lines = () =>
+      wrapper
+        .findAll("[data-hidden-line]")
+        .map((line) => line.find("span").text());
+    await box().setValue("countr");
+    await settle();
+    expect(lines()).toEqual([
+      "1 field hidden by search",
+      "3 fields hidden by search",
+    ]);
+    expect(labels(wrapper)).not.toContain("3:Design");
+    const show = wrapper.findAll("[data-hidden-line] button")[0]!;
+    expect(show.text()).toBe("(show)");
+    await show.trigger("click");
+    expect(labels(wrapper)).toContain("3:Design");
+    expect(labels(wrapper)).not.toContain("2:Status");
+    expect(lines()).toEqual(["3 fields hidden by search"]);
+    expect(wrapper.find('[role="status"]').text()).toBe(
+      "Showing all fields of Subpopulations"
+    );
+
+    await box().setValue("countri");
+    await settle();
+    expect(lines()).toEqual([
+      "1 field hidden by search",
+      "3 fields hidden by search",
+    ]);
+    await box().setValue("");
+    expect(lines()).toEqual([]);
+  });
+
+  it("says while the unopened levels load", async () => {
+    const releases: (() => void)[] = [];
+    const { wrapper } = mountSidebar(async (trail) => {
+      if (trail.length === 1) {
+        await new Promise<void>((done) => releases.push(done));
+      }
+      return tree[trail.map((column) => column.id).join("/")] ?? [];
+    });
+    await settle();
+    await wrapper.find('input[type="search"]').setValue("clinic");
+    await settle();
+    expect(wrapper.find('[role="status"]').text()).toContain("Loading");
+    expect(wrapper.text()).not.toContain("No field matches");
+    releases.forEach((release) => release());
+    await settle();
+    expect(wrapper.find('[role="status"]').text()).toBe("");
   });
 
   it("opens the Add menu from Enter on a column, takes the choice with the keyboard and returns focus", async () => {

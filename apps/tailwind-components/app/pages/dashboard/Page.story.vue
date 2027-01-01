@@ -90,7 +90,7 @@ const spec = `
 | query | (query, signal) => Promise | |
 | rootTables | { id, label }[] | |
 | loadPaths | (rootTableId) => Promise of dimension paths, up to three tables deep | |
-| loadFields | (rootTableId, trail) => Promise of the fields one level below the trail. Leave it out for a read-only page: no fields sidebar | |
+| loadFields | (rootTableId, trail) => Promise of the fields one level below the trail. Feeds the fields sidebar and the tree in the settings dialog | |
 | tableLink | (tableId, schemaId?) => the link that opens the table in the table explorer | |
 
 ## Test Checklist

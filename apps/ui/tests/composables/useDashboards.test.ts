@@ -4,6 +4,7 @@ import { h, ref, type Ref } from "vue";
 import DashboardSaved from "../../../tailwind-components/app/components/dashboard/DashboardSaved.vue";
 import DashboardPage from "../../../tailwind-components/app/components/dashboard/DashboardPage.vue";
 import {
+  loadSampleFields,
   loadSamplePaths,
   sampleQuery,
   SAMPLE_ROOTS,
@@ -501,6 +502,7 @@ describe("who sees Save, Save as, Rename and Delete", () => {
         query: sampleQuery,
         rootTables: SAMPLE_ROOTS,
         loadPaths: loadSamplePaths,
+        loadFields: loadSampleFields,
         tableLink: () => "",
       },
       slots: { dashboards: () => h(DashboardSaved, bar.value) },

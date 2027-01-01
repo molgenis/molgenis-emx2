@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import type { IColumn } from "../../../../metadata-utils/src/types";
 import type {
   DashboardOrder,
   GridSpec,
@@ -11,9 +12,9 @@ import type {
   IGroupByLogEntry,
 } from "../../composables/useDashboardLoad";
 import { countTable, countTargets } from "../../utils/dashboard/count";
-import {
-  matchingPaths,
-  type IDimensionPath,
+import type {
+  IDimensionPath,
+  IFieldNode,
 } from "../../utils/dashboard/dimensionNodes";
 import type {
   GroupByFilter,
@@ -32,7 +33,6 @@ import {
 import Button from "../Button.vue";
 import InputRadioGroup from "../input/RadioGroup.vue";
 import InputCheckbox from "../input/Checkbox.vue";
-import InputListbox from "../input/Listbox.vue";
 import InputSelect from "../input/Select.vue";
 import Message from "../Message.vue";
 import Modal from "../Modal.vue";
@@ -41,6 +41,7 @@ import DashboardCountPanel from "./DashboardCountPanel.vue";
 import DashboardQueryLog from "./DashboardQueryLog.vue";
 import DashboardChartPanel from "./DashboardChartPanel.vue";
 import DashboardPivotPanel from "./DashboardPivotPanel.vue";
+import DashboardFieldsTree from "./DashboardFieldsTree.vue";
 
 type Kind = IDashboardPanel["kind"];
 type Layout = IDashboardPanel["layout"];
@@ -55,6 +56,7 @@ const DEFAULT_GRID: GridSpec = {
 interface IPanelSettingsDialog {
   root: string;
   paths: IDimensionPath[] | null;
+  loadFields: (trail: IColumn[]) => Promise<IFieldNode[]>;
   rootLabel?: string;
   error?: string;
   query: GroupByQuery;
@@ -138,7 +140,8 @@ const picks = ref<IDimensionPath[] | null>([]);
 const rowSlots = ref<(IDimensionPath | null)[] | null>([null]);
 const columnPick = ref<IDimensionPath | null | undefined>(null);
 const hideEmptyPick = ref<boolean | undefined>();
-const searchTerms = ref<Record<string, string>>({});
+const pickedPaths = ref<IDimensionPath[]>([]);
+const activeSlot = ref<number | "column">(0);
 const height = ref<Layout["height"]>(4);
 const width = ref<Layout["width"]>(1);
 const positionPick = ref(0);
@@ -151,8 +154,12 @@ const kind = computed<Kind | undefined>(
     (isKind(chosenKind.value) ? chosenKind.value : undefined)
 );
 
+const knownPaths = computed(() =>
+  props.paths ? [...props.paths, ...pickedPaths.value] : null
+);
+
 const lookup = (dimension: IDashboardDimension) =>
-  props.paths?.find((entry) => entry.value === dimension.path.join("/"));
+  knownPaths.value?.find((entry) => entry.value === dimension.path.join("/"));
 
 const resolve: ResolveDimension = (dimension) => {
   const found = lookup(dimension);
@@ -220,7 +227,8 @@ function reset() {
   rowSlots.value = own ? null : [null];
   columnPick.value = own ? undefined : null;
   hideEmptyPick.value = undefined;
-  searchTerms.value = {};
+  pickedPaths.value = [];
+  activeSlot.value = 0;
   orderPick.value = undefined;
   viewPick.value = undefined;
   const layout = own?.layout ?? defaultLayout("chart");
@@ -247,12 +255,6 @@ watch([picks, rowSlots, columnPick], () => {
   orderPick.value = undefined;
   viewPick.value = undefined;
 });
-
-const shown = (listboxId: string) =>
-  matchingPaths(
-    kind.value === "count" ? targets.value : props.paths ?? [],
-    searchTerms.value[listboxId] ?? ""
-  );
 
 const base = computed<IDashboardPanel | null>(() => {
   const own = props.panel;
@@ -282,7 +284,7 @@ const ready = computed(() => {
   const own = base.value;
   if (!own) return false;
   return own.kind === "count"
-    ? countTable(props.paths, own.path, props.root) !== null
+    ? countTable(knownPaths.value, own.path, props.root) !== null
     : panelDimensions(own).every((dimension) => lookup(dimension));
 });
 
@@ -411,24 +413,47 @@ function setRow(index: number, option: IDimensionPath | null | undefined) {
 
 function addRow() {
   rowSlots.value = [...slots.value, null];
+  activeSlot.value = slots.value.length - 1;
 }
 
 function removeRow(index: number) {
   rowSlots.value = slots.value.filter((_, i) => i !== index);
+  activeSlot.value = 0;
 }
 
-function setColumn(option: IDimensionPath | null | undefined) {
-  if (option) columnPick.value = option;
+function remember(option: IDimensionPath): IDimensionPath {
+  if (!knownPaths.value?.some((entry) => entry.value === option.value)) {
+    pickedPaths.value = [...pickedPaths.value, option];
+  }
+  return option;
 }
 
-function optionsExcept(listboxId: string, held: (IDimensionPath | null)[]) {
-  const taken = held.filter((entry) => entry !== null).map((e) => e.value);
-  return shown(listboxId).filter((entry) => !taken.includes(entry.value));
+function choose(node: IFieldNode) {
+  picks.value = [remember(node.dimension)];
 }
 
-function choose(option: IDimensionPath | null | undefined) {
-  if (option) picks.value = [option];
+function pickForPivot(node: IFieldNode) {
+  const option = remember(node.dimension);
+  if (activeSlot.value === "column") columnPick.value = option;
+  else setRow(activeSlot.value, option);
 }
+
+const activePivotPick = computed(() =>
+  activeSlot.value === "column"
+    ? column.value
+    : slots.value[activeSlot.value] ?? null
+);
+
+const takenByOthers = computed(() =>
+  [
+    ...slots.value.map((row, index) =>
+      activeSlot.value === index ? null : row
+    ),
+    activeSlot.value === "column" ? null : column.value,
+  ]
+    .filter((entry) => entry !== null)
+    .map((entry) => entry.value)
+);
 
 function apply() {
   if (!draft.value) return;
@@ -453,7 +478,9 @@ function remove() {
     <div
       class="p-8 flex flex-col lg:flex-row gap-8 text-record-value lg:h-full min-h-0"
     >
-      <div class="flex flex-col gap-6 lg:w-96 lg:shrink-0">
+      <div
+        class="flex min-h-0 flex-col gap-6 lg:w-2/5 lg:min-w-95 lg:max-w-lg lg:shrink-0"
+      >
         <fieldset v-if="!panel">
           <legend class="font-bold mb-2">Panel type</legend>
           <InputRadioGroup
@@ -465,17 +492,10 @@ function remove() {
 
         <section
           v-if="kind"
+          class="flex min-h-0 flex-1 flex-col"
           :aria-label="kind === 'count' ? 'Table' : 'Dimensions'"
         >
-          <component
-            :is="kind === 'pivot' || locked ? 'h3' : 'label'"
-            :for="
-              kind === 'pivot' || locked
-                ? undefined
-                : 'dashboard-panel-dimension'
-            "
-            class="block font-bold mb-2"
-          >
+          <h3 class="block font-bold mb-2">
             {{
               kind === "chart"
                 ? "Dimension"
@@ -483,7 +503,7 @@ function remove() {
                 ? "Table"
                 : "Dimensions"
             }}
-          </component>
+          </h3>
           <ul v-if="locked" class="list-none m-0 p-0">
             <li v-for="label in lockedLabels" :key="label" class="font-bold">
               {{ label }}
@@ -505,17 +525,15 @@ function remove() {
               v-else-if="paths && paths.length === 0 && kind !== 'count'"
               label="No dimensions to pick here. You may not be allowed to see counts for this table."
             />
-            <InputListbox
+            <DashboardFieldsTree
               v-else-if="paths"
               id="dashboard-panel-dimension"
-              v-model:search="searchTerms['dashboard-panel-dimension']"
-              :placeholder="
-                kind === 'count' ? 'Pick a table' : 'Pick a dimension'
-              "
-              enableSearch
-              :options="shown('dashboard-panel-dimension')"
-              :modelValue="effectivePicks[0] ?? null"
-              @update:modelValue="choose"
+              mode="pick"
+              :pickKind="kind === 'count' ? 'table' : 'column'"
+              :rootLabel="rootLabel ?? root"
+              :load="loadFields"
+              :selected="effectivePicks[0]?.value ?? null"
+              @pick="choose"
             />
             <p v-else role="status">Loading</p>
           </template>
@@ -536,26 +554,26 @@ function remove() {
               label="No dimensions to pick here. You may not be allowed to see counts for this table."
             />
             <p v-else-if="!paths" role="status">Loading</p>
-            <div v-else class="flex flex-col gap-4">
-              <div v-for="(row, index) in slots" :key="index">
-                <label :for="`dashboard-panel-row-${index}`" class="block mb-1"
-                  >Row level {{ index + 1 }}</label
+            <div v-else class="flex min-h-0 flex-1 flex-col gap-4">
+              <div class="flex flex-col gap-2">
+                <div
+                  v-for="(row, index) in slots"
+                  :key="index"
+                  class="flex items-center gap-2"
                 >
-                <div class="flex items-center gap-2">
-                  <InputListbox
+                  <button
                     :id="`dashboard-panel-row-${index}`"
-                    v-model:search="searchTerms[`dashboard-panel-row-${index}`]"
-                    placeholder="Pick a row dimension"
-                    enableSearch
-                    :options="
-                      optionsExcept(`dashboard-panel-row-${index}`, [
-                        ...slots.filter((_, i) => i !== index),
-                        column,
-                      ])
-                    "
-                    :modelValue="row"
-                    @update:modelValue="setRow(index, $event)"
-                  />
+                    type="button"
+                    :aria-pressed="activeSlot === index"
+                    class="flex min-w-0 flex-1 gap-2 border border-theme rounded-alt px-3 py-2 text-left text-heading-sm hover:bg-hover"
+                    :class="{ 'bg-hover': activeSlot === index }"
+                    @click="activeSlot = index"
+                  >
+                    <span class="shrink-0">Row level {{ index + 1 }}</span>
+                    <span class="truncate font-bold">{{
+                      row?.label ?? "Pick a row dimension"
+                    }}</span>
+                  </button>
                   <Button
                     v-if="slots.length > 1"
                     type="text"
@@ -566,31 +584,30 @@ function remove() {
                     @click="removeRow(index)"
                   />
                 </div>
-              </div>
-              <div v-if="slots.length < MAX_LEVELS">
-                <Button
-                  type="text"
-                  size="small"
-                  icon="plus"
-                  label="Add row level"
-                  :disabled="slots.some((row) => row === null)"
-                  @click="addRow"
-                />
-              </div>
-              <div>
-                <label for="dashboard-panel-column" class="block mb-1"
-                  >Column dimension</label
-                >
-                <div class="flex items-center gap-2">
-                  <InputListbox
-                    id="dashboard-panel-column"
-                    v-model:search="searchTerms['dashboard-panel-column']"
-                    placeholder="No column dimension"
-                    enableSearch
-                    :options="optionsExcept('dashboard-panel-column', slots)"
-                    :modelValue="column"
-                    @update:modelValue="setColumn"
+                <div v-if="slots.length < MAX_LEVELS">
+                  <Button
+                    type="text"
+                    size="small"
+                    icon="plus"
+                    label="Add row level"
+                    :disabled="slots.some((row) => row === null)"
+                    @click="addRow"
                   />
+                </div>
+                <div class="flex items-center gap-2">
+                  <button
+                    id="dashboard-panel-column"
+                    type="button"
+                    :aria-pressed="activeSlot === 'column'"
+                    class="flex min-w-0 flex-1 gap-2 border border-theme rounded-alt px-3 py-2 text-left text-heading-sm hover:bg-hover"
+                    :class="{ 'bg-hover': activeSlot === 'column' }"
+                    @click="activeSlot = 'column'"
+                  >
+                    <span class="shrink-0">Column dimension</span>
+                    <span class="truncate font-bold">{{
+                      column?.label ?? "No column dimension"
+                    }}</span>
+                  </button>
                   <Button
                     v-if="column"
                     type="text"
@@ -599,18 +616,27 @@ function remove() {
                     @click="columnPick = null"
                   />
                 </div>
+                <label
+                  for="dashboard-panel-hide-empty"
+                  class="flex items-center gap-2"
+                >
+                  <InputCheckbox
+                    id="dashboard-panel-hide-empty"
+                    :modelValue="hideEmptyOn"
+                    @update:modelValue="hideEmptyPick = !!$event"
+                  />
+                  Hide empty rows and columns
+                </label>
               </div>
-              <label
-                for="dashboard-panel-hide-empty"
-                class="flex items-center gap-2"
-              >
-                <InputCheckbox
-                  id="dashboard-panel-hide-empty"
-                  :modelValue="hideEmptyOn"
-                  @update:modelValue="hideEmptyPick = !!$event"
-                />
-                Hide empty rows and columns
-              </label>
+              <DashboardFieldsTree
+                id="dashboard-panel-pivot-tree"
+                mode="pick"
+                :rootLabel="rootLabel ?? root"
+                :load="loadFields"
+                :selected="activePivotPick?.value ?? null"
+                :taken="takenByOthers"
+                @pick="pickForPivot"
+              />
             </div>
           </template>
         </section>

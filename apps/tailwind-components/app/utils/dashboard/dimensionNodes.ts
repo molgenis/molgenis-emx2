@@ -103,14 +103,6 @@ async function readGroupByTypes(schemaId: string): Promise<GroupByTypes> {
   );
 }
 
-export function matchingPaths(
-  paths: IDimensionPath[],
-  term: string | undefined
-): IDimensionPath[] {
-  const needle = (term ?? "").toLowerCase();
-  return paths.filter((entry) => entry.label.toLowerCase().includes(needle));
-}
-
 export function sortPaths(paths: IDimensionPath[]): IDimensionPath[] {
   return paths.sort(
     (a, b) => a.path.length - b.path.length || a.label.localeCompare(b.label)

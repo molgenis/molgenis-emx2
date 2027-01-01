@@ -1,8 +1,13 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import PanelSettingsDialog from "../../../../app/components/dashboard/PanelSettingsDialog.vue";
-import type { IDimensionPath } from "../../../../app/utils/dashboard/dimensionNodes";
+import type { IColumn } from "../../../../../metadata-utils/src/types";
 import {
+  toDimensionPath,
+  type IDimensionPath,
+} from "../../../../app/utils/dashboard/dimensionNodes";
+import {
+  loadSampleFields,
   loadSamplePaths,
   sampleQuery,
 } from "../../../../app/utils/dashboard/sampleGroupBy";
@@ -52,6 +57,7 @@ async function mountDialog(props: Record<string, unknown> = {}) {
       root: "Collections",
       rootLabel: "Collections",
       paths,
+      loadFields: (trail: IColumn[]) => loadSampleFields("Collections", trail),
       query: sampleQuery,
       cohort: () => undefined,
       panelId: "p9",
@@ -89,54 +95,61 @@ const choose = async (label: string) => {
   await flushPromises();
 };
 
-const optionsOf = (id = "dashboard-panel-dimension") => [
-  ...dialog().querySelectorAll<HTMLElement>(`#listbox-${id}-options li`),
+const rows = () => [
+  ...dialog().querySelectorAll<HTMLElement>(
+    '[role="treeitem"][data-field-key]'
+  ),
 ];
 
-const search = async (text: string, id = "dashboard-panel-dimension") => {
+const rowLabel = (row: Element) =>
+  row.querySelector('[id*="-label-"]')?.textContent?.trim();
+
+const treeRow = (label: string, level: number) =>
+  rows().find(
+    (row) =>
+      row.getAttribute("aria-level") === String(level) &&
+      rowLabel(row) === label
+  );
+
+const search = async (text: string) => {
   const input = dialog().querySelector<HTMLInputElement>(
-    `#listbox-${id}-options-search`
+    'section input[type="search"]'
   )!;
   input.value = text;
   input.dispatchEvent(new Event("input", { bubbles: true }));
-  await flushPromises();
+  for (let i = 0; i < 6; i++) await flushPromises();
 };
 
-const openDimensions = async (id = "dashboard-panel-dimension") => {
-  dialog().querySelector<HTMLElement>(`#${id}`)!.click();
-  await flushPromises();
-};
-
-const pick = async (
-  label: string,
-  typed = label,
-  id = "dashboard-panel-dimension"
-) => {
-  await openDimensions(id);
-  await search(typed, id);
-  optionsOf(id)
-    .find((entry) => entry.querySelector("span")?.textContent === label)!
-    .click();
-  await flushPromises();
+const pick = async (breadcrumb: string, slot?: string) => {
+  if (slot) {
+    dialog().querySelector<HTMLElement>(`button#${slot}`)!.click();
+    await flushPromises();
+  }
+  const parts = breadcrumb.split(" › ");
+  for (const [index, part] of parts.entries()) {
+    const row = treeRow(part, index + 2) ?? treeRow(part, 1);
+    if (!row) throw new Error(`No tree row ${part}`);
+    if (
+      index === parts.length - 1 ||
+      row.getAttribute("aria-expanded") === "false"
+    ) {
+      row.click();
+      for (let i = 0; i < 4; i++) await flushPromises();
+    }
+  }
 };
 
 const shownValue = (id: string) =>
-  dialog().querySelector(`button#${id}`)?.textContent?.trim();
+  dialog().querySelector(`button#${id} span.truncate`)?.textContent?.trim();
 
-const hasDimensionList = () =>
-  dialog().querySelector("button#dashboard-panel-dimension") !== null;
+const hasDimensionList = () => dialog().querySelector('[role="tree"]') !== null;
 
-const listed = async () => {
-  await openDimensions();
-  return optionsOf().map((entry) => entry.querySelector("span")?.textContent);
-};
+const listed = () => rows().map(rowLabel);
 
-const checked = () => {
-  const text = dialog()
-    .querySelector("button#dashboard-panel-dimension")
-    ?.textContent?.trim();
-  return text && !text.startsWith("Pick a") ? [text] : [];
-};
+const checked = () =>
+  rows()
+    .filter((row) => row.getAttribute("aria-selected") === "true")
+    .map(rowLabel);
 
 const applyButton = (label = "Add panel") =>
   [...dialog().querySelectorAll("button")].find(
@@ -178,26 +191,10 @@ describe("PanelSettingsDialog in add mode", () => {
     expect(box.classList).toContain("h-[95vh]");
   });
 
-  it("closes only the picker on Escape, and keeps the dialog", async () => {
-    const wrapper = await mountDialog();
-    await choose("Chart");
-    await openDimensions();
-    const toggle = dialog().querySelector("#dashboard-panel-dimension")!;
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    dialog()
-      .querySelector("#listbox-dashboard-panel-dimension-options-search")!
-      .dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
-      );
-    await flushPromises();
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(wrapper.emitted("update:visible")).toBeUndefined();
-  });
-
   it("starts again when the panel type changes, and applies one new panel at the end", async () => {
     const wrapper = await mountDialog();
     await choose("Pivot table");
-    await pick("Design", "Design", "dashboard-panel-row-0");
+    await pick("Design", "dashboard-panel-row-0");
     await choose("Chart");
     expect(applyButton().disabled).toBe(true);
     await pick("Status");
@@ -208,26 +205,30 @@ describe("PanelSettingsDialog in add mode", () => {
     expect(wrapper.emitted("update:visible")).toEqual([[false]]);
   });
 
-  it("shows the dimension as a labelled select that opens a searchable list, and updates the preview at once", async () => {
+  it("shows the dimension as a labelled tree that searches three tables deep, and updates the preview at once", async () => {
     const wrapper = await mountDialog();
     await choose("Chart");
-    const toggle = dialog().querySelector("button#dashboard-panel-dimension")!;
+    expect(dialog().querySelector("h3")?.textContent).toContain("Dimension");
     expect(
-      dialog().querySelector("label[for=dashboard-panel-dimension]")
-        ?.textContent
-    ).toContain("Dimension");
-    expect(toggle.getAttribute("aria-controls")).toBeTruthy();
+      dialog().querySelector("#dashboard-panel-dimension")?.getAttribute("role")
+    ).toBe("tree");
     expect(checked()).toEqual([]);
-    expect(await listed()).toContain("Subpopulations › Countries");
-    expect(dialog().querySelector("[role=listbox]")).not.toBeNull();
+    expect(listed()).toContain("Subpopulations");
+    expect(treeRow("Countries", 3)).toBeUndefined();
     await search("countr");
     expect(
-      optionsOf().map((entry) => entry.querySelector("span")?.textContent)
-    ).toEqual(["Countries", "Subpopulations › Countries"]);
+      rows().map((row) => `${row.getAttribute("aria-level")}:${rowLabel(row)}`)
+    ).toEqual([
+      "1:Collections",
+      "2:Countries",
+      "2:Subpopulations",
+      "3:Countries",
+    ]);
     expect(preview()).toBeNull();
-    optionsOf()[1]!.click();
+    treeRow("Countries", 3)!.click();
     await flushPromises();
-    expect(checked()).toEqual(["Subpopulations › Countries"]);
+    expect(checked()).toEqual(["Countries"]);
+    expect(treeRow("Countries", 3)!.getAttribute("aria-selected")).toBe("true");
     expect(preview()).not.toBeNull();
     expect(hasButton("Change")).toBe(false);
     await press("Add panel");
@@ -237,57 +238,99 @@ describe("PanelSettingsDialog in add mode", () => {
     });
   });
 
+  it("picks a column from the keyboard with Enter", async () => {
+    const wrapper = await mountDialog();
+    await choose("Chart");
+    treeRow("Status", 2)!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true })
+    );
+    await flushPromises();
+    expect(checked()).toEqual(["Status"]);
+    await press("Add panel");
+    expect(wrapper.emitted("apply")?.[0]?.[0]).toMatchObject({
+      dimension: { path: ["status"] },
+    });
+  });
+
+  it("picks a column more than three tables deep, and Apply carries its path", async () => {
+    const link = (id: string): IColumn => ({
+      id,
+      label: id,
+      columnType: "REF_ARRAY",
+      refSchemaId: "demo",
+      refTableId: id,
+    });
+    const chain = [link("events"), link("visits"), link("rooms")];
+    const design: IColumn = {
+      id: "design",
+      label: "Design",
+      columnType: "ONTOLOGY",
+    };
+    const wrapper = await mountDialog({
+      loadFields: async (trail: IColumn[]) =>
+        trail.length < 3
+          ? [
+              {
+                kind: "table",
+                dimension: toDimensionPath(trail, chain[trail.length]!),
+              },
+            ]
+          : [{ kind: "column", dimension: toDimensionPath(trail, design) }],
+    });
+    await choose("Chart");
+    await pick("events › visits › rooms › Design");
+    expect(checked()).toEqual(["Design"]);
+    expect(preview()).not.toBeNull();
+    await press("Add panel");
+    expect(wrapper.emitted("apply")?.[0]?.[0]).toMatchObject({
+      kind: "chart",
+      dimension: { path: ["events", "visits", "rooms", "design"] },
+    });
+  });
+
   it("takes one select per row level and one optional column select for a pivot table", async () => {
     const wrapper = await mountDialog();
     await choose("Pivot table");
     expect(shownValue("dashboard-panel-row-0")).toBe("Pick a row dimension");
     expect(hasButton("Remove row level 1")).toBe(false);
     expect(preview()).toBeNull();
-    await pick("Design", "Design", "dashboard-panel-row-0");
+    await pick("Design", "dashboard-panel-row-0");
     expect(preview()).not.toBeNull();
-    await pick("Countries", "Countries", "dashboard-panel-column");
+    await pick("Countries", "dashboard-panel-column");
     await press("Add panel");
     expect(wrapper.emitted("apply")).toEqual([[pivot({ id: "p9" }), 3]]);
   });
 
-  it("searches the row and the column list on their own terms", async () => {
+  it("picks into the slot that is active, and shows that slot's pick as selected", async () => {
     await mountDialog();
     await choose("Pivot table");
-    await pick("Design", "Design", "dashboard-panel-row-0");
-    await openDimensions("dashboard-panel-row-0");
-    await search("countr", "dashboard-panel-row-0");
-    const filtered = optionsOf("dashboard-panel-row-0").length;
-
-    await openDimensions("dashboard-panel-column");
-    await search("status", "dashboard-panel-column");
-
-    expect(optionsOf("dashboard-panel-row-0")).toHaveLength(filtered);
+    await pick("Design", "dashboard-panel-row-0");
+    await pick("Countries", "dashboard-panel-column");
+    expect(shownValue("dashboard-panel-row-0")).toBe("Design");
+    expect(shownValue("dashboard-panel-column")).toBe("Countries");
+    expect(checked()).toEqual(["Countries"]);
+    dialog()
+      .querySelector<HTMLElement>("button#dashboard-panel-row-0")!
+      .click();
+    await flushPromises();
+    expect(checked()).toEqual(["Design"]);
     expect(
-      optionsOf("dashboard-panel-row-0").every((entry) =>
-        /countr/i.test(entry.textContent ?? "")
-      )
-    ).toBe(true);
-    expect(
-      optionsOf("dashboard-panel-column").every((entry) =>
-        /status/i.test(entry.textContent ?? "")
-      )
-    ).toBe(true);
+      dialog()
+        .querySelector("button#dashboard-panel-row-0")!
+        .getAttribute("aria-pressed")
+    ).toBe("true");
   });
 
   it("adds up to three row levels, hides the options other levels hold, and removes a level while two or more remain", async () => {
     const wrapper = await mountDialog();
     await choose("Pivot table");
-    await pick("Design", "Design", "dashboard-panel-row-0");
+    await pick("Design", "dashboard-panel-row-0");
     await press("Add row level");
-    await openDimensions("dashboard-panel-row-1");
-    expect(
-      optionsOf("dashboard-panel-row-1").map(
-        (entry) => entry.querySelector("span")?.textContent
-      )
-    ).not.toContain("Design");
-    await pick("Status", "Status", "dashboard-panel-row-1");
+    expect(treeRow("Design", 2)!.getAttribute("aria-disabled")).toBe("true");
+    expect(treeRow("Status", 2)!.getAttribute("aria-disabled")).toBeNull();
+    await pick("Status", "dashboard-panel-row-1");
     await press("Add row level");
-    await pick("Countries", "Countries", "dashboard-panel-row-2");
+    await pick("Countries", "dashboard-panel-row-2");
     expect(hasButton("Add row level")).toBe(false);
     await press("Remove row level 2");
     expect(shownValue("dashboard-panel-row-1")).toBe("Countries");
@@ -305,9 +348,9 @@ describe("PanelSettingsDialog in add mode", () => {
   it("clears the column dimension with its own button", async () => {
     const wrapper = await mountDialog();
     await choose("Pivot table");
-    await pick("Design", "Design", "dashboard-panel-row-0");
+    await pick("Design", "dashboard-panel-row-0");
     expect(hasButton("Clear column")).toBe(false);
-    await pick("Countries", "Countries", "dashboard-panel-column");
+    await pick("Countries", "dashboard-panel-column");
     await press("Clear column");
     expect(shownValue("dashboard-panel-column")).toBe("No column dimension");
     await press("Add panel");
@@ -327,7 +370,7 @@ describe("PanelSettingsDialog in add mode", () => {
   it("offers a count tile on the root or on a table the dimension paths pass through, with 1 row and 1 column", async () => {
     const wrapper = await mountDialog();
     await choose("Count tile");
-    expect(await listed()).toEqual(["Collections", "Subpopulations"]);
+    expect(listed()).toEqual(["Collections", "Subpopulations"]);
     await pick("Subpopulations");
     await press("Add panel");
     expect(wrapper.emitted("apply")).toEqual([
@@ -355,12 +398,12 @@ describe("PanelSettingsDialog in add mode", () => {
   });
 
   it("offers the root as the only table when no dimension path exists, and still tells a chart there is nothing to pick", async () => {
-    await mountDialog({ paths: [] });
+    await mountDialog({ paths: [], loadFields: async () => [] });
     await choose("Chart");
     expect(dialog().textContent).toContain("No dimensions to pick here");
     await choose("Count tile");
     expect(dialog().textContent).not.toContain("No dimensions to pick here");
-    expect(await listed()).toEqual(["Collections"]);
+    expect(listed()).toEqual(["Collections"]);
   });
 
   it("says table and not dimension for a count tile", async () => {
@@ -369,10 +412,7 @@ describe("PanelSettingsDialog in add mode", () => {
     expect(dialog().querySelector("section")?.getAttribute("aria-label")).toBe(
       "Table"
     );
-    expect(
-      dialog().querySelector("label[for=dashboard-panel-dimension]")
-        ?.textContent
-    ).toContain("Table");
+    expect(dialog().querySelector("h3")?.textContent).toContain("Table");
     expect(dialog().textContent).not.toContain("dimension");
   });
 
@@ -430,7 +470,7 @@ describe("PanelSettingsDialog in add mode", () => {
   it("gives a pivot table an order but no view", async () => {
     await mountDialog();
     await choose("Pivot table");
-    await pick("Design", "Design", "dashboard-panel-row-0");
+    await pick("Design", "dashboard-panel-row-0");
     expect(field("order")).not.toBeNull();
     expect(field("view")).toBeNull();
     expect(field("width")!.value).toBe("2 columns");
@@ -595,7 +635,7 @@ describe("PanelSettingsDialog in edit mode", () => {
     expect(shownValue("dashboard-panel-row-0")).toBe("Design");
     expect(shownValue("dashboard-panel-column")).toBe("Countries");
     expect(field("view")).toBeNull();
-    await pick("Status", "Status", "dashboard-panel-row-0");
+    await pick("Status", "dashboard-panel-row-0");
     expect(preview()!.querySelector("h3")?.textContent).toContain(
       "Status, Countries"
     );

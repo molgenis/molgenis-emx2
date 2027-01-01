@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DashboardPage from "../../../../app/components/dashboard/DashboardPage.vue";
 import type { IDimensionPath } from "../../../../app/utils/dashboard/dimensionNodes";
 import {
+  loadSampleFields,
   loadSamplePaths,
   sampleQuery,
   SAMPLE_ROOTS,
@@ -65,6 +66,7 @@ function mountPage(
       query: loaders.query ?? sampleQuery,
       rootTables: SAMPLE_ROOTS,
       loadPaths: loaders.loadPaths ?? loadSamplePaths,
+      loadFields: loadSampleFields,
       tableLink: (tableId: string, schemaId?: string) =>
         `/${schemaId ?? "demo"}/${tableId}`,
       ...extra,
@@ -176,16 +178,32 @@ const chooseRoot = async (wrapper: VueWrapper, table: string) => {
 
 const lastRoot = (wrapper: VueWrapper) => lastState(wrapper).root;
 
-const pickDimension = async (
-  label: string,
-  id = "dashboard-panel-dimension"
-) => {
-  await click(dialog().querySelector(`button#${id}`));
-  await click(
-    [...dialog().querySelectorAll(`#listbox-${id}-options li`)].find(
-      (entry) => entry.querySelector("span")?.textContent === label
-    )
+const treeRow = (label: string, level: number) =>
+  [
+    ...dialog().querySelectorAll<HTMLElement>(
+      '[role="treeitem"][data-field-key]'
+    ),
+  ].find(
+    (entry) =>
+      entry.getAttribute("aria-level") === String(level) &&
+      entry.querySelector('[id*="-label-"]')?.textContent === label
   );
+
+const pickDimension = async (label: string, slot?: string) => {
+  if (slot) await click(dialog().querySelector(`button#${slot}`));
+  const parts = label.split(" › ");
+  for (const [index, part] of parts.entries()) {
+    const row = treeRow(part, index + 2) ?? treeRow(part, 1);
+    if (!row) throw new Error(`No tree row ${part}`);
+    if (
+      index < parts.length - 1 &&
+      row.getAttribute("aria-expanded") === "false"
+    ) {
+      await click(row);
+    } else if (index === parts.length - 1) {
+      await click(row);
+    }
+  }
 };
 
 async function addPanel(
@@ -582,7 +600,7 @@ describe("loading the paths of the root", () => {
     expect(count).toBe(2);
     expect(dialog().querySelector("[role=alert]")).toBeNull();
     expect(
-      dialog().querySelector("button#dashboard-panel-dimension")
+      dialog().querySelector('[role="tree"]#dashboard-panel-dimension')
     ).not.toBeNull();
   });
 });
@@ -809,6 +827,7 @@ describe("the opened dashboard", () => {
         query: sampleQuery,
         rootTables: SAMPLE_ROOTS,
         loadPaths: loadSamplePaths,
+        loadFields: loadSampleFields,
         tableLink: () => "",
       },
       slots: { dashboards: '<div id="dashboards-here">Dashboard</div>' },
