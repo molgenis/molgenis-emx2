@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from "vue";
+import { computed, useId, watch } from "vue";
 import type { IDashboardPanel } from "../../../types/dashboard";
 import {
   useDashboardLoad,
@@ -25,6 +25,7 @@ interface IDashboardCountPanel {
   explorer?: ExplorerLink;
 }
 
+const uid = useId();
 const props = defineProps<IDashboardCountPanel>();
 
 const emit = defineEmits<{
@@ -58,7 +59,7 @@ const linkText = computed(() =>
 );
 
 const tileId = computed(() =>
-  `dashboard-count-${props.panel.id}`.replace(/[^\w-]/g, "")
+  `${uid}-dashboard-count-${props.panel.id}`.replace(/[^\w-]/g, "")
 );
 
 function load() {

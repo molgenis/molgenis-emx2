@@ -150,6 +150,10 @@ export const getContainersQuery = `query getContainers($filter:ContainersFilter)
                             name
                         }
                         
+                        # Dashboards
+                        dashboardSchema
+                        dashboardState
+
                         # statistical charts
                         chartType {
                             name

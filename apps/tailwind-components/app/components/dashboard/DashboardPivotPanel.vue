@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, useId, watch } from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type {
   IDashboardDimension,
@@ -53,6 +53,7 @@ interface IDashboardPivotPanel {
   resolve: ResolveDimension;
 }
 
+const uid = useId();
 const props = defineProps<IDashboardPivotPanel>();
 
 const emit = defineEmits<{
@@ -69,7 +70,7 @@ const { data, error, loading, log, run } = useDashboardLoad<
 watch(log, () => emit("log", log.value), { immediate: true });
 
 const panelId = computed(() =>
-  `dashboard-pivot-${props.panel.id}`.replace(/[^\w-]/g, "")
+  `${uid}-dashboard-pivot-${props.panel.id}`.replace(/[^\w-]/g, "")
 );
 
 const title = ref("");

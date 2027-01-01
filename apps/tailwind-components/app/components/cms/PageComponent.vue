@@ -19,6 +19,7 @@ import EditableColumnChart from "./columnChart/EditableColumnChart.vue";
 import EditableButton from "./button/EditableButton.vue";
 import EditableDataHighlights from "./dataHighlights/EditableDataHighlights.vue";
 import EditablePieChart from "./pieChart/EditablePieChart.vue";
+import EditableDashboard from "./dashboard/EditableDashboard.vue";
 
 import EditModal from "../form/EditModal.vue";
 
@@ -86,6 +87,13 @@ const componentMetadata = computed<ITableMetaData | undefined>(() => {
   return undefined;
 });
 
+// The dashboard saves its own state. The edit form would write back an older copy, so leave it out.
+const leftOutOfForm = computed(() =>
+  props.mg_tableclass.endsWith(".Dashboards")
+    ? { dashboardState: undefined }
+    : undefined
+);
+
 // this is required to flatten the File type and preserve the component-image link
 const headerComponentImage = ref<IFile>();
 function setHeaderComponentImage() {
@@ -147,6 +155,8 @@ async function handleMoveEvent(action: "up" | "down" | "grab" | "release") {
     });
     return;
   }
+  debouncedUpdateText.flush();
+  await pendingWrite;
   if (action === "up") {
     if (props.componentType === "Component") {
       await moveComponentUp(
@@ -249,9 +259,13 @@ const debouncedUpdateText = useDebounceFn(
   1000
 );
 
+let pendingWrite: Promise<void> = Promise.resolve();
+
 function updateText(text: string | string[], field: string = "text") {
   emit("savingStatus", { state: true, component: props.component.id });
-  debouncedUpdateText(text, field);
+  pendingWrite = debouncedUpdateText(text, field).catch((error) =>
+    console.error(`Could not save ${field} of ${props.component.id}`, error)
+  );
 }
 
 function updateListItems(item: { key: number; text: string }, field: string) {
@@ -419,6 +433,17 @@ function setEditComponentModalTitle(value: string, chartType?: string): string {
     @delete="onDelete"
     @move="handleMoveEvent"
   />
+  <EditableDashboard
+    v-else-if="mg_tableclass.endsWith('.Dashboards')"
+    v-bind="component"
+    :isEditable="editingIsEnabled"
+    :schema="componentMetadata?.schemaId || ''"
+    @add="onAdd"
+    @edit="onShowEdit"
+    @delete="onDelete"
+    @move="handleMoveEvent"
+    @updateText="updateText"
+  />
   <Paragraph
     v-else
     id="component-does-not-exist-message"
@@ -433,6 +458,7 @@ function setEditComponentModalTitle(value: string, chartType?: string): string {
     :metadata="componentMetadata"
     :formValues="(formComponentData as Record<string,any>)"
     :isInsert="false"
+    :constantValues="leftOutOfForm"
     :title="
       setEditComponentModalTitle(
         componentDisplayName,

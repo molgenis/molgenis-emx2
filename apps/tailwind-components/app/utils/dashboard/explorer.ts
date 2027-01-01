@@ -64,3 +64,9 @@ function survivesParser(column: IColumn, names: string[]): boolean {
     JSON.stringify(filters.get(column.id)?.value) === JSON.stringify(names)
   );
 }
+
+export const dashboardTableLink = (
+  schema: string,
+  tableId: string,
+  schemaId?: string
+): string => `/${schemaId ?? schema}/${tableId}`;

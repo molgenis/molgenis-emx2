@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { explorerLink } from "../../../../app/utils/dashboard/explorer";
+import {
+  dashboardTableLink,
+  explorerLink,
+} from "../../../../app/utils/dashboard/explorer";
 import type { IDashboardPanel } from "../../../../types/dashboard";
 import { parseFiltersFromUrl } from "../../../../app/utils/filterUrlParams";
 import * as c from "./fixtures";
@@ -122,5 +125,16 @@ describe("explorerLink against the explorer's own URL parser", () => {
     ["the word the parser reads as a not-null test", "!null"],
   ])("is not expressible for a name with %s", (_, name) => {
     expect(read([name])).toEqual({ kind: "inexpressible" });
+  });
+});
+
+describe("the link of a count tile", () => {
+  it("opens the table in the page's schema, or in the schema the link column points to", () => {
+    expect(dashboardTableLink("catalogue-demo", "Subpopulations")).toBe(
+      "/catalogue-demo/Subpopulations"
+    );
+    expect(dashboardTableLink("catalogue-demo", "Persons", "pedigree")).toBe(
+      "/pedigree/Persons"
+    );
   });
 });
