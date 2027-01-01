@@ -11,6 +11,7 @@ import static org.molgenis.emx2.TableMetadata.table;
 
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.*;
@@ -18,6 +19,7 @@ import org.molgenis.emx2.*;
 class TestDiamondInheritance {
 
   private static final String SCHEMA = "TestDiamondInheritance";
+  private static final Username MANAGER_USER = new Username(SCHEMA + "Manager");
 
   private static Database db;
 
@@ -594,29 +596,95 @@ class TestDiamondInheritance {
   }
 
   @Test
-  void requiredColumnWithoutDefaultRefusedOnlyWhenRowsMustBeAdded() {
+  void requiredColumnWithoutDefaultStaysEmptyInTheAddedRows() {
     Schema s = db.dropCreateSchema(SCHEMA + "AddRequired");
     s.create(
         table("Root").add(column("id").setPkey()),
-        table("Grandparent").setInheritNames("Root"),
         table("P1").setInheritNames("Root"),
-        table("P2").setInheritNames("Grandparent").add(column("must").setRequired(true)),
-        table("Child").setInheritNames("P1"),
-        table("Empty").setInheritNames("P1"),
-        table("Below").setInheritNames("P2"),
-        table("Both").setInheritNames("P1", "Below"));
+        table("P2")
+            .setInheritNames("Root")
+            .add(column("must").setRequired(true))
+            .add(column("filled").setRequired(true).setDefaultValue("abc")),
+        table("Child").setInheritNames("P1"));
     s.getTable("Child").insert(row("id", "child"));
-    s.getTable("Both").insert(row("id", "both", "must", "yes"));
 
-    TableMetadata child = s.getTable("Child").getMetadata();
-    MolgenisException e =
-        assertThrows(MolgenisException.class, () -> child.setInheritNames("P1", "P2"));
+    s.getTable("Child").getMetadata().setInheritNames("P1", "P2");
 
-    assertTrue(e.getMessage().contains("P2.must"), e.getMessage());
-    assertEquals(List.of("P1"), parentsAfterReload(s, "Child"));
-    assertEquals(List.of("both"), ids(db.getSchema(s.getName()), "Grandparent"));
-    assertDoesNotThrow(() -> s.getTable("Empty").getMetadata().setInheritNames("P1", "P2"));
-    assertDoesNotThrow(() -> s.getTable("Both").getMetadata().setInheritNames("P1", "Below", "P2"));
+    Table child = db.getSchema(s.getName()).getTable("Child");
+    Row added = rowById(child.getSchema(), "Child", "child");
+    assertNull(added.getString("must"));
+    assertEquals("abc", added.getString("filled"));
+    Row incomplete = row("id", "child");
+    MolgenisException e = assertThrows(MolgenisException.class, () -> child.save(incomplete));
+    assertTrue(e.getMessage().contains("must"), e.getMessage());
+    child.save(row("id", "child", "must", "yes"));
+    assertEquals("yes", rowById(child.getSchema(), "P2", "child").getString("must"));
+  }
+
+  @Test
+  void addedParentGetsMoreRowsThanOneBatch() {
+    Schema s = db.dropCreateSchema(SCHEMA + "AddMany");
+    s.create(
+        table("Root").add(column("id").setPkey()),
+        table("P1").setInheritNames("Root"),
+        table("P2").setInheritNames("Root"),
+        table("Child").setInheritNames("P1"));
+    s.getTable("Child").insert(IntStream.range(0, 2001).mapToObj(i -> row("id", "r" + i)).toList());
+
+    s.getTable("Child").getMetadata().setInheritNames("P1", "P2");
+
+    Schema after = db.getSchema(s.getName());
+    assertEquals(ids(after, "Child"), ids(after, "P2"));
+    assertEquals(2001, ids(after, "P2").size());
+  }
+
+  @Test
+  void managerCanAddParent() {
+    Schema s = db.dropCreateSchema(SCHEMA + "AddManager");
+    s.create(
+        table("Root").add(column("id").setPkey()),
+        table("P1").setInheritNames("Root"),
+        table("P2").setInheritNames("Root").add(column("p2Col")),
+        table("Child").setInheritNames("P1"));
+    s.getTable("Child").insert(row("id", "child"));
+    s.addMember(MANAGER_USER, Privileges.MANAGER.toString());
+
+    asManager(
+        () -> {
+          db.getSchema(s.getName()).getTable("Child").getMetadata().setInheritNames("P1", "P2");
+          db.getSchema(s.getName()).getTable("Child").save(row("id", "child", "p2Col", "x"));
+        });
+
+    assertEquals(List.of("P1", "P2"), parentsAfterReload(s, "Child"));
+    assertEquals("x", rowById(db.getSchema(s.getName()), "P2", "child").getString("p2Col"));
+  }
+
+  @Test
+  void managerCannotAddRowsToParentInSchemaTheyOnlyView() {
+    String upstreamName = SCHEMA + "AddViewUpstream";
+    String downstreamName = SCHEMA + "AddViewDownstream";
+    db.dropSchemaIfExists(downstreamName);
+    Schema upstream = db.dropCreateSchema(upstreamName);
+    upstream.create(
+        table("Base").add(column("id").setPkey()),
+        table("Alpha").setInheritNames("Base"),
+        table("Beta").setInheritNames("Base"));
+    Schema downstream = db.createSchema(downstreamName);
+    downstream.create(table("Child").setImportSchema(upstreamName).setInheritNames("Alpha"));
+    downstream.getTable("Child").insert(row("id", "child"));
+    upstream.addMember(MANAGER_USER, Privileges.VIEWER.toString());
+    downstream.addMember(MANAGER_USER, Privileges.MANAGER.toString());
+
+    asManager(
+        () -> {
+          TableMetadata child = db.getSchema(downstreamName).getTable("Child").getMetadata();
+          MolgenisException e =
+              assertThrows(MolgenisException.class, () -> child.setInheritNames("Alpha", "Beta"));
+          assertTrue(e.getMessage().contains("permission denied"), e.getMessage());
+        });
+
+    assertEquals(List.of("Alpha"), parentsAfterReload(downstream, "Child"));
+    assertEquals(List.of(), ids(db.getSchema(upstreamName), "Beta"));
   }
 
   @Test
@@ -697,19 +765,19 @@ class TestDiamondInheritance {
         table("Root").add(column("id").setPkey()),
         table("P1").setInheritNames("Root"),
         table("P2").setInheritNames("Root"),
-        table("Child").setInheritNames("P1"));
+        table("Child").setInheritNames("P1").add(column("taken")));
     s.getTable("Child").insert(row("id", "child"));
 
     SchemaMetadata refused = new SchemaMetadata();
     refused.create(
         table("Root"),
         table("P1").setInheritNames("Root"),
-        table("New").setInheritNames("Root").add(column("must").setRequired(true)),
+        table("New").setInheritNames("Root").add(column("taken")),
         table("Child").setInheritNames("P1", "New"));
 
     MolgenisException e = assertThrows(MolgenisException.class, () -> s.migrate(refused));
 
-    assertTrue(e.getMessage().contains("New.must"), e.getMessage());
+    assertTrue(e.getMessage().contains("'New.taken'"), e.getMessage());
     assertFalse(db.getSchema(s.getName()).getTableNames().contains("New"));
     assertEquals(List.of("P1"), parentsAfterReload(s, "Child"));
 
@@ -749,6 +817,15 @@ class TestDiamondInheritance {
 
     assertEquals(List.of("Alpha", "Beta"), parentsAfterReload(downstream, "Child"));
     assertEquals(List.of("child"), ids(db.getSchema(upstreamName), "Beta"));
+  }
+
+  private static void asManager(Runnable action) {
+    db.setActiveUser(MANAGER_USER);
+    try {
+      action.run();
+    } finally {
+      db.becomeAdmin();
+    }
   }
 
   private static String searchJson(Schema schema, String tableName, String term) {

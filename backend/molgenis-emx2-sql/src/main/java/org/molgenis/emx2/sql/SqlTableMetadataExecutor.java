@@ -155,33 +155,22 @@ final class SqlTableMetadataExecutor {
     if (rows.isEmpty()) {
       return;
     }
-    List<Column> required =
+    List<Column> filled =
         ancestor.getStoredColumns().stream()
-            .filter(column -> column.isRequired() && !column.isPrimaryKey())
+            .filter(
+                column -> column.isRequired() && column.hasDefaultValue() && !column.isPrimaryKey())
             .toList();
-    required.stream()
-        .filter(column -> !column.hasDefaultValue())
-        .findFirst()
-        .ifPresent(column -> refuseRequiredColumn(table, column));
-    new SqlRowProcessor(database, ancestor.getColumns(), required).validateAndCompute(rows);
+    new SqlRowProcessor(database, ancestor.getColumns(), filled).validateAndCompute(rows);
 
     List<Column> inserted =
         ancestor.getExpandedColumns(
-            Stream.concat(ancestor.getPrimaryKeyColumns().stream(), required.stream()).toList());
+            Stream.concat(ancestor.getPrimaryKeyColumns().stream(), filled.stream()).toList());
     SqlTable target =
         (SqlTable) database.getSchema(ancestor.getSchemaName()).getTable(ancestor.getTableName());
     for (int start = 0; start < rows.size(); start += ADD_ROWS_BATCH_SIZE) {
       int end = Math.min(start + ADD_ROWS_BATCH_SIZE, rows.size());
       target.insertLocalBatch(rows.subList(start, end), false, inserted);
     }
-  }
-
-  private static void refuseRequiredColumn(TableMetadata table, Column column) {
-    throw new MolgenisException(
-        String.format(
-            "Cannot change tableExtends of table '%s.%s': column '%s.%s' is required and has no"
-                + " defaultValue, but the table has rows",
-            table.getSchemaName(), table.getTableName(), column.getTableName(), column.getName()));
   }
 
   static void executeAlterName(DSLContext jooq, TableMetadata table, String newName) {
