@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ref } from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { IFieldNode } from "../../utils/dashboard/dimensionNodes";
 import Button from "../Button.vue";
 import FieldsTree from "../fields/FieldsTree.vue";
+import SideModal from "../SideModal.vue";
 
 interface IFieldsSidebar {
   rootLabel: string;
@@ -17,39 +17,36 @@ defineEmits<{
   dragStart: [node: IFieldNode];
   dragEnd: [];
 }>();
-
-const open = ref(true);
 </script>
 
 <template>
-  <aside
-    aria-label="Add to dashboard"
-    class="flex flex-col gap-2 min-w-0 lg:shrink-0"
-    :class="open ? 'lg:w-80' : ''"
+  <SideModal
+    :modal="false"
+    :fullScreen="false"
+    :includeFooter="false"
+    type="light"
   >
-    <div class="flex items-center gap-2">
-      <h2 v-show="open" class="flex-1 font-bold text-record-heading">
-        Add to dashboard
-      </h2>
+    <template #button>
       <Button
-        type="text"
-        size="small"
-        iconOnly
-        :icon="open ? 'double-arrow-left' : 'double-arrow-right'"
-        :label="open ? 'Hide field list' : 'Show field list'"
-        :aria-expanded="open"
-        aria-controls="dashboard-fields-panel"
-        @click="open = !open"
+        type="outline"
+        icon="plus"
+        label="Add to dashboard"
+        data-fields-open
       />
-    </div>
-    <div v-show="open" id="dashboard-fields-panel" class="min-w-0">
-      <FieldsTree
-        :rootLabel="rootLabel"
-        :load="load"
-        @add="(node, to) => $emit('add', node, to)"
-        @dragStart="$emit('dragStart', $event)"
-        @dragEnd="$emit('dragEnd')"
-      />
-    </div>
-  </aside>
+    </template>
+    <template #default>
+      <section aria-label="Add to dashboard" class="flex flex-col gap-3 p-6">
+        <h2 class="pr-10 font-display text-heading-xl text-record-heading">
+          Add to dashboard
+        </h2>
+        <FieldsTree
+          :rootLabel="rootLabel"
+          :load="load"
+          @add="(node, to) => $emit('add', node, to)"
+          @dragStart="$emit('dragStart', $event)"
+          @dragEnd="$emit('dragEnd')"
+        />
+      </section>
+    </template>
+  </SideModal>
 </template>

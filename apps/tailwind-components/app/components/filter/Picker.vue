@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch, useTemplateRef } from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
-import Modal from "../Modal.vue";
+import SideModal from "../SideModal.vue";
 import Button from "../Button.vue";
 import FieldsTree from "../fields/FieldsTree.vue";
 import { computeDefaultFilters } from "../../utils/filterUtils";
@@ -96,13 +96,32 @@ function updateVisibility(value: boolean) {
 </script>
 
 <template>
-  <Modal
-    :visible="modelValue"
-    @update:visible="updateVisibility"
-    title="Customize filters"
-    max-width="w-full max-w-full sm:w-[90vw] sm:max-w-[90vw]"
+  <SideModal
+    :show="modelValue"
+    :fullScreen="false"
+    type="light"
+    @close="modelValue && updateVisibility(false)"
   >
-    <div class="flex flex-col gap-4 p-6 min-h-0 flex-1 overflow-y-auto">
+    <section aria-label="Customize filters" class="flex flex-col gap-3 p-6">
+      <h2 class="pr-10 font-display text-heading-xl text-record-heading">
+        Customize filters
+      </h2>
+      <menu class="flex items-center gap-2">
+        <Button type="text" size="small" icon="checklist" @click="selectAll">
+          Select all
+        </Button>
+        <Button type="text" size="small" icon="trash" @click="clearSelection">
+          Clear
+        </Button>
+        <Button
+          type="text"
+          size="small"
+          icon="restart-alt"
+          @click="resetToDefaults"
+        >
+          Reset
+        </Button>
+      </menu>
       <FieldsTree
         ref="fields"
         v-model="localSelection"
@@ -110,35 +129,16 @@ function updateVisibility(value: boolean) {
         :rootLabel="tableId"
         :load="load"
       />
-    </div>
-
+    </section>
     <template #footer>
-      <div class="py-3 flex justify-between items-center h-modal-footer">
-        <menu class="flex items-center gap-2">
-          <Button type="text" size="small" icon="checklist" @click="selectAll">
-            Select all
-          </Button>
-          <Button type="text" size="small" icon="trash" @click="clearSelection">
-            Clear
-          </Button>
-          <Button
-            type="text"
-            size="small"
-            icon="restart-alt"
-            @click="resetToDefaults"
-          >
-            Reset
-          </Button>
-        </menu>
-        <div class="flex items-center gap-2">
-          <Button type="secondary" size="medium" @click="cancelAndClose">
-            Cancel
-          </Button>
-          <Button type="primary" size="medium" @click="applyAndClose">
-            Apply
-          </Button>
-        </div>
+      <div class="flex w-full items-center justify-end gap-2">
+        <Button type="secondary" size="medium" @click="cancelAndClose">
+          Cancel
+        </Button>
+        <Button type="primary" size="medium" @click="applyAndClose">
+          Apply
+        </Button>
       </div>
     </template>
-  </Modal>
+  </SideModal>
 </template>

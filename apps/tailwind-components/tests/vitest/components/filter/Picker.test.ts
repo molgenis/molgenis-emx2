@@ -143,6 +143,7 @@ describe("Picker", () => {
     overrides: Parameters<typeof mountPicker>[0] = {}
   ): Promise<ReturnType<typeof mountPicker>> {
     const wrapper = mountPicker(overrides);
+    await new Promise((done) => setTimeout(done, 150));
     await flushPromises();
     return wrapper;
   }

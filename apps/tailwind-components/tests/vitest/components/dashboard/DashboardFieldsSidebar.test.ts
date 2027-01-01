@@ -1,4 +1,9 @@
-import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import {
+  DOMWrapper,
+  flushPromises,
+  mount,
+  type VueWrapper,
+} from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { IColumn } from "../../../../../metadata-utils/src/types";
 import DashboardFieldsSidebar from "../../../../app/components/dashboard/DashboardFieldsSidebar.vue";
@@ -62,12 +67,26 @@ function mountSidebar(
     tree[trail.map((column) => column.id).join("/")] ?? []
 ) {
   const loader = vi.fn(load);
-  const wrapper = mount(DashboardFieldsSidebar, {
+  const host = mount(DashboardFieldsSidebar, {
     props: { rootLabel: "Collections", load: loader },
     attachTo: document.body,
   });
-  mounted.push(wrapper);
-  return { wrapper, loader };
+  mounted.push(host);
+  return { host, wrapper: new DOMWrapper(document.body), loader };
+}
+
+async function openDialog(host: VueWrapper) {
+  await host.get("[data-fields-open]").trigger("click");
+  await new Promise((done) => setTimeout(done, 100));
+  await settle();
+}
+
+async function mountOpen(
+  load?: Parameters<typeof mountSidebar>[0]
+): Promise<ReturnType<typeof mountSidebar>> {
+  const mountedSidebar = mountSidebar(load);
+  await openDialog(mountedSidebar.host);
+  return mountedSidebar;
 }
 
 afterEach(() => {
@@ -79,18 +98,22 @@ const settle = async () => {
   for (let i = 0; i < 3; i++) await flushPromises();
 };
 
-const items = (wrapper: VueWrapper) =>
+const items = (wrapper: DOMWrapper<HTMLElement>) =>
   wrapper
     .findAll('[role="treeitem"]')
     .filter((item) => item.attributes("data-field-key"));
 
-const labels = (wrapper: VueWrapper) =>
+const labels = (wrapper: DOMWrapper<HTMLElement>) =>
   items(wrapper).map(
     (item) =>
       `${item.attributes("aria-level")}:${item.find('[id*="-label-"]').text()}`
   );
 
-const rowOf = (wrapper: VueWrapper, label: string, level?: number) =>
+const rowOf = (
+  wrapper: DOMWrapper<HTMLElement>,
+  label: string,
+  level?: number
+) =>
   items(wrapper).find(
     (item) =>
       item.find('[id*="-label-"]').text() === label &&
@@ -110,8 +133,8 @@ const menuItems = () =>
   );
 
 describe("DashboardFieldsSidebar", () => {
-  it("puts the search in the tree's frame, sticky, directly above the first row, with one line of help under it", async () => {
-    const { wrapper } = mountSidebar();
+  it("puts the search in the tree's frame as the sticky first row, with its help in the placeholder", async () => {
+    const { wrapper } = await mountOpen();
     await settle();
     const frame = wrapper.get("[data-fields-frame]");
     const box = frame.get('input[type="search"]');
@@ -126,9 +149,11 @@ describe("DashboardFieldsSidebar", () => {
       expect.arrayContaining(["sticky", "top-0", "bg-content"])
     );
     expect(head.find("input").exists()).toBe(true);
-    expect(head.find("p").text()).toBe(
-      "Drag a field onto the page, or use Add. Search looks three tables deep."
+    expect(head.find("p").exists()).toBe(false);
+    expect(box.attributes("placeholder")).toBe(
+      "Search fields, three tables deep"
     );
+    expect(head.find("label.sr-only").text()).toBe("Search fields");
     const tabbable = document.querySelectorAll(
       '[data-fields-frame] input, [data-fields-frame] button, [data-fields-frame] [tabindex="0"]'
     );
@@ -136,7 +161,7 @@ describe("DashboardFieldsSidebar", () => {
   });
 
   it("shows a muted grip on every draggable row, always, outside the accessible name, with the grab cursor", async () => {
-    const { wrapper } = mountSidebar(async () => [
+    const { wrapper } = await mountOpen(async () => [
       node([], col("status", "Status", "ONTOLOGY")),
       node([], col("withdrawn", "Withdrawn", "BOOL")),
     ]);
@@ -165,7 +190,7 @@ describe("DashboardFieldsSidebar", () => {
   it("wraps a long label onto more lines, beside its tag, and keeps the fields in the order the loader gives them", async () => {
     const long = "Number of participants with samples";
     const number = { ...col("people", long, "NON_NEGATIVE_INT"), binned: true };
-    const { wrapper } = mountSidebar(async () => [
+    const { wrapper } = await mountOpen(async () => [
       node([], number),
       node([], col("status", "Status", "ONTOLOGY")),
       node([], col("size", "Number of participants", "INT")),
@@ -188,7 +213,7 @@ describe("DashboardFieldsSidebar", () => {
   });
 
   it("shows the root table opened and its columns, and loads a branch only when it opens", async () => {
-    const { wrapper, loader } = mountSidebar();
+    const { wrapper, loader } = await mountOpen();
     await settle();
     expect(wrapper.find('[role="tree"]').exists()).toBe(true);
     expect(labels(wrapper)).toEqual([
@@ -227,7 +252,7 @@ describe("DashboardFieldsSidebar", () => {
   });
 
   it("names a row by its label, describes it by its description and tags its type", async () => {
-    const { wrapper } = mountSidebar();
+    const { wrapper } = await mountOpen();
     await settle();
     const status = rowOf(wrapper, "Status");
     const description = wrapper.find(
@@ -240,7 +265,7 @@ describe("DashboardFieldsSidebar", () => {
   });
 
   it("moves with the arrow keys and opens a branch with Enter or the right arrow", async () => {
-    const { wrapper } = mountSidebar();
+    const { wrapper } = await mountOpen();
     await settle();
     expect(rowOf(wrapper, "Collections").attributes("tabindex")).toBe("0");
     expect(rowOf(wrapper, "Status").attributes("tabindex")).toBe("-1");
@@ -265,7 +290,7 @@ describe("DashboardFieldsSidebar", () => {
   });
 
   it("searches label and description in the levels loaded, opening the ancestors of a match", async () => {
-    const { wrapper } = mountSidebar();
+    const { wrapper } = await mountOpen();
     await settle();
     await rowOf(wrapper, "Subpopulations").trigger("click");
     await settle();
@@ -299,7 +324,7 @@ describe("DashboardFieldsSidebar", () => {
   });
 
   it("finds a column in a level never opened, up to three tables deep, and one on the fourth table only after it opens", async () => {
-    const { wrapper, loader } = mountSidebar();
+    const { wrapper, loader } = await mountOpen();
     await settle();
     const box = () => wrapper.find('input[type="search"]');
     await box().setValue("clinic");
@@ -342,7 +367,7 @@ describe("DashboardFieldsSidebar", () => {
   });
 
   it("ends each open branch with how many loaded fields the search hid, and shows them of that branch only", async () => {
-    const { wrapper } = mountSidebar();
+    const { wrapper } = await mountOpen();
     await settle();
     const box = () => wrapper.find('input[type="search"]');
     const lines = () =>
@@ -378,7 +403,7 @@ describe("DashboardFieldsSidebar", () => {
 
   it("says while the unopened levels load", async () => {
     const releases: (() => void)[] = [];
-    const { wrapper } = mountSidebar(async (trail) => {
+    const { wrapper } = await mountOpen(async (trail) => {
       if (trail.length === 1) {
         await new Promise<void>((done) => releases.push(done));
       }
@@ -395,7 +420,7 @@ describe("DashboardFieldsSidebar", () => {
   });
 
   it("opens the Add menu from Enter on a column, takes the choice with the keyboard and returns focus", async () => {
-    const { wrapper } = mountSidebar();
+    const { wrapper, host } = await mountOpen();
     await settle();
     await press(rowOf(wrapper, "Status").element, "Enter");
     expect(menuItems()).toEqual(["Chart", "Pivot table"]);
@@ -403,7 +428,7 @@ describe("DashboardFieldsSidebar", () => {
     await press(document.activeElement!, "ArrowDown");
     (document.activeElement as HTMLElement).click();
     await settle();
-    const [added] = wrapper.emitted("add")!;
+    const [added] = host.emitted("add")!;
     expect((added![0] as IFieldNode).dimension.value).toBe("status");
     expect(added![1]).toBe("pivot");
     expect(menuItems()).toEqual([]);
@@ -413,7 +438,7 @@ describe("DashboardFieldsSidebar", () => {
   });
 
   it("offers a count tile for a table, and closes the menu on Escape", async () => {
-    const { wrapper } = mountSidebar();
+    const { wrapper, host } = await mountOpen();
     await settle();
     const add = rowOf(wrapper, "Subpopulations").find("[data-field-add]");
     expect(add.attributes("aria-haspopup")).toBe("menu");
@@ -425,38 +450,46 @@ describe("DashboardFieldsSidebar", () => {
     await press(document.activeElement!, "Escape");
     expect(menuItems()).toEqual([]);
     expect(document.activeElement).toBe(add.element);
-    expect(wrapper.emitted("add")).toBeUndefined();
+    expect(host.emitted("add")).toBeUndefined();
   });
 
-  it("collapses with a button that says so, and opens again", async () => {
-    const { wrapper } = mountSidebar();
-    await settle();
-    const hide = wrapper.find("button[aria-controls]");
-    expect(hide.attributes("aria-expanded")).toBe("true");
-    expect(hide.text()).toContain("Hide field list");
-    await hide.trigger("click");
-    expect(hide.attributes("aria-expanded")).toBe("false");
-    expect(hide.text()).toContain("Show field list");
-    expect(wrapper.find("#dashboard-fields-panel").isVisible()).toBe(false);
+  it("opens the field list from an Add to dashboard button, in a side dialogue that leaves the page live", async () => {
+    const { host } = mountSidebar();
+    const button = host.get("[data-fields-open]");
+    expect(button.text()).toContain("Add to dashboard");
+    expect(document.querySelector('[role="tree"]')).toBeNull();
+    expect(host.find("button[aria-controls]").exists()).toBe(false);
+    await openDialog(host);
+    expect(document.querySelector('[role="tree"]')).not.toBeNull();
+    expect(
+      document.querySelector("section[aria-label='Add to dashboard'] h2")
+        ?.textContent
+    ).toContain("Add to dashboard");
+    expect(
+      document
+        .querySelector(".v-popper__popper")
+        ?.classList.contains("side-modal-open")
+    ).toBe(true);
+    expect(document.body.classList.contains("no-scroll")).toBe(false);
   });
 
   it("emits the node on dragstart and a dragEnd at the end", async () => {
-    const { wrapper } = mountSidebar();
+    const { wrapper, host } = await mountOpen();
     await settle();
     const row = rowOf(wrapper, "Subpopulations");
     expect(row.attributes("draggable")).toBe("true");
     await row.trigger("dragstart");
     await row.trigger("dragend");
-    const [[started]] = wrapper.emitted("dragStart")! as [[IFieldNode]];
+    const [[started]] = host.emitted("dragStart")! as [[IFieldNode]];
     expect(started.kind).toBe("table");
     expect(started.dimension.value).toBe("subpopulations");
-    expect(wrapper.emitted("dragEnd")).toHaveLength(1);
+    expect(host.emitted("dragEnd")).toHaveLength(1);
   });
 
   it("says when a level fails to load and loads it again on Try again", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     let calls = 0;
-    const { wrapper } = mountSidebar(async (trail) => {
+    const { wrapper } = await mountOpen(async (trail) => {
       if (trail.length === 1 && ++calls === 1) throw new Error("busy");
       return tree[trail.map((column) => column.id).join("/")] ?? [];
     });

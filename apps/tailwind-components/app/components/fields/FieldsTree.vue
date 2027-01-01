@@ -413,27 +413,20 @@ function startDrag(event: DragEvent, node: IFieldNode) {
     </p>
     <div
       data-fields-frame
-      class="overflow-y-auto max-h-screen border border-theme rounded-alt bg-content text-record-value"
+      class="overflow-y-auto max-h-[calc(100dvh-16rem)] border border-theme rounded-alt bg-content text-record-value"
       @scroll="menu && closeMenu(false)"
     >
       <div
         data-fields-search
-        class="sticky top-0 z-10 flex flex-col gap-1 border-b border-theme bg-content p-2"
+        class="sticky top-0 z-10 border-b border-theme bg-content px-2 py-1"
       >
         <label :for="`${uid}-search`" class="sr-only">Search fields</label>
         <InputSearch
           :id="`${uid}-search`"
           v-model="term"
           size="small"
-          placeholder="Search fields"
+          placeholder="Search fields, three tables deep"
         />
-        <p class="text-body-sm text-input-description">
-          {{
-            selecting
-              ? "Search looks three tables deep."
-              : "Drag a field onto the page, or use Add. Search looks three tables deep."
-          }}
-        </p>
       </div>
       <div
         ref="tree"

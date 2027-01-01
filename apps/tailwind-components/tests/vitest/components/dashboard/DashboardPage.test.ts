@@ -1,4 +1,9 @@
-import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import {
+  DOMWrapper,
+  flushPromises,
+  mount,
+  type VueWrapper,
+} from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DashboardPage from "../../../../app/components/dashboard/DashboardPage.vue";
 import type { IDimensionPath } from "../../../../app/utils/dashboard/dimensionNodes";
@@ -74,6 +79,8 @@ function mountPage(
     attachTo: document.body,
   });
   mounted.push(wrapper);
+  const opener = wrapper.find("[data-fields-open]");
+  if (opener.exists()) opener.trigger("click");
   return wrapper;
 }
 
@@ -83,7 +90,10 @@ afterEach(() => {
 });
 
 const settle = async () => {
-  for (let i = 0; i < 4; i++) await flushPromises();
+  for (let i = 0; i < 4; i++) {
+    await flushPromises();
+    await new Promise((done) => setTimeout(done, 0));
+  }
 };
 
 const afterFocusReturn = () => new Promise((done) => setTimeout(done, 20));
@@ -157,8 +167,8 @@ const within = (wrapper: VueWrapper, selector: string) =>
   wrapper.find(selector).element;
 
 const treeItem = (wrapper: VueWrapper, label: string, level = 2) =>
-  wrapper
-    .findAll('aside [role="treeitem"][data-field-key]')
+  new DOMWrapper(document.body)
+    .findAll('[role="treeitem"][data-field-key]')
     .find(
       (entry) =>
         entry.attributes("aria-level") === String(level) &&

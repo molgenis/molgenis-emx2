@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, useId, watch } from "vue";
+import { useEventListener } from "@vueuse/core";
+import { computed, ref, useId, useTemplateRef, watch } from "vue";
 import type { INotificationType } from "../../types/types";
 import BaseIcon from "./BaseIcon.vue";
 
@@ -12,6 +13,7 @@ const props = withDefaults(
     buttonAlignment?: "left" | "center" | "right";
     includeFooter?: boolean;
     type?: INotificationType;
+    modal?: boolean;
   }>(),
   {
     show: false,
@@ -20,10 +22,12 @@ const props = withDefaults(
     buttonAlignment: "center",
     includeFooter: true,
     type: "info",
+    modal: true,
   }
 );
 
 const isVisibile = ref(props.show);
+const dropdown = useTemplateRef<{ hide: () => void }>("dropdown");
 
 function showModal() {
   isVisibile.value = true;
@@ -43,8 +47,12 @@ const preAnimation = () => {
 };
 
 const onShow = () => {
-  document.body.classList.add("no-scroll");
+  if (props.modal) document.body.classList.add("no-scroll");
 };
+
+useEventListener(document, "keydown", (event: KeyboardEvent) => {
+  if (!props.modal && event.key === "Escape") dropdown.value?.hide();
+});
 
 const onHide = () => {
   document.body.classList.remove("no-scroll");
@@ -96,8 +104,11 @@ const bgClass = computed(() => {
 
 <template>
   <VDropdown
+    ref="dropdown"
     :aria-id="ariaId"
     :shown="isVisibile"
+    :autoHide="modal"
+    :popperClass="modal ? undefined : 'side-modal-open'"
     :positioning-disabled="true"
     @show="preAnimation()"
     @apply-show="onShow()"
@@ -107,6 +118,7 @@ const bgClass = computed(() => {
     <template #popper="{ hide }">
       <div
         :class="`fixed top-8 calc-remaining-max-height overflow-hidden ${bgClass} ${roundedClass} ${fullScreenClass}`"
+        :style="modal ? undefined : { pointerEvents: 'auto' }"
       >
         <div>
           <div>

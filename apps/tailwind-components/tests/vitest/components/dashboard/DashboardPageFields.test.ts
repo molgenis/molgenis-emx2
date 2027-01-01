@@ -1,4 +1,9 @@
-import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import {
+  DOMWrapper,
+  flushPromises,
+  mount,
+  type VueWrapper,
+} from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import DashboardPage from "../../../../app/components/dashboard/DashboardPage.vue";
 import type { IColumn } from "../../../../../metadata-utils/src/types";
@@ -58,6 +63,8 @@ function mountPage(
     attachTo: document.body,
   });
   mounted.push(wrapper);
+  const opener = wrapper.find("[data-fields-open]");
+  if (opener.exists()) opener.trigger("click");
   return wrapper;
 }
 
@@ -67,14 +74,17 @@ afterEach(() => {
 });
 
 const settle = async () => {
-  for (let i = 0; i < 5; i++) await flushPromises();
+  for (let i = 0; i < 5; i++) {
+    await flushPromises();
+    await new Promise((done) => setTimeout(done, 0));
+  }
 };
 
 const panelsOf = (wrapper: VueWrapper) =>
   (wrapper.emitted("update:modelValue")!.at(-1)![0] as DashboardState).panels;
 
 const rowOf = (wrapper: VueWrapper, label: string, level = 2) =>
-  wrapper
+  new DOMWrapper(document.body)
     .findAll('[role="treeitem"][data-field-key]')
     .find(
       (item) =>
@@ -105,12 +115,16 @@ const within = (wrapper: VueWrapper, selector: string) =>
   wrapper.find(selector).element;
 
 describe("DashboardPage fields sidebar", () => {
-  it("shows the sidebar beside the panels, open, with the columns of the root", async () => {
+  it("offers an Add to dashboard button, which opens the field list of the root in a side dialogue, with no sidebar beside the panels", async () => {
     const wrapper = mountPage([]);
     await settle();
-    expect(wrapper.find('aside[aria-label="Add to dashboard"]').exists()).toBe(
-      true
+    expect(wrapper.find("aside").exists()).toBe(false);
+    expect(wrapper.get("[data-fields-open]").text()).toContain(
+      "Add to dashboard"
     );
+    expect(
+      document.querySelector('section[aria-label="Add to dashboard"]')
+    ).not.toBeNull();
     expect(rowOf(wrapper, "Status").exists()).toBe(true);
   });
 

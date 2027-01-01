@@ -894,16 +894,18 @@ function hrefOf(panel: CountPanel): string {
       </template>
     </Modal>
 
-    <div class="flex flex-col gap-4 lg:flex-row lg:items-start">
-      <DashboardFieldsSidebar
-        v-if="root !== null && !unknownRoot"
-        :key="root ?? ''"
-        :load="loadTrail"
-        :rootLabel="rootLabel"
-        @add="(node, to) => addField(node, { to })"
-        @dragStart="dragField = $event"
-        @dragEnd="onDragEnd"
-      />
+    <div class="flex flex-col gap-4">
+      <div class="self-start">
+        <DashboardFieldsSidebar
+          v-if="root !== null && !unknownRoot"
+          :key="root ?? ''"
+          :load="loadTrail"
+          :rootLabel="rootLabel"
+          @add="(node, to) => addField(node, { to })"
+          @dragStart="dragField = $event"
+          @dragEnd="onDragEnd"
+        />
+      </div>
       <div
         data-drop-zone
         class="flex min-w-0 flex-1 flex-col gap-4"
