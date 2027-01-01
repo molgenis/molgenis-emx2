@@ -15,12 +15,14 @@ import java.util.stream.Collectors;
 import org.jooq.*;
 import org.jooq.Record;
 import org.jooq.Table;
+import org.jooq.conf.Settings;
 import org.jooq.exception.DataAccessException;
 import org.molgenis.emx2.*;
 
 final class SqlTableMetadataExecutor {
 
   public static final String MG_TABLECLASS_UPDATE = "_MG_TABLECLASS_UPDATE";
+  static final int NO_TIMEOUT = 0;
 
   private SqlTableMetadataExecutor() {}
 
@@ -318,20 +320,13 @@ final class SqlTableMetadataExecutor {
 
   static String updateSearchIndexTriggerFunction(
       DSLContext jooq, TableMetadata table, String tableName) {
-    // TODO should also join in REFBACK column to make them searchable as part of 'mew'
-    //  TODO and then also should trigger indexing on update for tables with a REF to me so trigger
-    // on ref
-    // change
-    // then?
-
     String triggerName = getSearchTriggerName(tableName);
     String triggerfunction =
         String.format("\"%s\".\"%s\"()", table.getSchema().getName(), triggerName);
 
     StringBuilder mgSearchVector = new StringBuilder("' '");
     for (Column c : table.getStoredColumns()) {
-      // files are skipped for now
-      if (!c.isSystemColumn() && !c.isFile()) {
+      if (isInSearchText(c)) {
         if (c.isReference()) {
           for (Reference r : c.getReferences()) {
             mgSearchVector.append(
@@ -359,6 +354,36 @@ final class SqlTableMetadataExecutor {
         "ALTER FUNCTION " + triggerfunction + " OWNER TO {0}",
         name(getRolePrefix(table) + Privileges.MANAGER.toString()));
     return triggerfunction;
+  }
+
+  /**
+   * A query looks up the rows that a link points to, so that it can leave out a hidden link. The
+   * key of a row in the same table is not hidden from who may view the table, and stays in the
+   * text.
+   */
+  static boolean isInSearchText(Column column) {
+    return !column.isSystemColumn()
+        && !column.isFile()
+        && (!column.isReference() || pointsToOwnTableWithoutLinkInKey(column));
+  }
+
+  private static boolean pointsToOwnTableWithoutLinkInKey(Column link) {
+    return link.getRefTableName().equals(link.getTableName())
+        && link.getRefSchemaName().equals(link.getSchemaName())
+        && link.getRefTable().getPrimaryKeyColumns().stream().noneMatch(Column::isReference);
+  }
+
+  static void rewriteSearchText(DSLContext jooq, TableMetadata table) {
+    Table<?> jooqTable = getJooqTable(table);
+    Name searchColumn = name(searchColumnName(table.getTableName()));
+    // an update must not reach the changelog, and the search trigger has the name of its column
+    jooq.execute("ALTER TABLE {0} DISABLE TRIGGER USER", jooqTable);
+    jooq.execute("ALTER TABLE {0} ENABLE TRIGGER {1}", jooqTable, searchColumn);
+    jooq.configuration()
+        .derive(new Settings().withQueryTimeout(NO_TIMEOUT))
+        .dsl()
+        .execute("UPDATE {0} SET {1} = NULL", jooqTable, searchColumn);
+    jooq.execute("ALTER TABLE {0} ENABLE TRIGGER USER", jooqTable);
   }
 
   static String searchColumnName(String tableName) {
