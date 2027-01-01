@@ -32,6 +32,7 @@ import org.molgenis.emx2.*;
 import org.molgenis.emx2.Operator;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.sql.groupby.GroupByBin;
 import org.molgenis.emx2.utils.TypeUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -62,6 +63,7 @@ public class SqlQuery extends QueryBean {
   private static final String JSON_AGG_SQL = "jsonb_agg(item)";
   private static final String ROW_TO_JSON_SQL = "to_jsonb(item)";
   private static final String ITEM = "item";
+  private static final Name ARRAY_ELEMENT = name("range_element", "v");
   private static final String BETWEEN_ERROR_MESSAGE =
       "Operator BETWEEEN a AND b expects even number of parameters to define each pair of a,b. Found: %s";
 
@@ -1350,6 +1352,9 @@ public class SqlQuery extends QueryBean {
               + " "
               + values);
     }
+    if (IN_BIN.equals(operator)) {
+      return whereColumnInBin(columnName, column, values);
+    }
     // cast value to match the column type
     // for IS_NULL and references type casting is handled below
     if (!IS_NULL.equals(operator) && !columnType.isReference()) {
@@ -1685,7 +1690,7 @@ public class SqlQuery extends QueryBean {
   }
 
   private static Condition whereColumnBetween(Name columnName, boolean isArray, Object[] values) {
-    Field<Object> field = isArray ? field(name("between_element", "v")) : field(columnName);
+    Field<Object> field = isArray ? field(ARRAY_ELEMENT) : field(columnName);
     List<Condition> conditions = new ArrayList<>();
     for (int i = 0; i < values.length; i++) {
       if (i + 1 > values.length) {
@@ -1701,12 +1706,27 @@ public class SqlQuery extends QueryBean {
       }
       i++; // NOSONAR
     }
+    return whereAnyRange(columnName, isArray, conditions);
+  }
+
+  private static Condition whereColumnInBin(Name columnName, Column column, Object[] values) {
+    ColumnType type = column.getColumnType();
+    Field<Object> field = type.isArray() ? field(ARRAY_ELEMENT) : field(columnName);
+    List<Condition> bins =
+        Arrays.stream(values)
+            .map(value -> GroupByBin.of(column, String.valueOf(value)).holds(field, type))
+            .toList();
+    return whereAnyRange(columnName, type.isArray(), bins);
+  }
+
+  private static Condition whereAnyRange(
+      Name columnName, boolean isArray, List<Condition> conditions) {
     Condition ranges = or(conditions);
     if (!isArray || conditions.isEmpty()) {
       return ranges;
     }
     return condition(
-        "exists (select 1 from unnest({0}) as between_element(v) where {1})", columnName, ranges);
+        "exists (select 1 from unnest({0}) as range_element(v) where {1})", columnName, ranges);
   }
 
   private Condition whereColumnInSubquery(Column c, SelectSelectStep subQuery, String outerAlias) {

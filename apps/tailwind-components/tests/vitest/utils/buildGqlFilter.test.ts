@@ -82,6 +82,15 @@ describe("buildGraphQLFilter", () => {
     });
   });
 
+  it("sends the names of the bins, also through a link", () => {
+    const filters = new Map<string, IFilterValue>([
+      ["order.price", { operator: "in_bin", value: [",10", "100,"] }],
+    ]);
+    expect(buildGraphQLFilter(filters, [orderColumn], "")).toEqual({
+      order: { price: { in_bin: [",10", "100,"] } },
+    });
+  });
+
   it("handles nested filters with equals operator for ref arrays", () => {
     const columns: IColumn[] = [orderColumn];
     const filters = new Map<string, IFilterValue>([

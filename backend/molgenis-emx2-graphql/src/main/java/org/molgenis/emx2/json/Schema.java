@@ -65,6 +65,7 @@ public class Schema {
         tm.drop();
       }
       tm.setSemantics(t.getSemantics());
+      tm.setIndexes(t.getIndexes());
       tm.setLabels(
           t.getLabels().stream()
               .filter(d -> d.value() != null)

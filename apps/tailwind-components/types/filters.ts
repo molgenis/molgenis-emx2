@@ -11,7 +11,7 @@ export interface ActiveFilter {
 
 export type IFilterValue =
   | { operator: "equals" | "notNull" | "isNull"; value: columnValue }
-  | { operator: "like"; value: string[] }
+  | { operator: "like" | "in_bin"; value: string[] }
   | { operator: "between"; value: [columnValue, columnValue][] };
 
 export interface IGraphQLFilterEquals {

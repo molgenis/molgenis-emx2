@@ -113,7 +113,7 @@ public final class Constants {
   static final Operator[] EXISTS_OPERATIONS = {EQUALS};
 
   static final Operator[] ORDINAL_OPERATORS = {
-    EQUALS, NOT_EQUALS, MATCH_ANY, BETWEEN, NOT_BETWEEN, IS_NULL
+    EQUALS, NOT_EQUALS, MATCH_ANY, BETWEEN, NOT_BETWEEN, IN_BIN, IS_NULL
   };
   static final Operator[] ORDINAL_ARRAY_OPERATORS =
       Stream.concat(Arrays.stream(ORDINAL_OPERATORS), Stream.of(MATCH_ALL))
