@@ -18,6 +18,9 @@ import org.molgenis.emx2.Reference;
  * parameters.
  */
 final class SqlColumnRefArrayExecutor {
+  // two-key advisory locks never clash with the single bigint key of the auto-id lock
+  private static final String TARGET_TABLE_LOCK_SPACE = "'pg_class'::regclass::oid::int";
+
   private SqlColumnRefArrayExecutor() {
     // hide
   }
@@ -159,9 +162,14 @@ final class SqlColumnRefArrayExecutor {
     jooq.execute(
         "CREATE OR REPLACE FUNCTION {0}() RETURNS trigger AS $BODY$ "
             + "\nBEGIN"
-            + "\n\tIF (TG_OP='DELETE' OR {10}) AND EXISTS (SELECT * FROM (SELECT {2} FROM {3} WHERE {4}) AS t WHERE {9}) THEN"
-            + "\n\t\tRAISE EXCEPTION USING ERRCODE='23503', MESSAGE = 'delete on table \"'||{5}||'\" violates foreign key constraint'"
+            + "\n\tIF TG_OP='DELETE' OR {10} THEN"
+            + "\n\t\tPERFORM pg_advisory_xact_lock("
+            + TARGET_TABLE_LOCK_SPACE
+            + ", TG_RELID::int);"
+            + "\n\t\tIF EXISTS (SELECT * FROM (SELECT {2} FROM {3} WHERE {4}) AS t WHERE {9}) THEN"
+            + "\n\t\t\tRAISE EXCEPTION USING ERRCODE='23503', MESSAGE = 'delete on table \"'||{5}||'\" violates foreign key constraint'"
             + " , DETAIL = 'Key ('||{6}||')=('|| {7} ||') is still referenced from table \"'||{8}||'\", column(s)('||{1}||')';"
+            + "\n\t\tEND IF;"
             + "\n\tEND IF;"
             + "\n\tRETURN NEW;"
             + "\nEND; $BODY$ LANGUAGE plpgsql;",
@@ -293,6 +301,9 @@ final class SqlColumnRefArrayExecutor {
         "CREATE OR REPLACE FUNCTION {0}() RETURNS trigger AS $BODY$ "
             + "\nDECLARE error_row RECORD;"
             + "\nBEGIN"
+            + "\n\tPERFORM pg_advisory_xact_lock_shared("
+            + TARGET_TABLE_LOCK_SPACE
+            + ", (SELECT tgconstrrelid::int FROM pg_trigger WHERE tgrelid = TG_RELID AND tgname = TG_NAME));"
             + "\n\tFOR error_row IN SELECT {1} EXCEPT SELECT {2} FROM {3} WHERE {10} LOOP"
             // exclude if only refLink fields are set
             + "\n\t\tIF {11} THEN"
