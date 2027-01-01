@@ -11,7 +11,6 @@ import static org.molgenis.emx2.ColumnType.REF_ARRAY;
 import static org.molgenis.emx2.TableMetadata.table;
 import static org.molgenis.emx2.sql.Migrations.executeMigrationFile;
 import static org.molgenis.emx2.sql.Migrations.migration5addMgTableclassUpdateTrigger;
-import static org.molgenis.emx2.sql.Migrations.rebuildRefArrayChecks;
 
 import java.util.Collections;
 import java.util.List;
@@ -184,7 +183,7 @@ public class TestMigration {
   }
 
   @Test
-  void migration42AddsTheLockToExistingRefArrayChecks() {
+  void migrationFrom40AddsTheLockToExistingRefArrayChecksAndStamps42() {
     SqlDatabase sqlDatabase = (SqlDatabase) database;
     Schema schema = sqlDatabase.dropCreateSchema(MIGRATION42_SCHEMA);
     schema.create(table("Hospital", column("name").setPkey()));
@@ -202,11 +201,14 @@ public class TestMigration {
       assertFalse(checkSource(check).contains("pg_advisory_xact_lock"), check);
     }
 
-    rebuildRefArrayChecks(sqlDatabase);
+    MetadataUtils.setVersion(sqlDatabase.getJooq(), 40);
+    Migrations.initOrMigrate(sqlDatabase);
 
     for (String check : REF_ARRAY_CHECKS) {
       assertTrue(checkSource(check).contains("pg_advisory_xact_lock"), check);
     }
+    MetadataUtils.resetVersion();
+    assertEquals(42, MetadataUtils.getVersion(sqlDatabase.getJooq()));
   }
 
   private static String checkSource(String functionName) {
