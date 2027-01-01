@@ -58,13 +58,6 @@ describe("applyField: the Add menu", () => {
       selected: [],
     });
     expect(
-      apply([chart], node("column", "design"), { to: "pivot" }).at(-1)
-    ).toMatchObject({
-      kind: "pivot",
-      rows: [{ path: ["design"] }],
-      layout: { height: 2, width: 2 },
-    });
-    expect(
       apply([chart], node("column", "countries"), { to: "chart" }).at(-1)
     ).toMatchObject({ kind: "chart", layout: { height: 3, width: 2 } });
     expect(
@@ -76,16 +69,13 @@ describe("applyField: the Add menu", () => {
     });
   });
 
-  it("offers a count tile for a table only, and a chart or pivot for a column only", () => {
+  it("offers a count tile for a table only, and a chart for a column only", () => {
     const panels = [chart];
     expect(apply(panels, node("column", "design"), { to: "count" })).toBe(
       panels
     );
     expect(
       apply(panels, node("table", "subpopulations"), { to: "chart" })
-    ).toBe(panels);
-    expect(
-      apply(panels, node("table", "subpopulations"), { to: "pivot" })
     ).toBe(panels);
   });
 });

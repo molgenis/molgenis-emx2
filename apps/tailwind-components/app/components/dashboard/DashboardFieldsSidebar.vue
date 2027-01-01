@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { IFieldNode } from "../../utils/dashboard/dimensionNodes";
+import { useFieldsTreeState } from "../../composables/useFieldsTreeState";
 import FieldsOpenButton from "../fields/FieldsOpenButton.vue";
 import FieldsSideDialog from "../fields/FieldsSideDialog.vue";
 import FieldsTree from "../fields/FieldsTree.vue";
@@ -12,10 +13,12 @@ interface IFieldsSidebar {
 
 defineProps<IFieldsSidebar>();
 
+const state = useFieldsTreeState();
+
 const closeAfterDragStarts = (hide: () => void) => requestAnimationFrame(hide);
 
 defineEmits<{
-  add: [node: IFieldNode, to: "chart" | "pivot" | "count"];
+  add: [node: IFieldNode];
   dragStart: [node: IFieldNode];
   dragEnd: [];
 }>();
@@ -30,9 +33,10 @@ defineEmits<{
       <FieldsTree
         :rootLabel="rootLabel"
         :load="load"
+        :state="state"
         @add="
-          (node, to) => {
-            $emit('add', node, to);
+          (node) => {
+            $emit('add', node);
             hide();
           }
         "

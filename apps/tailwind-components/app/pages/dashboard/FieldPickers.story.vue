@@ -111,7 +111,7 @@ watch(tableId, loadColumns);
           :key="`${schemaId}/${tableId}`"
           :rootLabel="tableId"
           :load="fieldsOf"
-          @add="(node: IFieldNode, to) => log(`add ${to}: ${node.dimension.label}`)"
+          @add="(node: IFieldNode) => log(`add: ${node.dimension.label}`)"
           @dragStart="(node: IFieldNode) => log(`dragStart: ${node.dimension.label}`)"
           @dragEnd="log('dragEnd')"
         />
@@ -122,7 +122,7 @@ watch(tableId, loadColumns);
               {{ line }}
             </li>
             <li v-if="events.length === 0" class="text-input-description">
-              Nothing yet. Drag a field, or open its Add menu.
+              Nothing yet. Drag a field, or press its move icon.
             </li>
           </ul>
         </div>

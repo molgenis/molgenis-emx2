@@ -173,19 +173,8 @@ const treeItem = (wrapper: VueWrapper, label: string, level = 2) =>
         entry.find('[id*="-label-"]').text() === label
     )!;
 
-async function addFromTree(
-  wrapper: VueWrapper,
-  label: string,
-  item: "Chart" | "Pivot table" | "Count tile",
-  level = 2
-) {
+async function addFromTree(wrapper: VueWrapper, label: string, level = 2) {
   await click(treeItem(wrapper, label, level).get("[data-field-add]").element);
-  const entry = [
-    ...document.querySelectorAll<HTMLElement>(
-      '[data-field-menu] [role="menuitem"]'
-    ),
-  ].find((option) => option.textContent?.trim() === item);
-  await click(entry);
 }
 
 function fire(element: Element, type: string): Event {
@@ -241,7 +230,7 @@ describe("a new panel", () => {
     const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
     const wrapper = mountPage([chart()]);
     await settle();
-    await addFromTree(wrapper, "Design", "Chart");
+    await addFromTree(wrapper, "Design");
     await afterFocusReturn();
     expect(scroll).toHaveBeenCalledTimes(1);
     expect(scroll.mock.contexts[0]).toBe(
@@ -276,7 +265,7 @@ describe("a new panel", () => {
     await afterFocusReturn();
     expect(scroll).not.toHaveBeenCalled();
 
-    await addFromTree(wrapper, "Countries", "Chart");
+    await addFromTree(wrapper, "Countries");
     await afterFocusReturn();
     expect(scroll).toHaveBeenCalledWith({
       behavior: "auto",
@@ -396,15 +385,16 @@ describe("the drop cue and table fields", () => {
 });
 
 describe("adding panels", () => {
-  it("adds a chart and a pivot table on one root through the fields list", async () => {
-    const wrapper = mountPage([]);
+  it("adds a chart through the fields list, and a column to a pivot table on the same root by a drop", async () => {
+    const wrapper = mountPage([
+      pivot({ id: "p1", columns: undefined, layout: { height: 2, width: 2 } }),
+    ]);
     await settle();
-    await addFromTree(wrapper, "Status", "Chart");
-    await addFromTree(wrapper, "Design", "Pivot table");
-    await dropOn(wrapper, "Countries", edge(wrapper, "p2", "columns"));
+    await addFromTree(wrapper, "Status");
+    await dropOn(wrapper, "Countries", edge(wrapper, "p1", "columns"));
     expect(lastPanels(wrapper)).toEqual([
-      chart({ layout: { height: 3, width: 1 } }),
-      pivot({ layout: { height: 2, width: 2 } }),
+      pivot({ id: "p1", layout: { height: 2, width: 2 } }),
+      chart({ id: "p2", layout: { height: 3, width: 1 } }),
     ]);
     expect(totalOf(wrapper, "Count of collections grouped by Status")).toBe(60);
     expect(
@@ -1893,9 +1883,9 @@ describe("count tiles", () => {
   it("adds a count tile on a reached table, or on the root table, from the fields list, 1 row and 1 column", async () => {
     const wrapper = mountPage([]);
     await settle();
-    await addFromTree(wrapper, "Subpopulations", "Count tile");
+    await addFromTree(wrapper, "Subpopulations");
     expect(lastPanels(wrapper)).toEqual([count({ id: "p1" })]);
-    await addFromTree(wrapper, "Collections", "Count tile", 1);
+    await addFromTree(wrapper, "Collections", 1);
     expect(lastPanels(wrapper).at(-1)).toEqual(count({ id: "p2", path: [] }));
   });
 
@@ -2032,8 +2022,8 @@ describe("chart kind on a page", () => {
   it("opens a new chart on an ontology that carries order as bars, and on any other splitting column as a pie", async () => {
     const wrapper = mountPage([], { loadPaths: withOrder });
     await settle();
-    await addFromTree(wrapper, "Status", "Chart");
-    await addFromTree(wrapper, "Design", "Chart");
+    await addFromTree(wrapper, "Status");
+    await addFromTree(wrapper, "Design");
     expect(lastPanels(wrapper).map((panel) => panel.layout)).toEqual([
       { height: 3, width: 2 },
       { height: 3, width: 1 },

@@ -138,11 +138,6 @@ const press = async (element: Element, key: string) => {
   await settle();
 };
 
-const menuItems = () =>
-  [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map(
-    (entry) => entry.textContent?.trim()
-  );
-
 describe("DashboardFieldsSidebar", () => {
   it("puts the search in the tree's frame as the sticky first row, with its help in the placeholder", async () => {
     const { wrapper } = await mountOpen();
@@ -196,20 +191,19 @@ describe("DashboardFieldsSidebar", () => {
     }
   });
 
-  it("offers the Add menu from an icon-only vertical-dots button named for its field, shown on hover or focus on a mouse device and always on touch", async () => {
+  it("shows a move icon in a button named for its field, visible on hover or focus on a mouse device and always on touch, and renders no Add menu", async () => {
     const { wrapper } = await mountOpen(async () => [
       node([], col("status", "Status", "ONTOLOGY")),
     ]);
     await settle();
-    const row = rowOf(wrapper, "Status");
-    const add = row.get("[data-field-add]");
+    const add = rowOf(wrapper, "Status").get("[data-field-add]");
     expect(add.element.tagName).toBe("BUTTON");
     expect(add.attributes("aria-label")).toBe("Add Status to the dashboard");
-    expect(add.attributes("aria-haspopup")).toBe("menu");
+    expect(add.attributes("aria-haspopup")).toBeUndefined();
     expect(add.get("span").classes()).toContain("sr-only");
     expect(add.classes()).toContain("w-button-tiny");
-    const shell = add.element.parentElement!;
-    const classes = shell.className;
+    expect(add.find("svg").exists()).toBe(true);
+    const classes = add.element.parentElement!.className;
     const mouse = "[@media(hover:hover)_and_(pointer:fine)]";
     expect(classes).toContain(`${mouse}:opacity-0`);
     expect(classes).toContain(`${mouse}:group-hover/row:opacity-100`);
@@ -217,10 +211,21 @@ describe("DashboardFieldsSidebar", () => {
     expect(classes).not.toMatch(/(^|\s)(hidden|invisible)(\s|$)/);
     await add.trigger("click");
     await settle();
-    expect(add.element.parentElement!.className).toContain("opacity-100");
-    expect(add.element.parentElement!.className).not.toContain(
-      `${mouse}:opacity-0`
-    );
+    expect(
+      document.querySelector('[role="menu"], [data-field-menu]')
+    ).toBeNull();
+  });
+
+  it("adds the field from a tap on the move icon, and closes the dialogue", async () => {
+    const { wrapper, host } = await mountOpen();
+    await settle();
+    await rowOf(wrapper, "Status").get("[data-field-add]").trigger("click");
+    await settle();
+    const [added] = host.emitted("add")![0]!;
+    expect((added as IFieldNode).dimension.value).toBe("status");
+    expect(host.emitted("add")![0]).toHaveLength(1);
+    await afterFrame();
+    expect(popperShown()).toBe(false);
   });
 
   it("wraps a long label onto more lines, beside its tag, and keeps the fields in the order the loader gives them", async () => {
@@ -292,7 +297,7 @@ describe("DashboardFieldsSidebar", () => {
     await settle();
     const status = rowOf(wrapper, "Status");
     const description = wrapper.find(
-      `#${CSS.escape(status.attributes("aria-describedby")!)}`
+      `#${CSS.escape(status.attributes("aria-describedby")!.split(" ")[0]!)}`
     );
     expect(description.text()).toBe("Where the study stands");
     expect(status.text()).toContain("ontology");
@@ -300,7 +305,7 @@ describe("DashboardFieldsSidebar", () => {
     expect(rowOf(wrapper, "Events").text()).toContain("ref_array");
   });
 
-  it("moves with the arrow keys and opens a branch with Enter or the right arrow", async () => {
+  it("moves with the arrow keys and opens a branch with the right arrow", async () => {
     const { wrapper } = await mountOpen();
     await settle();
     expect(rowOf(wrapper, "Collections").attributes("tabindex")).toBe("0");
@@ -309,7 +314,7 @@ describe("DashboardFieldsSidebar", () => {
     expect(document.activeElement).toBe(rowOf(wrapper, "Status").element);
     expect(rowOf(wrapper, "Status").attributes("tabindex")).toBe("0");
 
-    await press(rowOf(wrapper, "Subpopulations").element, "Enter");
+    await press(rowOf(wrapper, "Subpopulations").element, "ArrowRight");
     expect(rowOf(wrapper, "Subpopulations").attributes("aria-expanded")).toBe(
       "true"
     );
@@ -455,38 +460,44 @@ describe("DashboardFieldsSidebar", () => {
     expect(wrapper.find('[role="status"]').text()).toBe("");
   });
 
-  it("opens the Add menu from Enter on a column, takes the choice with the keyboard and returns focus", async () => {
+  it("adds a chart from Enter on a column, a count tile from Enter on a table, and closes the dialogue", async () => {
     const { wrapper, host } = await mountOpen();
     await settle();
     await press(rowOf(wrapper, "Status").element, "Enter");
-    expect(menuItems()).toEqual(["Chart", "Pivot table"]);
-    expect(document.activeElement?.textContent?.trim()).toBe("Chart");
-    await press(document.activeElement!, "ArrowDown");
-    (document.activeElement as HTMLElement).click();
-    await settle();
-    const [added] = host.emitted("add")!;
-    expect((added![0] as IFieldNode).dimension.value).toBe("status");
-    expect(added![1]).toBe("pivot");
-    expect(menuItems()).toEqual([]);
-    expect(document.activeElement?.getAttribute("aria-label")).toBe(
-      "Add Status to the dashboard"
+    await press(rowOf(wrapper, "Subpopulations").element, "Enter");
+    const added = host.emitted("add")!.map(([entry]) => entry as IFieldNode);
+    expect(added.map((entry) => [entry.kind, entry.dimension.value])).toEqual([
+      ["column", "status"],
+      ["table", "subpopulations"],
+    ]);
+    expect(rowOf(wrapper, "Subpopulations").attributes("aria-expanded")).toBe(
+      "false"
     );
+    expect(document.querySelector("[role=menu]")).toBeNull();
   });
 
-  it("offers a count tile for a table, and closes the menu on Escape", async () => {
-    const { wrapper, host } = await mountOpen();
+  it("opens a table with the right arrow, and names the key of each row in its description", async () => {
+    const { wrapper } = await mountOpen();
     await settle();
-    const add = rowOf(wrapper, "Subpopulations").find("[data-field-add]");
-    expect(add.attributes("aria-haspopup")).toBe("menu");
-    expect(add.attributes("aria-expanded")).toBe("false");
-    await add.trigger("click");
-    await settle();
-    expect(menuItems()).toEqual(["Count tile"]);
-    expect(add.attributes("aria-expanded")).toBe("true");
-    await press(document.activeElement!, "Escape");
-    expect(menuItems()).toEqual([]);
-    expect(document.activeElement).toBe(add.element);
-    expect(host.emitted("add")).toBeUndefined();
+    const describe = (label: string) => {
+      const row = rowOf(wrapper, label);
+      return row
+        .attributes("aria-describedby")!
+        .split(" ")
+        .map((id) => wrapper.find(`#${CSS.escape(id)}`).text());
+    };
+    expect(describe("Withdrawn")).toEqual(["Press Enter to add a chart."]);
+    expect(describe("Status")).toEqual([
+      "Where the study stands",
+      "Press Enter to add a chart.",
+    ]);
+    expect(describe("Subpopulations")).toEqual([
+      "Press Enter to add a count tile. Press the right arrow to open it.",
+    ]);
+    await press(rowOf(wrapper, "Subpopulations").element, "ArrowRight");
+    expect(rowOf(wrapper, "Subpopulations").attributes("aria-expanded")).toBe(
+      "true"
+    );
   });
 
   it("opens the field list from an Add to dashboard button, in the same modal side dialogue as the filter picker", async () => {
@@ -502,6 +513,53 @@ describe("DashboardFieldsSidebar", () => {
     ).toContain("Add to dashboard");
     expect(popperShown()).toBe(true);
     expect(document.body.classList.contains("no-scroll")).toBe(true);
+  });
+
+  it("keeps the search text, the opened branches and the loaded levels when the dialogue opens again", async () => {
+    const { wrapper, host, loader } = await mountOpen();
+    await settle();
+    await rowOf(wrapper, "Subpopulations").trigger("click");
+    await settle();
+    await wrapper.find('input[type="search"]').setValue("countr");
+    await settle();
+    const before = labels(wrapper);
+    const asked = loader.mock.calls.length;
+    await rowOf(wrapper, "Subpopulations").trigger("dragstart");
+    await afterFrame();
+    expect(popperShown()).toBe(false);
+
+    await openDialog(host);
+    const again = new DOMWrapper(document.body);
+    expect(popperShown()).toBe(true);
+    expect(
+      (again.get('input[type="search"]').element as HTMLInputElement).value
+    ).toBe("countr");
+    expect(labels(again)).toEqual(before);
+    expect(rowOf(again, "Subpopulations").attributes("aria-expanded")).toBe(
+      "true"
+    );
+    expect(loader.mock.calls).toHaveLength(asked);
+  });
+
+  it("keeps the fields a search hid shown, and the scroll position, when the dialogue opens again", async () => {
+    const { wrapper, host } = await mountOpen();
+    await settle();
+    await wrapper.find('input[type="search"]').setValue("countr");
+    await settle();
+    await wrapper.findAll("[data-hidden-line] button")[0]!.trigger("click");
+    const shown = labels(wrapper);
+    const frame = wrapper.get("[data-fields-frame]").element;
+    frame.scrollTop = 30;
+    frame.dispatchEvent(new Event("scroll"));
+    await rowOf(wrapper, "Subpopulations").trigger("dragstart");
+    await afterFrame();
+
+    await openDialog(host);
+    const again = new DOMWrapper(document.body);
+    expect(labels(again)).toEqual(shown);
+    expect(again.get("[data-fields-frame]").element.scrollTop).toBe(
+      frame.scrollTop
+    );
   });
 
   it("closes the dialogue when a drag starts, after the drag has begun, and keeps it closed", async () => {

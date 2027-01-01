@@ -186,7 +186,7 @@ describe("DashboardPage fields sidebar", () => {
     expect(stray.defaultPrevented).toBe(false);
   });
 
-  it("adds through the Add menu without a pointer, and says so", async () => {
+  it("adds a chart from Enter without a pointer, and says so", async () => {
     const wrapper = mountPage([]);
     await settle();
     const status = rowOf(wrapper, "Status");
@@ -194,20 +194,12 @@ describe("DashboardPage fields sidebar", () => {
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true })
     );
     await settle();
-    const items = [
-      ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
-    ];
-    expect(items.map((item) => item.textContent?.trim())).toEqual([
-      "Chart",
-      "Pivot table",
-    ]);
-    items[1]!.click();
-    await settle();
+    expect(document.querySelector('[role="menu"]')).toBeNull();
     expect(panelsOf(wrapper)).toMatchObject([
-      { id: "p1", kind: "pivot", rows: [{ path: ["status"] }] },
+      { id: "p1", kind: "chart", dimension: { path: ["status"] } },
     ]);
     expect(wrapper.findAll('p[role="status"]').at(-1)!.text()).toBe(
-      "Added a pivot table of Status"
+      "Added a chart of Status"
     );
   });
 
@@ -235,8 +227,6 @@ describe("DashboardPage fields sidebar", () => {
     rowOf(wrapper, "Design").element.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true })
     );
-    await settle();
-    document.querySelector<HTMLElement>('[role="menuitem"]')!.click();
     await settle();
     expect(panelsOf(wrapper)).toMatchObject([
       { kind: "chart", dimension: { path: ["events", "design"] } },

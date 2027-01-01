@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useEventListener } from "@vueuse/core";
 import {
   computed,
   nextTick,
@@ -11,6 +10,10 @@ import {
 } from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import { describeError } from "../../composables/useDashboardLoad";
+import {
+  useFieldsTreeState,
+  type FieldsTreeState,
+} from "../../composables/useFieldsTreeState";
 import type { IFieldNode } from "../../utils/dashboard/dimensionNodes";
 import { fieldTag } from "../../utils/dashboard/fields";
 import BaseIcon from "../BaseIcon.vue";
@@ -19,12 +22,11 @@ import ButtonText from "../button/Text.vue";
 import InputCheckboxIcon from "../input/CheckboxIcon.vue";
 import InputSearch from "../input/Search.vue";
 
-type AddKind = "chart" | "pivot" | "count";
-
 interface IFieldsTree {
   rootLabel: string;
   load: (trail: IColumn[]) => Promise<IFieldNode[]>;
   rowAction?: "add" | "select";
+  state?: FieldsTreeState;
 }
 
 interface INodeRow {
@@ -56,15 +58,6 @@ interface IHiddenRow {
   node: IFieldNode;
 }
 
-const MENU_ITEMS: Record<IFieldNode["kind"], { to: AddKind; label: string }[]> =
-  {
-    column: [
-      { to: "chart", label: "Chart" },
-      { to: "pivot", label: "Pivot table" },
-    ],
-    table: [{ to: "count", label: "Count tile" }],
-  };
-
 const props = withDefaults(defineProps<IFieldsTree>(), { rowAction: "add" });
 const selecting = computed(() => props.rowAction === "select");
 const selection = defineModel<Set<string>>({ default: () => new Set() });
@@ -80,26 +73,18 @@ function toggleSelected(row: INodeRow) {
 defineExpose({ loadedNodes: () => Object.values(loaded).flat() });
 
 const emit = defineEmits<{
-  add: [node: IFieldNode, to: AddKind];
+  add: [node: IFieldNode];
   dragStart: [node: IFieldNode];
   dragEnd: [];
 }>();
 
 const uid = useId();
-const term = ref("");
+const { term, scrollTop, loaded, failed, expanded, revealed } =
+  props.state ?? useFieldsTreeState();
 const activeKey = ref("/");
-const loaded = reactive<Record<string, IFieldNode[]>>({});
-const failed = reactive<Record<string, string>>({});
 const loading = reactive<Record<string, boolean>>({});
-const expanded = reactive<Record<string, boolean>>({ "/": true });
 const tree = ref<HTMLElement | null>(null);
-const menu = ref<{
-  node: IFieldNode;
-  top: string;
-  right: string;
-} | null>(null);
-const menuElement = ref<HTMLElement | null>(null);
-
+const frame = ref<HTMLElement | null>(null);
 const rootNode = computed<IFieldNode>(() => ({
   kind: "table",
   dimension: { value: "/", label: props.rootLabel, path: [], columns: [] },
@@ -158,7 +143,11 @@ async function loadForSearch() {
   }
 }
 
-onMounted(() => ensure(rootNode.value));
+onMounted(async () => {
+  await ensure(rootNode.value);
+  await nextTick();
+  if (frame.value) frame.value.scrollTop = scrollTop.value;
+});
 
 const needle = computed(() => term.value.trim().toLowerCase());
 
@@ -186,7 +175,6 @@ function isOpen(node: IFieldNode): boolean {
   );
 }
 
-const revealed = reactive<Record<string, boolean>>({});
 const announcement = ref("");
 
 function reveal(row: IHiddenRow) {
@@ -275,6 +263,21 @@ const tabKey = computed(() =>
     : "/"
 );
 
+function hintOf(row: INodeRow): string | undefined {
+  if (selecting.value) return undefined;
+  return row.node.kind === "table"
+    ? "Press Enter to add a count tile. Press the right arrow to open it."
+    : "Press Enter to add a chart.";
+}
+
+function describedBy(row: INodeRow): string | undefined {
+  const ids = [
+    row.description && `${uid}-description-${row.key}`,
+    hintOf(row) && `${uid}-hint-${row.key}`,
+  ].filter(Boolean);
+  return ids.length ? ids.join(" ") : undefined;
+}
+
 function activate(row: INodeRow) {
   activeKey.value = row.key;
   if (canSelect(row)) toggleSelected(row);
@@ -328,69 +331,14 @@ function onTreeKey(event: KeyboardEvent, row: INodeRow) {
       break;
     case "Enter":
       if (canSelect(row)) toggleSelected(row);
+      else if (!selecting.value) emit("add", row.node);
       else if (row.open !== null) toggle(row);
-      else if (!selecting.value) openMenu(row.node, addButtonOf(row.key));
       break;
     default:
       return;
   }
   event.preventDefault();
 }
-
-const addButtonOf = (key: string) =>
-  tree.value?.querySelector<HTMLElement>(
-    `[data-field-key="${CSS.escape(key)}"] [data-field-add]`
-  ) ?? null;
-
-async function openMenu(node: IFieldNode, trigger: HTMLElement | null) {
-  if (!trigger) return;
-  const box = trigger.getBoundingClientRect();
-  activeKey.value = keyOf(node);
-  menu.value = {
-    node,
-    top: `${box.bottom}px`,
-    right: `${window.innerWidth - box.right}px`,
-  };
-  await nextTick();
-  menuItems()[0]?.focus();
-}
-
-const menuItems = () =>
-  Array.from(
-    menuElement.value?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []
-  );
-
-function closeMenu(returnFocus: boolean) {
-  const node = menu.value?.node;
-  menu.value = null;
-  if (returnFocus && node) addButtonOf(keyOf(node))?.focus();
-}
-
-function chooseFromMenu(to: AddKind) {
-  const node = menu.value?.node;
-  if (!node) return;
-  closeMenu(true);
-  emit("add", node, to);
-}
-
-function onMenuKey(event: KeyboardEvent) {
-  const items = menuItems();
-  const at = items.indexOf(document.activeElement as HTMLElement);
-  if (event.key === "Escape") closeMenu(true);
-  else if (event.key === "ArrowDown") items[(at + 1) % items.length]?.focus();
-  else if (event.key === "ArrowUp") {
-    items[(at - 1 + items.length) % items.length]?.focus();
-  } else if (event.key === "Tab") closeMenu(false);
-  else return;
-  if (event.key !== "Tab") event.preventDefault();
-}
-
-useEventListener(document, "pointerdown", (event: PointerEvent) => {
-  const target = event.target as Element | null;
-  if (menu.value && !target?.closest("[data-field-menu], [data-field-add]")) {
-    closeMenu(false);
-  }
-});
 
 function startDrag(event: DragEvent, node: IFieldNode) {
   event.dataTransfer?.setData("text/plain", node.dimension.label);
@@ -413,8 +361,9 @@ function startDrag(event: DragEvent, node: IFieldNode) {
     </p>
     <div
       data-fields-frame
+      ref="frame"
       class="min-h-0 flex-1 overflow-y-auto border border-theme rounded-alt bg-content text-record-value"
-      @scroll="menu && closeMenu(false)"
+      @scroll="scrollTop = frame?.scrollTop ?? 0"
     >
       <div
         data-fields-search
@@ -446,9 +395,7 @@ function startDrag(event: DragEvent, node: IFieldNode) {
             :aria-expanded="row.open ?? undefined"
             :aria-labelledby="`${uid}-label-${row.key}`"
             :aria-checked="canSelect(row) ? selection.has(row.key) : undefined"
-            :aria-describedby="
-              row.description ? `${uid}-description-${row.key}` : undefined
-            "
+            :aria-describedby="describedBy(row)"
             :tabindex="tabKey === row.key ? 0 : -1"
             :draggable="!selecting"
             class="group/row flex items-start gap-1 py-1 pr-1 hover:bg-hover focus:bg-hover"
@@ -506,30 +453,27 @@ function startDrag(event: DragEvent, node: IFieldNode) {
                 class="truncate text-body-xs text-input-description"
                 >{{ row.description }}</span
               >
+              <span
+                v-if="hintOf(row)"
+                :id="`${uid}-hint-${row.key}`"
+                class="sr-only"
+                >{{ hintOf(row) }}</span
+              >
             </span>
             <span
               v-if="!selecting"
-              class="shrink-0"
-              :class="
-                menu?.node.dimension.value === row.key
-                  ? 'opacity-100'
-                  : '[@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover/row:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-focus-within/row:opacity-100'
-              "
+              class="shrink-0 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover/row:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-focus-within/row:opacity-100"
             >
               <Button
                 type="text"
                 size="tiny"
-                icon="more-vert"
+                icon="drag"
                 iconOnly
                 :label="`Add ${row.label} to the dashboard`"
                 data-field-add
                 :aria-label="`Add ${row.label} to the dashboard`"
-                aria-haspopup="menu"
-                :aria-expanded="menu?.node.dimension.value === row.key"
-                :tabindex="tabKey === row.key ? 0 : -1"
-                @click.stop="
-                  openMenu(row.node, $event.currentTarget as HTMLElement)
-                "
+                :tabindex="-1"
+                @click.stop="emit('add', row.node)"
               />
             </span>
           </div>
@@ -568,27 +512,6 @@ function startDrag(event: DragEvent, node: IFieldNode) {
           </div>
         </template>
       </div>
-    </div>
-    <div
-      v-if="menu && !selecting"
-      ref="menuElement"
-      role="menu"
-      data-field-menu
-      :aria-label="`Add ${labelOf(menu.node)}`"
-      class="fixed z-30 min-w-40 bg-dropdown text-dropdown shadow-md rounded-base border py-1"
-      :style="{ top: menu.top, right: menu.right }"
-      @keydown="onMenuKey"
-    >
-      <button
-        v-for="item in MENU_ITEMS[menu.node.kind]"
-        :key="item.to"
-        type="button"
-        role="menuitem"
-        class="block w-full px-4 py-2 text-left text-heading-sm hover:bg-hover focus:bg-hover"
-        @click="chooseFromMenu(item.to)"
-      >
-        {{ item.label }}
-      </button>
     </div>
   </div>
 </template>

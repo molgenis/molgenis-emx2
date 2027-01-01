@@ -9,7 +9,6 @@ export type PivotEdge = "rows" | "columns";
 
 export type FieldAction =
   | { to: "chart" }
-  | { to: "pivot" }
   | { to: "count" }
   | { to: "replace"; panelId: string }
   | { to: "level"; panelId: string; edge: PivotEdge };
@@ -32,7 +31,7 @@ export function applyField(
 ): IDashboardPanel[] {
   const dimension = { path: node.dimension.path };
   const key = dimension.path.join("/");
-  if (action.to === "count" || action.to === "chart" || action.to === "pivot") {
+  if (action.to === "count" || action.to === "chart") {
     const wanted = action.to === "count" ? "table" : "column";
     if (node.kind !== wanted) return panels;
     const made = newPanel(

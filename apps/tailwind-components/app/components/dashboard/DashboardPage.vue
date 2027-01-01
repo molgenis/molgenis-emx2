@@ -570,8 +570,6 @@ function describeAdded(node: IFieldNode, action: FieldAction): string {
   switch (action.to) {
     case "chart":
       return `Added a chart of ${label}`;
-    case "pivot":
-      return `Added a pivot table of ${label}`;
     case "count":
       return `Added a count tile of ${label}`;
     case "replace":
@@ -904,7 +902,10 @@ function hrefOf(panel: CountPanel): string {
           :key="root ?? ''"
           :load="loadTrail"
           :rootLabel="rootLabel"
-          @add="(node, to) => addField(node, { to })"
+          @add="
+            (node) =>
+              addField(node, { to: node.kind === 'table' ? 'count' : 'chart' })
+          "
           @dragStart="dragField = $event"
           @dragEnd="onDragEnd"
         />
