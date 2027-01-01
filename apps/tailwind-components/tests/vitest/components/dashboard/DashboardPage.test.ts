@@ -24,6 +24,7 @@ const chart = (over: Partial<ChartPanel> = {}): ChartPanel => ({
   view: "chart",
   order: "count",
   selected: [],
+  showNone: true,
   layout: { height: 4, width: 1 },
   ...over,
 });
@@ -35,9 +36,15 @@ const pivot = (over: Partial<PivotPanel> = {}): PivotPanel => ({
   columns: { path: ["countries"] },
   order: "count",
   selected: { rows: [], columns: [] },
+  showNone: true,
   layout: { height: 4, width: 2 },
   ...over,
 });
+
+const byDefault = <T extends ChartPanel | PivotPanel>(panel: T): T => {
+  const { showNone: _kept, ...rest } = panel;
+  return rest as T;
+};
 
 const count = (over: Partial<CountPanel> = {}): CountPanel => ({
   id: "p3",
@@ -115,7 +122,10 @@ const textTotal = (
       }
     | undefined
 ): number => {
-  const line = /Total: (\d+)/.exec(section?.text() ?? "");
+  const totalLine = section
+    ?.findAll("p")
+    .find((p) => /^Total: \d+$/.test(p.text()));
+  const line = /Total: (\d+)/.exec(totalLine?.text() ?? "");
   if (line) return Number(line[1]);
   const cells = section?.findAll("tbody tr:last-child td") ?? [];
   return Number(cells.at(-1)?.text());
@@ -224,11 +234,14 @@ describe("adding panels", () => {
     await addFromTree(wrapper, "Status", "Chart");
     await addFromTree(wrapper, "Design", "Pivot table");
     await dropOn(wrapper, "Countries", edge(wrapper, "p2", "columns"));
-    expect(lastPanels(wrapper)).toEqual([chart(), pivot()]);
-    expect(totalOf(wrapper, "Count of collections grouped by Status")).toBe(60);
+    expect(lastPanels(wrapper)).toEqual([
+      byDefault(chart()),
+      byDefault(pivot()),
+    ]);
+    expect(totalOf(wrapper, "Count of collections grouped by Status")).toBe(56);
     expect(
       totalOf(wrapper, "Count of collections grouped by Design, Countries")
-    ).toBe(60);
+    ).toBe(56);
   });
 
   it("emits only the page state, and keeps the zoom offset out of it", async () => {
@@ -920,6 +933,7 @@ describe("editing a panel in place", () => {
           rows: [{ path: ["status"] }],
           order: "count",
           selected: { rows: ["Active"], columns: [] },
+          showNone: true,
           layout: { height: 2, width: 3 },
         },
         count(),
@@ -982,27 +996,61 @@ describe("editing a panel in place", () => {
     });
   });
 
-  describe("Hide <empty>", () => {
-    it("sets hideNone from the menu, drops the group with no value from that panel only, and clears it again", async () => {
+  describe("<empty> is hidden by default", () => {
+    const note = (wrapper: VueWrapper, id: string) =>
+      wrapper.find(`[data-panel-id="${id}"] [data-hidden-note]`);
+    const noteText = (wrapper: VueWrapper, id: string) =>
+      note(wrapper, id).text().replace(/\s+/g, " ").trim();
+
+    it("drops the group with no value from a panel without showNone, says how many records that hides, and Show brings them back", async () => {
       const wrapper = mountPage([
-        chart(),
-        chart({ id: "p4", dimension: { path: ["design"] } }),
+        byDefault(chart()),
+        byDefault(chart({ id: "p4", dimension: { path: ["design"] } })),
+        chart({ id: "p5", showNone: true }),
       ]);
       await settle();
       const total = (id: string) =>
         totalOf(wrapper, wrapper.get(`[data-panel-id="${id}"] h3`).text());
-      const before = [total("p1"), total("p4")];
+      const all = textTotal(wrapper.find('[data-panel-id="p5"]'));
+      const kept = total("p1");
+      expect(kept).toBeLessThan(all);
+      expect(noteText(wrapper, "p1")).toBe(
+        `${all - kept} collections with <empty> hidden (show)`
+      );
+      expect(note(wrapper, "p4").exists()).toBe(true);
+      expect(note(wrapper, "p5").exists()).toBe(false);
+
+      await click(note(wrapper, "p1").get("button").element);
+      expect(lastPanels(wrapper)[0]).toMatchObject({ showNone: true });
+      expect(lastPanels(wrapper)[1]).not.toHaveProperty("showNone");
+      expect(total("p1")).toBe(all);
+      expect(note(wrapper, "p1").exists()).toBe(false);
+      expect(note(wrapper, "p4").exists()).toBe(true);
+
       await openMenu(wrapper, "p1");
       await click(menuItem("Hide <empty>"));
-      expect(lastPanels(wrapper)[0]).toMatchObject({ hideNone: true });
-      expect(lastPanels(wrapper)[1]).not.toHaveProperty("hideNone");
-      expect(total("p1")).toBeLessThan(before[0]!);
-      expect(total("p4")).toBe(before[1]);
-      await openMenu(wrapper, "p1");
-      expect(menuItem("Hide <empty>")).toBeUndefined();
-      await click(menuItem("Show <empty>"));
-      expect(lastPanels(wrapper)[0]).not.toHaveProperty("hideNone");
-      expect(total("p1")).toBe(before[0]);
+      expect(lastPanels(wrapper)[0]).not.toHaveProperty("showNone");
+      expect(total("p1")).toBe(kept);
+    });
+
+    it("puts the line under a table and under a count as well", async () => {
+      const wrapper = mountPage([
+        byDefault(pivot()),
+        byDefault(chart({ view: "count" })),
+      ]);
+      await settle();
+      expect(noteText(wrapper, "p2")).toMatch(
+        /collections with <empty> hidden \(show\)$/
+      );
+      expect(noteText(wrapper, "p1")).toMatch(
+        /collections with <empty> hidden \(show\)$/
+      );
+    });
+
+    it("leaves a count tile alone", async () => {
+      const wrapper = mountPage([count()]);
+      await settle();
+      expect(note(wrapper, "p3").exists()).toBe(false);
     });
   });
 
@@ -1075,7 +1123,7 @@ describe("editing a panel in place", () => {
       expect(names).toEqual([
         "view-chart",
         "view-table",
-        "hide-none",
+        "show-none",
         "show-query",
         "remove",
       ]);

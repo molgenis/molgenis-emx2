@@ -155,7 +155,7 @@ describe("the view item", () => {
     expect(menuItems().map((item) => item.getAttribute("data-menu"))).toEqual([
       "view-chart",
       "view-table",
-      "hide-none",
+      "show-none",
       "show-query",
       "remove",
     ]);
@@ -201,7 +201,7 @@ describe("the panel menu", () => {
     expect(menuItems().map((item) => item.textContent?.trim())).toEqual([
       "Show as table",
       "Show as count",
-      "Hide <empty>",
+      "Show <empty>",
       "Show query",
       "Remove panel",
     ]);
@@ -214,7 +214,7 @@ describe("the panel menu", () => {
       "Show as chart",
       "Show as count",
       "Hide empty rows and columns",
-      "Hide <empty>",
+      "Show <empty>",
       "Show query",
       "Remove panel",
     ]);
@@ -230,7 +230,7 @@ describe("the panel menu", () => {
       "view-count",
       "subtotals",
       "hide-empty",
-      "hide-none",
+      "show-none",
       "show-query",
       "remove",
     ]);
@@ -337,7 +337,7 @@ describe("the panel menu", () => {
     ).toBe(false);
   });
 
-  it("offers Hide <empty> as a plain item on a chart and a table, also in count view, and Show <empty> when hidden", async () => {
+  it("offers Show <empty> by default, as a plain item on a chart and a table, also in count view, and Hide <empty> once shown", async () => {
     for (const panel of [
       chart,
       table(),
@@ -345,33 +345,33 @@ describe("the panel menu", () => {
     ]) {
       const wrapper = mountControls(panel);
       await toggle(wrapper).trigger("click");
-      const item = itemNamed("Hide <empty>");
+      const item = itemNamed("Show <empty>");
       expect(item.getAttribute("role")).toBe("menuitem");
       item.click();
-      expect(wrapper.emitted("hideNone")).toEqual([[true]]);
+      expect(wrapper.emitted("showNone")).toEqual([[true]]);
       wrapper.unmount();
       document.body.innerHTML = "";
     }
-    const hidden = mountControls({
+    const shown = mountControls({
       ...chart,
-      hideNone: true,
+      showNone: true,
     } as IDashboardPanel);
-    await toggle(hidden).trigger("click");
+    await toggle(shown).trigger("click");
     expect(
-      menuItems().some((i) => i.textContent?.trim() === "Hide <empty>")
+      menuItems().some((i) => i.textContent?.trim() === "Show <empty>")
     ).toBe(false);
-    itemNamed("Show <empty>").click();
-    expect(hidden.emitted("hideNone")).toEqual([[false]]);
+    itemNamed("Hide <empty>").click();
+    expect(shown.emitted("showNone")).toEqual([[false]]);
   });
 
-  it("puts Hide <empty> after the hide-empty choice, and has none on a count tile", async () => {
+  it("puts Show <empty> after the hide-empty choice, and has none on a count tile", async () => {
     const wrapper = mountControls(table());
     await toggle(wrapper).trigger("click");
     expect(menuItems().map((item) => item.getAttribute("data-menu"))).toEqual([
       "view-chart",
       "view-count",
       "hide-empty",
-      "hide-none",
+      "show-none",
       "show-query",
       "remove",
     ]);

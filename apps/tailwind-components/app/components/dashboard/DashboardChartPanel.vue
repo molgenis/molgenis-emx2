@@ -144,7 +144,7 @@ function load() {
         columns: props.columns,
         filter: props.filter,
         order: props.panel.order,
-        hideNone: props.panel.hideNone,
+        dropNone: !props.panel.showNone,
       },
       offset.value,
       cache
@@ -387,6 +387,7 @@ const barData = computed(() =>
         </template>
       </div>
     </div>
+    <slot name="footer" />
   </section>
 </template>
 

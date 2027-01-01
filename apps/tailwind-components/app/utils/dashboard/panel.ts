@@ -74,7 +74,7 @@ export const asTable = (panel: ChartPanel): PivotPanel => ({
   rows: [panel.dimension],
   order: panel.order,
   selected: { rows: panel.selected, columns: [] },
-  ...(panel.hideNone ? { hideNone: true } : {}),
+  ...(panel.showNone ? { showNone: true } : {}),
 });
 
 export const canBeChart = (panel: PivotPanel): boolean =>
@@ -91,7 +91,7 @@ export function asChart(panel: PivotPanel): ChartPanel | null {
     view: "chart",
     order: panel.order,
     selected: panel.selected.rows,
-    ...(panel.hideNone ? { hideNone: true } : {}),
+    ...(panel.showNone ? { showNone: true } : {}),
   };
 }
 
@@ -187,7 +187,7 @@ function isPanel(value: unknown): value is IDashboardPanel {
     return (
       isDimension(value.dimension) &&
       (value.view === "chart" || value.view === "count") &&
-      isOptionalFlag(value.hideNone) &&
+      isOptionalFlag(value.showNone) &&
       isIds(value.selected)
     );
   }
@@ -203,7 +203,7 @@ function isPanel(value: unknown): value is IDashboardPanel {
     value.rows.every(isDimension) &&
     (value.columns === undefined || isDimension(value.columns)) &&
     (value.view === undefined || value.view === "count") &&
-    isOptionalFlag(value.hideNone) &&
+    isOptionalFlag(value.showNone) &&
     (value.hideEmpty === undefined || typeof value.hideEmpty === "boolean") &&
     (value.hideSubtotals === undefined ||
       typeof value.hideSubtotals === "boolean") &&

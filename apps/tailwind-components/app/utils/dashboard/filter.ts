@@ -70,18 +70,27 @@ export function buildRootFilter(
   if (!panels.some((panel) => panel.id === forPanelId)) {
     throw new Error(`No panel ${forPanelId}`);
   }
-  const own = panels.find((panel) => panel.id === forPanelId);
   return andFilters(
     ...panels
       .filter((panel) => panel.id !== forPanelId)
-      .map((panel) => selectionFilter(panel, resolve)),
-    ...(own && own.kind !== "count" && own.hideNone
-      ? panelDimensions(own).map((dimension) =>
-          hasValueFilter(resolve(dimension))
-        )
-      : [])
+      .map((panel) => selectionFilter(panel, resolve))
   );
 }
+
+export const hasHiddenNone = (panel: IDashboardPanel): boolean =>
+  panel.kind !== "count" && !panel.showNone;
+
+export const noneFilterOf = (
+  panel: IDashboardPanel,
+  resolve: ResolveDimension
+): GroupByFilter | undefined =>
+  hasHiddenNone(panel)
+    ? andFilters(
+        ...panelDimensions(panel).map((dimension) =>
+          hasValueFilter(resolve(dimension))
+        )
+      )
+    : undefined;
 
 function leafFilter(leaf: IGroupByColumn, id: string) {
   switch (leafKind(leaf)) {

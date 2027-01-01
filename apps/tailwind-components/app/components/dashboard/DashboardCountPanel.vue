@@ -130,5 +130,6 @@ watch(
       </NuxtLink>
       <p v-else role="status">Loading</p>
     </div>
+    <slot name="footer" />
   </section>
 </template>

@@ -869,3 +869,36 @@ describe("removing a dimension in place", () => {
     expect(fake.sent.length).toBeGreaterThan(0);
   });
 });
+
+describe("a year row level", () => {
+  const year = (y: number, n: number) => ({
+    _count: n,
+    collectionStartActual: { name: `${y}-01-01,${y + 1}-01-01`, label: `${y}` },
+  });
+  const query: QueryFn = async (text) =>
+    text.includes("name label")
+      ? {
+          Collections_groupBy: [
+            year(2001, 5),
+            year(2002, 7),
+            { _count: 2, collectionStartActual: null },
+          ],
+        }
+      : { Collections_groupBy: [{ _count: 14 }] };
+  const years = pivotPanel({
+    rows: [dimension("collectionStartActual")],
+    columns: undefined,
+  });
+
+  it("lists the group with no value only when the panel shows <empty>", async () => {
+    const hiding = mountPanel(query, { panel: years });
+    await flushPromises();
+    expect(hiding.text()).toContain("2002");
+    expect(hiding.text()).not.toContain("<empty>");
+    const showing = mountPanel(query, {
+      panel: { ...years, showNone: true },
+    });
+    await flushPromises();
+    expect(showing.text()).toContain("<empty>");
+  });
+});

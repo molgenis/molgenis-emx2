@@ -112,7 +112,7 @@ function load() {
         order: props.panel.order,
         offsets: pages.value,
         columnOffset: columnOffset.value,
-        hideNone: props.panel.hideNone,
+        dropNone: !props.panel.showNone,
       },
       cache
     );
@@ -423,5 +423,6 @@ watch(
         </template>
       </div>
     </div>
+    <slot name="footer" />
   </section>
 </template>

@@ -417,7 +417,7 @@ describe("years", () => {
   });
 });
 
-describe("years and bins with hideNone", () => {
+describe("years and bins with dropNone", () => {
   const participants = (from: string, n: number): IGroupByRow => ({
     _count: n,
     participants: { name: from, label: "x" },
@@ -431,7 +431,7 @@ describe("years and bins with hideNone", () => {
       ]),
     };
     const shown = planAxis(
-      { ...spec(["participants"]), hideNone: true },
+      { ...spec(["participants"]), dropNone: true },
       0,
       new Map()
     ).read(responses);
@@ -449,12 +449,12 @@ describe("years and bins with hideNone", () => {
       { _count: 4, design: { name: "A" }, participants: { name: ",100" } },
       { _count: 1, design: { name: "A" } },
     ];
-    const spec = (hideNone: boolean) => ({
+    const spec = (dropNone: boolean) => ({
       columns: cols("participants"),
       above: [cols("design")],
       order: "count" as const,
       offsets: {},
-      hideNone,
+      dropNone,
     });
     const parents = [{ at: ["A"], count: 5 }];
     const labelsOf = (hide: boolean) =>

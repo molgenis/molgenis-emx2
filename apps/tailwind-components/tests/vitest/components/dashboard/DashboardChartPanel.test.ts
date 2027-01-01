@@ -798,6 +798,7 @@ describe("dates", () => {
   });
   const datePanel = chartPanel({
     dimension: dimension("collectionStartActual"),
+    showNone: true,
   });
 
   function dateGroupBy() {
@@ -818,6 +819,17 @@ describe("dates", () => {
     };
     return { sent, query };
   }
+
+  it("leaves the year group with no value out unless the panel shows <empty>", async () => {
+    const { showNone: _shown, ...hiding } = datePanel;
+    const wrapper = mountPanel(
+      dateGroupBy().query,
+      { panel: hiding },
+      "collectionStartActual"
+    );
+    await flushPromises();
+    expect(barNames(wrapper)).toEqual(["2001", "2002", "2003"]);
+  });
 
   it("draws every year as horizontal bars with no rest, and a click selects it", async () => {
     const groupBy = dateGroupBy();
