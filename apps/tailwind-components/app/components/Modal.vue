@@ -18,6 +18,7 @@ withDefaults(
     title?: string;
     subtitle?: string;
     maxWidth?: string;
+    width?: string;
     type?: "center" | "left" | "right";
     backgroundAccessible?: boolean;
     size?: "small" | "medium" | "large";
@@ -25,6 +26,7 @@ withDefaults(
   {
     type: "center",
     maxWidth: "max-w-xl",
+    width: "w-3/4",
     backgroundAccessible: false,
     size: "large",
   }
@@ -102,7 +104,7 @@ function hide() {
               />
 
               <div
-                class="bg-modal w-3/4 relative rounded-alt max-h-[95dvh] min-h-[18.75rem] flex flex-col pointer-events-auto"
+                class="bg-modal relative rounded-alt max-h-[95dvh] min-h-[18.75rem] flex flex-col pointer-events-auto"
                 :class="[
                   {
                     'h-[95vh]': size === 'large',
@@ -114,6 +116,7 @@ function hide() {
                     'shadow-no-background-modal': backgroundAccessible,
                   },
                   maxWidth,
+                  width,
                 ]"
               >
                 <slot name="header">

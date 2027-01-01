@@ -9,9 +9,11 @@ const props = withDefaults(
     label: string;
     content: string;
     hoverColor?: "none" | "white" | "blue";
+    focusable?: boolean;
   }>(),
   {
     hoverColor: "blue",
+    focusable: true,
   }
 );
 
@@ -34,6 +36,7 @@ const hoverColorClass = computed(() => {
       :distance="12"
     >
       <button
+        :tabindex="focusable ? undefined : -1"
         class="w-6 h-6 text-icon-neutral cursor-default select-none"
         :class="hoverColorClass"
       >

@@ -30,7 +30,11 @@ export async function useSchemaPermissions(
     }
   );
 
+  const admin = computed<boolean>(() => data.value.admin);
   const roles = computed<string[]>(() => data.value.roles);
+  const schemaRoleNames = computed<string[]>(() =>
+    data.value.schemaRoles.map((role) => role.name)
+  );
   const tablePermissions = computed<ITablePermission[]>(
     () => data.value.tablePermissions
   );
@@ -54,7 +58,9 @@ export async function useSchemaPermissions(
   }
 
   return {
+    admin,
     roles,
+    schemaRoleNames,
     tablePermissions,
     rowLevelRoles,
     canManage,
