@@ -419,10 +419,10 @@ watch(
               />
             </template>
           </div>
+          <div class="sticky left-0 h-10">
+            <DashboardWatermark />
+          </div>
         </template>
-      </div>
-      <div v-if="data" class="relative h-10 shrink-0">
-        <DashboardWatermark />
       </div>
     </div>
   </section>

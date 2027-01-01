@@ -624,27 +624,23 @@ describe("row levels", () => {
     ).toEqual([]);
   });
 
-  it("puts the logo behind the table, outside the scrolling region", async () => {
-    const { wrapper } = await mountSample();
-    const mark = wrapper.get("[data-watermark]");
-    expect(mark.attributes("aria-hidden")).toBe("true");
-    expect(mark.attributes("alt")).toBe("");
-    expect(mark.classes()).toContain("pointer-events-none");
-    expect(mark.classes()).toContain("absolute");
-    expect(wrapper.get("[role=region]").find("[data-watermark]").exists()).toBe(
-      false
-    );
-  });
-
-  it("puts the logo in its own row directly under the table, outside the scroll region, and that row takes the height of the logo", async () => {
+  it("puts the logo in a row inside the scroll region after the table, sticky at the left edge so it stays at the right of the visible width, and it takes no space outside the region", async () => {
     const { wrapper } = await mountSample();
     const mark = wrapper.get("[data-watermark]");
     const region = wrapper.get("[role=region]").element;
+    const table = wrapper.get("table").element;
     const row = mark.element.parentElement!;
-    expect(region.contains(mark.element)).toBe(false);
-    expect(row.contains(region)).toBe(false);
-    expect(row.previousElementSibling).toBe(region);
-    expect(row.classList.contains("h-10")).toBe(true);
+    expect(region.contains(row)).toBe(true);
+    expect(
+      Boolean(
+        table.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING
+      )
+    ).toBe(true);
+    expect(row.classList.contains("sticky")).toBe(true);
+    expect(row.classList.contains("left-0")).toBe(true);
+    expect(row.nextElementSibling).toBeNull();
+    expect(region.nextElementSibling).toBeNull();
+    expect(mark.attributes("alt")).toBe("");
     expect(mark.attributes("aria-hidden")).toBe("true");
     expect(mark.classes()).toContain("pointer-events-none");
     expect(wrapper.findAll("[data-watermark]")).toHaveLength(1);
