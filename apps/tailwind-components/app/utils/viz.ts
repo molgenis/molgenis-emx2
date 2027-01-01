@@ -134,12 +134,14 @@ interface IGenerateAxisTickData {
   data: IChartData[] | number[];
   minValue?: number;
   maxValue?: number;
+  tickCount?: number;
 }
 
 export function generateAxisTickData({
   data,
   minValue,
   maxValue,
+  tickCount,
 }: IGenerateAxisTickData): NumericAxisTickData {
   let values: number[] = [0];
   let ticks: number[] = [0];
@@ -162,7 +164,13 @@ export function generateAxisTickData({
   }
 
   if (!hasCustomTicks) {
-    ticks = d3.scaleLinear().domain([min, max]).nice().ticks();
+    const scale = d3.scaleLinear().domain([min, max]);
+    let count = tickCount;
+    ticks = scale.nice(count).ticks(count);
+    while (count !== undefined && count > 1 && ticks.length > count + 1) {
+      count -= 1;
+      ticks = scale.nice(count).ticks(count);
+    }
   }
 
   const limit = Math.max(...ticks);

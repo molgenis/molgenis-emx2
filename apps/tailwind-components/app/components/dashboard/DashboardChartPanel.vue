@@ -144,6 +144,7 @@ function load() {
         columns: props.columns,
         filter: props.filter,
         order: props.panel.order,
+        hideNone: props.panel.hideNone,
       },
       offset.value,
       cache

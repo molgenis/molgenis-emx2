@@ -380,3 +380,41 @@ describe("the count view", () => {
     expect(asChart(single)).toHaveProperty("view", "chart");
   });
 });
+
+describe("hideNone", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("parses as an optional boolean on a chart and a table, and an old panel keeps parsing", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(
+      parsePanels([
+        { ...chart, hideNone: true },
+        { ...pivot, hideNone: true },
+      ])
+    ).toEqual([
+      { ...chart, hideNone: true },
+      { ...pivot, hideNone: true },
+    ]);
+    expect(
+      parsePanels([chart, pivot]).some((panel) => "hideNone" in panel)
+    ).toBe(false);
+    expect(parsePanels([{ ...chart, hideNone: "yes" }])).toEqual([]);
+    expect(errors).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays when a chart becomes a table and back, and when a level goes", () => {
+    const hidden = { ...chart, hideNone: true } as Parameters<
+      typeof asTable
+    >[0];
+    const table = asTable(hidden);
+    expect(table).toHaveProperty("hideNone", true);
+    expect(asChart(table)).toHaveProperty("hideNone", true);
+    expect(
+      asTable({ ...chart } as Parameters<typeof asTable>[0])
+    ).not.toHaveProperty("hideNone");
+    const two = { ...pivot, hideNone: true } as Parameters<
+      typeof withoutLevel
+    >[0];
+    expect(withoutLevel(two, 1)).toHaveProperty("hideNone", true);
+  });
+});

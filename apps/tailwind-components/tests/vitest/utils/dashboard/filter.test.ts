@@ -177,6 +177,50 @@ describe("buildRootFilter", () => {
     expect(buildRootFilter(panels, "a", resolve)).toEqual(longitudinal);
   });
 
+  it("asks a panel with hideNone for a value on each of its own dimensions, after the others' selections, and asks no other panel for one", () => {
+    const hiding = {
+      ...chart("a", ["status"], []),
+      hideNone: true,
+    } as IDashboardPanel;
+    const pivot = {
+      id: "p",
+      kind: "pivot",
+      layout: { height: 4, width: 2 },
+      rows: [c.dimension("design"), c.dimension("subpopulations", "countries")],
+      columns: c.dimension("countries"),
+      order: "count",
+      selected: { rows: [], columns: [] },
+      hideNone: true,
+    } as IDashboardPanel;
+    const other = chart("b", ["design"], ["Longitudinal"]);
+    expect(buildRootFilter([hiding, other], "a", resolve)).toEqual({
+      _and: [longitudinal, { status: { _is_null: false } }],
+    });
+    expect(buildRootFilter([hiding, other], "b", resolve)).toBeUndefined();
+    expect(buildRootFilter([other, pivot], "p", resolve)).toEqual({
+      _and: [
+        longitudinal,
+        { design: { _is_null: false } },
+        { subpopulations: { countries: { _is_null: false } } },
+        { countries: { _is_null: false } },
+      ],
+    });
+    expect(
+      buildRootFilter([chart("a", ["status"], []), other], "a", resolve)
+    ).toEqual(longitudinal);
+  });
+
+  it("asks a panel in count view with hideNone for a value too", () => {
+    const counted = {
+      ...chart("a", ["status"], []),
+      view: "count",
+      hideNone: true,
+    } as IDashboardPanel;
+    expect(buildRootFilter([counted], "a", resolve)).toEqual({
+      status: { _is_null: false },
+    });
+  });
+
   it("leaves out the panel's own selection", () => {
     const panels = [
       chart("a", ["status"], ["Active"]),

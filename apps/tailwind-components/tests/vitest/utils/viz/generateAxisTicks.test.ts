@@ -34,4 +34,14 @@ describe("generateAxisTickData (viz):", () => {
     expect(tickData.limit).toEqual(100);
     expect(JSON.stringify(tickData.ticks)).toEqual("[0,25,50,75,100]");
   });
+
+  test("a tick count keeps the ticks few, at steps of 1, 2 or 5 times a power of ten", () => {
+    const data = [{ id: "a", xValue: "a", yValue: "102" }];
+    const few = generateAxisTickData({ data, tickCount: 4 });
+    expect(few.ticks.length).toBeLessThanOrEqual(6);
+    expect(few.ticks).toEqual([0, 50, 100, 150]);
+    const many = generateAxisTickData({ data });
+    expect(many.ticks.length).toBeGreaterThan(few.ticks.length);
+    expect(few.limit).toBe(Math.max(...few.ticks));
+  });
 });

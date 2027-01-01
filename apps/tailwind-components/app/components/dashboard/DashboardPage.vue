@@ -291,6 +291,12 @@ function setSubtotals(panel: IDashboardPanel, on: boolean) {
   replace(on ? rest : { ...rest, hideSubtotals: true });
 }
 
+function setHideNone(panel: IDashboardPanel, hide: boolean) {
+  if (panel.kind === "count") return;
+  const { hideNone: _was, ...rest } = panel;
+  replace(hide ? { ...rest, hideNone: true } : rest);
+}
+
 function setLog(panelId: string, entries: IGroupByLogEntry[]) {
   logs.value[panelId] = entries;
 }
@@ -850,6 +856,7 @@ function hrefOf(panel: CountPanel): string {
             @view="setView(panel, $event)"
             @hideEmpty="setHideEmpty(panel, $event)"
             @subtotals="setSubtotals(panel, $event)"
+            @hideNone="setHideNone(panel, $event)"
             @showQuery="queryFor = panel.id"
             @remove="removePanel(panel.id)"
           />

@@ -49,6 +49,7 @@ export interface IAxisSpec {
   columns: IColumn[];
   filter?: GroupByFilter;
   order?: DashboardOrder;
+  hideNone?: boolean;
 }
 
 export interface IAxisPlan {
@@ -138,7 +139,14 @@ export function planAxis(
   }
 
   const toPage = (rows: IGroupByRow[], pageOffset: number): IPage => {
-    if (years) return { rows, more: false };
+    if (years) {
+      return {
+        rows: spec.hideNone
+          ? rows.filter((row) => readDimensionValue(row, path) !== null)
+          : rows,
+        more: false,
+      };
+    }
     const real = listed
       ? rows
           .filter((row) => readDimensionValue(row, path) !== null)
@@ -239,6 +247,7 @@ export interface ILevelSpec {
   above: IColumn[][];
   order: DashboardOrder;
   offsets: Record<string, number>;
+  hideNone?: boolean;
 }
 
 export interface ILevelParent {
@@ -271,7 +280,8 @@ export function readLevel(
     parents.map(({ at, count }) => {
       const key = JSON.stringify(at);
       const rows = (byParent.get(key) ?? []).filter(
-        (row) => years || readDimensionValue(row, path) !== null
+        (row) =>
+          (years && !spec.hideNone) || readDimensionValue(row, path) !== null
       );
       const counts = sum(rows.map((row) => row._count ?? 0));
       const known =

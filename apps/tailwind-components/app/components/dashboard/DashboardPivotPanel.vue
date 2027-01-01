@@ -112,6 +112,7 @@ function load() {
         order: props.panel.order,
         offsets: pages.value,
         columnOffset: columnOffset.value,
+        hideNone: props.panel.hideNone,
       },
       cache
     );

@@ -197,6 +197,14 @@ const hasNegativeValues = computed<boolean>(() => {
   return Math.min(...yValues) < 0;
 });
 
+const PX_PER_TICK = { horizontal: 64, vertical: 32 };
+const tickCount = computed<number | undefined>(() => {
+  const length = isHorizontal.value ? width.value : height.value;
+  if (length <= 0) return undefined;
+  const room = PX_PER_TICK[isHorizontal.value ? "horizontal" : "vertical"];
+  return Math.max(2, Math.floor(length / room));
+});
+
 const yAxisData = computed<NumericAxisTickData>(() => {
   return generateAxisTickData({
     data:
@@ -204,6 +212,7 @@ const yAxisData = computed<NumericAxisTickData>(() => {
       (internalChartData.value as IChartData[]),
     minValue: props.yAxisMinValue,
     maxValue: props.yAxisMaxValue,
+    tickCount: tickCount.value,
   });
 });
 

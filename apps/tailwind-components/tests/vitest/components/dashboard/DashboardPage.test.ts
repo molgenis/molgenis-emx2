@@ -982,6 +982,30 @@ describe("editing a panel in place", () => {
     });
   });
 
+  describe("Hide <empty>", () => {
+    it("sets hideNone from the menu, drops the group with no value from that panel only, and clears it again", async () => {
+      const wrapper = mountPage([
+        chart(),
+        chart({ id: "p4", dimension: { path: ["design"] } }),
+      ]);
+      await settle();
+      const total = (id: string) =>
+        totalOf(wrapper, wrapper.get(`[data-panel-id="${id}"] h3`).text());
+      const before = [total("p1"), total("p4")];
+      await openMenu(wrapper, "p1");
+      await click(menuItem("Hide <empty>"));
+      expect(lastPanels(wrapper)[0]).toMatchObject({ hideNone: true });
+      expect(lastPanels(wrapper)[1]).not.toHaveProperty("hideNone");
+      expect(total("p1")).toBeLessThan(before[0]!);
+      expect(total("p4")).toBe(before[1]);
+      await openMenu(wrapper, "p1");
+      expect(menuItem("Hide <empty>")).toBeUndefined();
+      await click(menuItem("Show <empty>"));
+      expect(lastPanels(wrapper)[0]).not.toHaveProperty("hideNone");
+      expect(total("p1")).toBe(before[0]);
+    });
+  });
+
   describe("the count view", () => {
     const tileOf = (wrapper: VueWrapper, id: string) =>
       wrapper.get(`[data-panel-id="${id}"]`);
@@ -1051,6 +1075,7 @@ describe("editing a panel in place", () => {
       expect(names).toEqual([
         "view-chart",
         "view-table",
+        "hide-none",
         "show-query",
         "remove",
       ]);

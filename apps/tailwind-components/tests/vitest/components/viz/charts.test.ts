@@ -150,6 +150,33 @@ function attrs(wrapper: ReturnType<typeof mount>, name: string): number[] {
 }
 
 describe("ColumnChart horizontal", () => {
+  test("a narrow axis gets fewer value ticks than a wide one, so the numbers never run together", async () => {
+    const big = [{ id: "a", xValue: "Alpha", yValue: "102" }];
+    const ticksAt = async (chartWidth: number) => {
+      const wrapper = attach(
+        ColumnChart,
+        columnProps({
+          id: `axis${chartWidth}`,
+          horizontal: true,
+          chartWidth,
+          chartData: big,
+        })
+      );
+      await nextTick();
+      return wrapper
+        .findAll("g.y-axis g.tick text")
+        .map((t) => Number(t.element.textContent));
+    };
+    const narrow = await ticksAt(240);
+    const wide = await ticksAt(900);
+    expect(narrow.length).toBeLessThanOrEqual(3);
+    expect(wide.length).toBeGreaterThan(narrow.length);
+    const step = (narrow[1] ?? 0) - (narrow[0] ?? 0);
+    expect(String(step / 10 ** Math.floor(Math.log10(step)))).toMatch(
+      /^[125]$/
+    );
+  });
+
   test("bars run left to right, one band per row, width follows value", async () => {
     const wrapper = attach(ColumnChart, columnProps({ horizontal: true }));
     await nextTick();

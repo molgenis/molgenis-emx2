@@ -3,6 +3,7 @@ import { useEventListener } from "@vueuse/core";
 import { computed, nextTick, ref, useId, useTemplateRef } from "vue";
 import type { IDashboardPanel } from "../../../types/dashboard";
 import { canBeChart, isCountView } from "../../utils/dashboard/panel";
+import { NONE_LABEL } from "../../utils/dashboard/dimension";
 import BaseIcon from "../BaseIcon.vue";
 
 export type PanelView = "chart" | "table" | "count";
@@ -22,6 +23,7 @@ const emit = defineEmits<{
   view: [view: PanelView];
   hideEmpty: [on: boolean];
   subtotals: [on: boolean];
+  hideNone: [on: boolean];
   showQuery: [];
   remove: [];
 }>();
@@ -63,6 +65,9 @@ const subtotalsAvailable = computed(
 );
 const subtotalsOn = computed(
   () => props.panel.kind !== "pivot" || props.panel.hideSubtotals !== true
+);
+const noneHidden = computed(
+  () => props.panel.kind !== "count" && props.panel.hideNone === true
 );
 const hideEmptyOn = computed(
   () => props.panel.kind === "pivot" && props.panel.hideEmpty === true
@@ -218,6 +223,16 @@ useEventListener(document, "pointerdown", (event: PointerEvent) => {
         @click="choose(() => emit('hideEmpty', !hideEmptyOn))"
       >
         Hide empty rows and columns
+      </button>
+      <button
+        v-if="panel.kind !== 'count'"
+        type="button"
+        role="menuitem"
+        data-menu="hide-none"
+        class="block w-full px-4 py-2 text-left text-heading-sm hover:bg-hover focus:bg-hover"
+        @click="choose(() => emit('hideNone', !noneHidden))"
+      >
+        {{ noneHidden ? `Show ${NONE_LABEL}` : `Hide ${NONE_LABEL}` }}
       </button>
       <button
         type="button"

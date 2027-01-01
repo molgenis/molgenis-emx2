@@ -50,6 +50,7 @@ export interface IPivotSpec {
   order: DashboardOrder;
   offsets: Record<string, number>;
   columnOffset: number;
+  hideNone?: boolean;
 }
 
 interface IParent extends ILevelParent {
@@ -67,7 +68,7 @@ export async function loadPivot(
   const { root, levels, columns, filter, order } = spec;
   const readAxis = async (axisColumns: IColumn[], offset: number) => {
     const plan = planAxis(
-      { root, columns: axisColumns, filter, order },
+      { root, columns: axisColumns, filter, order, hideNone: spec.hideNone },
       offset,
       cache
     );
@@ -112,6 +113,7 @@ export async function loadPivot(
         above: levels.slice(0, depth),
         order,
         offsets: spec.offsets,
+        hideNone: spec.hideNone,
       },
       parents,
       groupByRows(answer.pairs, root),

@@ -1,4 +1,4 @@
-import { isCountView } from "./panel";
+import { isCountView, panelDimensions } from "./panel";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import { isListColumn } from "./dimension";
 import {
@@ -70,10 +70,16 @@ export function buildRootFilter(
   if (!panels.some((panel) => panel.id === forPanelId)) {
     throw new Error(`No panel ${forPanelId}`);
   }
+  const own = panels.find((panel) => panel.id === forPanelId);
   return andFilters(
     ...panels
       .filter((panel) => panel.id !== forPanelId)
-      .map((panel) => selectionFilter(panel, resolve))
+      .map((panel) => selectionFilter(panel, resolve)),
+    ...(own && own.kind !== "count" && own.hideNone
+      ? panelDimensions(own).map((dimension) =>
+          hasValueFilter(resolve(dimension))
+        )
+      : [])
   );
 }
 

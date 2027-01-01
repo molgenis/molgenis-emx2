@@ -417,6 +417,55 @@ describe("years", () => {
   });
 });
 
+describe("years and bins with hideNone", () => {
+  const participants = (from: string, n: number): IGroupByRow => ({
+    _count: n,
+    participants: { name: from, label: "x" },
+  });
+  it("leaves the group with no value out of an axis that lists every bin", () => {
+    const responses = {
+      page0: groupBy([
+        participants("100,1000", 5),
+        { _count: 2, participants: null },
+        { _count: 3 },
+      ]),
+    };
+    const shown = planAxis(
+      { ...spec(["participants"]), hideNone: true },
+      0,
+      new Map()
+    ).read(responses);
+    expect(summary(shown)).toEqual([["group", "100 to 1,000", 5, false]]);
+    expect(summary(read(["participants"], 0, responses)).at(-1)).toEqual([
+      "none",
+      "<empty>",
+      5,
+      false,
+    ]);
+  });
+
+  it("does the same for a level under a parent", () => {
+    const pairs = [
+      { _count: 4, design: { name: "A" }, participants: { name: ",100" } },
+      { _count: 1, design: { name: "A" } },
+    ];
+    const spec = (hideNone: boolean) => ({
+      columns: cols("participants"),
+      above: [cols("design")],
+      order: "count" as const,
+      offsets: {},
+      hideNone,
+    });
+    const parents = [{ at: ["A"], count: 5 }];
+    const labelsOf = (hide: boolean) =>
+      readLevel(spec(hide), parents, pairs, [])
+        .get(JSON.stringify(["A"]))
+        ?.groups.map((g) => g.label);
+    expect(labelsOf(false)).toEqual(["under 100", "<empty>"]);
+    expect(labelsOf(true)).toEqual(["under 100"]);
+  });
+});
+
 describe("reading a response", () => {
   it("refuses a response with no groupBy list and says where to look", () => {
     expect(() => groupByRows({ data: 1 }, "Collections")).toThrow(
