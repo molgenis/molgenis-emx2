@@ -211,6 +211,33 @@ public class TestMigration {
     assertEquals(42, MetadataUtils.getVersion(sqlDatabase.getJooq()));
   }
 
+  @Test
+  void migration42KeepsVersion41UntilEveryRefArrayCheckIsRebuilt() {
+    SqlDatabase sqlDatabase = (SqlDatabase) database;
+    String brokenSchema = MIGRATION42_SCHEMA + "_broken";
+    Schema schema = sqlDatabase.dropCreateSchema(brokenSchema);
+    schema.create(table("Hospital", column("name").setPkey()));
+    schema.create(
+        table(
+            "Patient",
+            column("id").setPkey(),
+            column("hospitals").setType(REF_ARRAY).setRefTable("Hospital")));
+    DSLContext jooq = sqlDatabase.getJooq();
+    jooq.execute("ALTER TABLE {0} RENAME TO {1}", name(brokenSchema, "Hospital"), name("Gone"));
+    try {
+      MetadataUtils.setVersion(jooq, 40);
+      Migrations.initOrMigrate(sqlDatabase);
+      MetadataUtils.resetVersion();
+      assertEquals(41, MetadataUtils.getVersion(jooq));
+    } finally {
+      jooq.execute("ALTER TABLE {0} RENAME TO {1}", name(brokenSchema, "Gone"), name("Hospital"));
+    }
+
+    Migrations.initOrMigrate(sqlDatabase);
+    MetadataUtils.resetVersion();
+    assertEquals(42, MetadataUtils.getVersion(sqlDatabase.getJooq()));
+  }
+
   private static String checkSource(String functionName) {
     return ((SqlDatabase) database)
         .getJooq()

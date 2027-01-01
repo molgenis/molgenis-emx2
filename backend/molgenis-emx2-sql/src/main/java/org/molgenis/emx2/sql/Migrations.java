@@ -268,8 +268,7 @@ public final class Migrations {
                   : SOFTWARE_DATABASE_VERSION);
         });
 
-    if (version < REF_ARRAY_LOCK_VERSION) {
-      rebuildRefArrayChecks(db);
+    if (version < REF_ARRAY_LOCK_VERSION && rebuildRefArrayChecks(db)) {
       updateDatabaseVersion(db, SOFTWARE_DATABASE_VERSION);
     }
   }
@@ -346,8 +345,9 @@ public final class Migrations {
   /**
    * Rebuilds the check functions and triggers of every ref_array column, so they take the lock.
    * Runs outside the migration transaction: one transaction per column keeps the lock table small.
+   * Returns whether every column was rebuilt.
    */
-  private static void rebuildRefArrayChecks(SqlDatabase db) {
+  private static boolean rebuildRefArrayChecks(SqlDatabase db) {
     List<Column> columns = refArrayColumns(db);
     int failed = 0;
     DSLContext jooq = db.getJooq();
@@ -364,12 +364,14 @@ public final class Migrations {
     int rebuilt = columns.size() - failed;
     if (failed > 0) {
       logger.warn(
-          "migration 42 rebuilt {} ref_array checks, {} failed and keep the check without the lock",
+          "migration 42 rebuilt {} ref_array checks, {} failed and keep the check without the lock;"
+              + " the rebuild runs again at the next start",
           rebuilt,
           failed);
-    } else {
-      logger.info("migration 42 rebuilt {} ref_array checks so they take the lock", rebuilt);
+      return false;
     }
+    logger.info("migration 42 rebuilt {} ref_array checks so they take the lock", rebuilt);
+    return true;
   }
 
   private static List<Column> refArrayColumns(SqlDatabase db) {
