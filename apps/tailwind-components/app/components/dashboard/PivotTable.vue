@@ -22,9 +22,13 @@ interface IPivotTable {
   hideEmpty?: boolean;
   hideSubtotals?: boolean;
   dropEdge?: "rows" | "columns" | null;
+  dropReady?: boolean;
 }
 
 const OUTLINE = "outline outline-2 outline-current";
+const READY = "outline outline-1 outline-dashed";
+const outlineOf = (edge: "rows" | "columns") =>
+  props.dropEdge === edge ? OUTLINE : props.dropReady ? READY : "";
 const props = withDefaults(defineProps<IPivotTable>(), {
   totals: null,
   columnLabel: null,
@@ -130,7 +134,7 @@ const fade = computed(() => {
               "
               data-drop-edge="columns"
               class="p-0 border border-theme font-normal align-top"
-              :class="{ [OUTLINE]: dropEdge === 'columns' }"
+              :class="outlineOf('columns')"
             >
               <div v-if="columnLabel !== null" class="flex items-start gap-1">
                 <span :id="`${id}-column-name`" :class="LABEL">{{
@@ -156,7 +160,7 @@ const fade = computed(() => {
               :aria-labelledby="`${id}-level-${index}-name`"
               data-drop-edge="rows"
               class="p-0 border border-theme font-normal align-top"
-              :class="{ [OUTLINE]: dropEdge === 'rows' }"
+              :class="outlineOf('rows')"
             >
               <div class="flex items-start gap-1">
                 <span :id="`${id}-level-${index}-name`" :class="LABEL">{{
@@ -180,7 +184,7 @@ const fade = computed(() => {
               class="p-0 border border-theme font-normal align-top whitespace-nowrap"
               :class="{
                 'bg-hover': column.selected,
-                [OUTLINE]: dropEdge === 'columns',
+                [outlineOf('columns')]: true,
               }"
             >
               <Button
@@ -242,7 +246,7 @@ const fade = computed(() => {
                 class="p-0 border border-theme align-top font-normal"
                 :class="{
                   'bg-hover': cell.row.selected,
-                  [OUTLINE]: dropEdge === 'rows',
+                  [outlineOf('rows')]: true,
                 }"
               >
                 <div class="flex items-start gap-1">

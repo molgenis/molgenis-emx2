@@ -200,10 +200,10 @@ function whenClosed(visible: boolean, close: () => void) {
 
 <template>
   <div class="flex flex-wrap items-end gap-4">
-    <div ref="field" class="min-w-64">
+    <div ref="field" class="flex min-w-64 flex-col gap-2">
       <label
         for="dashboard-page-dashboard"
-        class="block font-bold mb-2 text-record-value"
+        class="block font-bold text-record-value"
         >Saved dashboards</label
       >
       <InputListbox

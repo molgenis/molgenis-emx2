@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   createReusableTemplate,
+  useEventListener,
   usePreferredReducedMotion,
 } from "@vueuse/core";
 import {
@@ -618,34 +619,50 @@ function refuse(node: IFieldNode) {
 const refusal = (node: IFieldNode) =>
   `${node.dimension.label} is a table, so it cannot group this panel. Drop it beside the panels for a count tile, or open it in the fields list and drag one of its fields.`;
 
-function actionAt(element: Element | null): Hover | null {
-  const node = dragField.value;
-  if (!node) return null;
+function actionFor(
+  node: IFieldNode,
+  panel: IDashboardPanel | null,
+  edge: string | undefined
+): Hover {
   const onPage: FieldAction = { to: node.kind === "table" ? "count" : "chart" };
-  const panelElement = element?.closest<HTMLElement>("[data-panel-id]");
-  if (!panelElement) return onPage;
-  if (node.kind !== "column") {
-    return { to: "blocked", panelId: panelElement.dataset.panelId ?? "" };
-  }
-  const panel = panels.value.find(
-    (entry) => entry.id === panelElement.dataset.panelId
-  );
-  const edge =
-    element?.closest<HTMLElement>("[data-drop-edge]")?.dataset.dropEdge;
-  if (panel?.kind === "chart") return { to: "replace", panelId: panel.id };
-  if (panel?.kind === "pivot" && panel.rows.length === 0) {
+  if (!panel) return onPage;
+  if (node.kind !== "column") return { to: "blocked", panelId: panel.id };
+  if (panel.kind === "chart") return { to: "replace", panelId: panel.id };
+  if (panel.kind === "pivot" && panel.rows.length === 0) {
     return { to: "level", panelId: panel.id, edge: "rows" };
   }
-  if (panel?.kind === "pivot" && (edge === "rows" || edge === "columns")) {
+  if (panel.kind === "pivot" && (edge === "rows" || edge === "columns")) {
     return { to: "level", panelId: panel.id, edge };
   }
   return onPage;
+}
+
+function actionAt(element: Element | null): Hover | null {
+  const node = dragField.value;
+  if (!node) return null;
+  const id = element?.closest<HTMLElement>("[data-panel-id]")?.dataset.panelId;
+  return actionFor(
+    node,
+    panels.value.find((entry) => entry.id === id) ?? null,
+    element?.closest<HTMLElement>("[data-drop-edge]")?.dataset.dropEdge
+  );
+}
+
+function canDropOn(panel: IDashboardPanel): boolean {
+  const node = dragField.value;
+  if (!node) return false;
+  const { to } = actionFor(node, panel, "rows");
+  return to === "replace" || to === "level";
 }
 
 function endDrag() {
   dragField.value = null;
   dropAction.value = null;
 }
+
+useEventListener(document, "pointermove", () => {
+  if (dragField.value) endDrag();
+});
 
 function onDragOver(event: DragEvent) {
   const action = actionAt(event.target as Element | null);
@@ -851,12 +868,12 @@ function hrefOf(panel: CountPanel): string {
 
 <template>
   <div class="flex flex-col gap-4">
-    <slot name="dashboards"></slot>
     <div class="flex flex-wrap items-end gap-4">
-      <div ref="rootField" class="min-w-64">
+      <slot name="dashboards"></slot>
+      <div ref="rootField" class="flex min-w-64 flex-col gap-2">
         <label
           for="dashboard-page-root"
-          class="block font-bold mb-2 text-record-value"
+          class="block font-bold text-record-value"
           >Root table</label
         >
         <InputListbox
@@ -867,6 +884,18 @@ function hrefOf(panel: CountPanel): string {
           @update:modelValue="requestRoot"
         />
       </div>
+      <DashboardFieldsSidebar
+        v-if="root !== null && !unknownRoot"
+        :key="root ?? ''"
+        :load="loadTrail"
+        :rootLabel="rootLabel"
+        @add="
+          (node) =>
+            addField(node, { to: node.kind === 'table' ? 'count' : 'chart' })
+        "
+        @dragStart="dragField = $event"
+        @dragEnd="onDragEnd"
+      />
     </div>
 
     <Message v-if="unknownRoot" id="dashboard-root-unknown" invalid>
@@ -896,28 +925,18 @@ function hrefOf(panel: CountPanel): string {
     </Modal>
 
     <div class="flex flex-col gap-4">
-      <div class="self-start">
-        <DashboardFieldsSidebar
-          v-if="root !== null && !unknownRoot"
-          :key="root ?? ''"
-          :load="loadTrail"
-          :rootLabel="rootLabel"
-          @add="
-            (node) =>
-              addField(node, { to: node.kind === 'table' ? 'count' : 'chart' })
-          "
-          @dragStart="dragField = $event"
-          @dragEnd="onDragEnd"
-        />
-      </div>
       <div
         data-drop-zone
         class="flex min-w-0 flex-1 flex-col gap-4"
         :class="
           root !== null && !unknownRoot
             ? [
-                'min-h-64 rounded-alt border-2 border-dashed',
-                dropsOnPage ? 'border-current bg-hover' : 'border-transparent',
+                'min-h-64 rounded-alt border-2 text-record-value',
+                dropsOnPage
+                  ? 'border-solid border-current bg-hover'
+                  : dragField
+                  ? 'border-dashed border-current'
+                  : 'border-transparent',
               ]
             : ''
         "
@@ -936,7 +955,7 @@ function hrefOf(panel: CountPanel): string {
           :label="
             root === null
               ? 'Pick a root table to start.'
-              : 'No panels yet. Drag a field from the fields list onto this page, or open a field\'s Add menu to add a chart, a pivot table or a count tile.'
+              : 'No panels yet. Drag a field from the fields list onto this page, or press the move icon of a field to add a chart or a count tile.'
           "
         />
 
@@ -1014,7 +1033,13 @@ function hrefOf(panel: CountPanel): string {
               "
               data-drop-replace
               aria-hidden="true"
-              class="pointer-events-none absolute inset-0 z-20 rounded-alt border-2 border-dashed border-current bg-hover"
+              class="pointer-events-none absolute inset-0 z-20 rounded-alt border-2 border-current bg-hover"
+            ></div>
+            <div
+              v-else-if="panel.kind === 'chart' && canDropOn(panel)"
+              data-drop-target
+              aria-hidden="true"
+              class="pointer-events-none absolute inset-0 z-20 rounded-alt border border-dashed border-current"
             ></div>
             <div
               v-if="resizing?.id === panel.id"
@@ -1069,6 +1094,7 @@ function hrefOf(panel: CountPanel): string {
                 :query="query"
                 :resolve="resolve"
                 :dropEdge="edgeOf(panel)"
+                :dropReady="canDropOn(panel)"
                 @update:panel="replace"
                 @labels="(part, found) => setLabels(panel.id, part, found)"
                 @log="setLog(panel.id, $event)"

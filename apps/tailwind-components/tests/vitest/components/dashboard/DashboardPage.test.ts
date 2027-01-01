@@ -370,6 +370,85 @@ describe("the drop cue and table fields", () => {
     expect(wrapper.emitted("update:modelValue")).toBeUndefined();
   });
 
+  const quiet = (wrapper: VueWrapper) => ({
+    zone: within(wrapper, "[data-drop-zone]").className,
+    panels: wrapper
+      .findAll("[data-drop-target]")
+      .map((entry) =>
+        entry.element.closest("[data-panel-id]")!.getAttribute("data-panel-id")
+      ),
+    edges: wrapper
+      .findAll("[data-drop-edge]")
+      .filter((entry) => entry.classes().includes("outline-dashed")).length,
+  });
+  const allEdges = (wrapper: VueWrapper) =>
+    wrapper.findAll("[data-drop-edge]").length;
+
+  it("marks every place a plain field can go from the drag start, before the pointer reaches any, and clears on dragend", async () => {
+    const wrapper = mountPage([chart(), pivot(), count()]);
+    await settle();
+    expect(quiet(wrapper).edges).toBe(0);
+    expect(quiet(wrapper).panels).toEqual([]);
+    start(wrapper, "Design");
+    await settle();
+    const marked = quiet(wrapper);
+    expect(marked.zone).toContain("border-dashed");
+    expect(marked.zone).toContain("border-current");
+    expect(marked.zone).not.toContain("bg-hover");
+    expect(marked.panels).toEqual(["p1"]);
+    expect(marked.edges).toBe(allEdges(wrapper));
+    expect(marked.edges).toBeGreaterThan(0);
+    expect(cue(wrapper).exists()).toBe(false);
+
+    fire(treeItem(wrapper, "Design").element, "dragend");
+    await settle();
+    expect(quiet(wrapper).edges).toBe(0);
+    expect(quiet(wrapper).panels).toEqual([]);
+    expect(quiet(wrapper).zone).toContain("border-transparent");
+  });
+
+  it("clears the marks when the pointer moves again after a drag that ended outside the page, where the browser sends no dragend", async () => {
+    const wrapper = mountPage([chart(), pivot()]);
+    await settle();
+    start(wrapper, "Design");
+    await over(wrapper, within(wrapper, '[data-panel-id="p1"]'));
+    expect(quiet(wrapper).edges).toBeGreaterThan(0);
+    document.dispatchEvent(new Event("pointermove", { bubbles: true }));
+    await settle();
+    expect(quiet(wrapper).edges).toBe(0);
+    expect(quiet(wrapper).zone).toContain("border-transparent");
+    expect(cue(wrapper).exists()).toBe(false);
+    expect(wrapper.find("[data-drop-replace]").exists()).toBe(false);
+  });
+
+  it("marks only the page area for a table field, since panels refuse it", async () => {
+    const wrapper = mountPage([chart(), pivot(), count()]);
+    await settle();
+    start(wrapper, "Subpopulations");
+    await settle();
+    const marked = quiet(wrapper);
+    expect(marked.zone).toContain("border-current");
+    expect(marked.panels).toEqual([]);
+    expect(marked.edges).toBe(0);
+  });
+
+  it("swaps the quiet mark of the target under the pointer for the strong outline", async () => {
+    const wrapper = mountPage([chart(), pivot()]);
+    await settle();
+    start(wrapper, "Design");
+    await over(wrapper, within(wrapper, '[data-panel-id="p1"]'));
+    expect(wrapper.find("[data-drop-replace]").exists()).toBe(true);
+    expect(quiet(wrapper).panels).toEqual([]);
+    await over(wrapper, edge(wrapper, "p2", "columns"));
+    const hovered = edge(wrapper, "p2", "columns").className;
+    expect(hovered).toContain("outline-current");
+    expect(hovered).not.toContain("outline-dashed");
+    expect(quiet(wrapper).panels).toEqual(["p1"]);
+    await over(wrapper, within(wrapper, "[data-drop-zone]"));
+    expect(quiet(wrapper).zone).toContain("border-solid");
+    expect(quiet(wrapper).zone).toContain("bg-hover");
+  });
+
   it("leaves a table field dropped on the page as a count tile", async () => {
     const wrapper = mountPage([pivot()]);
     await settle();
@@ -962,7 +1041,7 @@ describe("the opened dashboard", () => {
     });
   });
 
-  it("shows what the page puts in the dashboards slot in its own row above the root table", async () => {
+  it("puts the dashboards slot, the root table and the Add to dashboard button in one row, in that order", async () => {
     const wrapper = mount(DashboardPage, {
       props: {
         modelValue: { root: "Collections", panels: [], dashboard: null },
@@ -976,15 +1055,19 @@ describe("the opened dashboard", () => {
       attachTo: document.body,
     });
     mounted.push(wrapper);
-    expect(wrapper.find("#dashboards-here").exists()).toBe(true);
-    const slot = wrapper.find("#dashboards-here").element;
-    const rootRow = wrapper
-      .find("#dashboard-page-root")
-      .element.closest(".min-w-64")!.parentElement!;
-    expect(rootRow.contains(slot)).toBe(false);
-    expect(
-      slot.compareDocumentPosition(rootRow) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
+    await settle();
+    const slot = wrapper.get("#dashboards-here").element;
+    const root = wrapper.get("#dashboard-page-root").element;
+    const add = wrapper.get("[data-fields-open]").element;
+    const follows = (first: Element, second: Element) =>
+      !!(
+        first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING
+      );
+    expect(follows(slot, root)).toBe(true);
+    expect(follows(root, add)).toBe(true);
+    const row = slot.parentElement!;
+    expect(row.contains(root)).toBe(true);
+    expect(row.contains(add)).toBe(true);
   });
 });
 
@@ -1028,7 +1111,7 @@ describe("editing a panel in place", () => {
       wrapper.findAll("button").some((button) => button.text() === "Add panel")
     ).toBe(false);
     expect(wrapper.text()).toContain("Drag a field from the fields list");
-    expect(wrapper.text()).toContain("Add menu");
+    expect(wrapper.text()).toContain("move icon");
     const filled = mountPage([chart(), pivot(), count()]);
     await settle();
     expect(filled.find("[data-panel-edit]").exists()).toBe(false);
