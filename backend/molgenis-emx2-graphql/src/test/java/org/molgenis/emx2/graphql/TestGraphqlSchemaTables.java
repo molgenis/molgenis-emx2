@@ -151,6 +151,24 @@ class TestGraphqlSchemaTables {
     assertTrue(isInherited(created, "leftColumn"), created.toString());
   }
 
+  @Test
+  void changeWithLongerInheritNamesAddsTheParent() throws IOException {
+    String change = "mutation{change(tables:[{name:\"Later\",inheritNames:[%s]}]){message}}";
+    executeDiamond(change.formatted("\"Left\""));
+    assertFalse(
+        isInParents(tableByName(executeDiamond(DIAMOND_QUERY), "Later"), "Right"), "not yet added");
+
+    executeDiamond(change.formatted("\"Left\",\"Right\""));
+
+    assertParentsAreLeftAndRight(tableByName(executeDiamond(DIAMOND_QUERY), "Later"));
+    assertThrows(MolgenisException.class, () -> executeDiamond(change.formatted("\"Right\"")));
+    assertParentsAreLeftAndRight(tableByName(executeDiamond(DIAMOND_QUERY), "Later"));
+  }
+
+  private static boolean isInParents(JsonNode table, String parentName) {
+    return table.path("inheritNames").toString().contains(parentName);
+  }
+
   private static Map<?, ?> withoutInheritedColumns(JsonNode table) {
     Iterator<JsonNode> columns = table.path(GraphqlConstants.COLUMNS).iterator();
     while (columns.hasNext()) {
