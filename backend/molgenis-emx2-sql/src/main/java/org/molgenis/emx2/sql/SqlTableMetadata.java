@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Stream;
 import org.jooq.DSLContext;
 import org.molgenis.emx2.*;
 import org.slf4j.Logger;
@@ -204,8 +205,7 @@ class SqlTableMetadata extends TableMetadata {
       executeCreateRefConstraints(tm.getJooq(), column);
     }
 
-    incomingRefs.stream()
-        .map(Column::getSchemaName)
+    Stream.concat(Stream.of(schemaName), incomingRefs.stream().map(Column::getSchemaName))
         .distinct()
         .forEach(name -> ((SqlSchemaMetadata) db.getSchemaMetadata(name)).reload());
     createIncomingRefConstraints(db, incomingRefs);
