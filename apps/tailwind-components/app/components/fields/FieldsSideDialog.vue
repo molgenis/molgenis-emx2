@@ -24,11 +24,12 @@ defineEmits<{ close: [] }>();
     @close="$emit('close')"
   >
     <template #button><slot name="button" /></template>
-    <section :aria-label="title" class="flex flex-col gap-3 p-6">
+    <section :aria-label="title" class="flex h-full flex-col gap-3 p-6">
       <h2 class="pr-10 font-display text-heading-xl text-record-heading">
         {{ title }}
       </h2>
-      <slot />
+      <slot name="top" />
+      <div class="min-h-0 flex-1"><slot /></div>
     </section>
     <template v-if="$slots.footer" #footer>
       <div class="flex w-full items-center justify-end gap-2">

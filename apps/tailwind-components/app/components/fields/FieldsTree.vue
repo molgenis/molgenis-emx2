@@ -400,7 +400,7 @@ function startDrag(event: DragEvent, node: IFieldNode) {
 </script>
 
 <template>
-  <div class="flex flex-col gap-2 min-w-0">
+  <div class="flex h-full min-h-0 min-w-0 flex-col gap-2">
     <p
       role="status"
       :class="searching && needle !== '' ? 'text-body-sm' : 'sr-only'"
@@ -413,7 +413,7 @@ function startDrag(event: DragEvent, node: IFieldNode) {
     </p>
     <div
       data-fields-frame
-      class="overflow-y-auto max-h-[calc(100dvh-16rem)] border border-theme rounded-alt bg-content text-record-value"
+      class="min-h-0 flex-1 overflow-y-auto border border-theme rounded-alt bg-content text-record-value"
       @scroll="menu && closeMenu(false)"
     >
       <div

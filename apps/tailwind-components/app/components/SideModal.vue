@@ -128,8 +128,8 @@ const bgClass = computed(() => {
         ]"
         :style="modal ? undefined : { pointerEvents: 'auto' }"
       >
-        <div>
-          <div>
+        <div :class="{ 'flex h-full flex-col': fullHeight }">
+          <div :class="{ 'min-h-0 flex-1': fullHeight }">
             <button
               @click="hide()"
               class="absolute top-7 right-7 z-10"
@@ -142,17 +142,21 @@ const bgClass = computed(() => {
             </button>
 
             <div
-              class="overflow-auto calc-remaining-max-height"
+              class="calc-remaining-max-height"
               :class="{
-                'pb-12': padded && !includeFooter,
-                'pb-24': padded && includeFooter,
+                'h-full overflow-hidden': fullHeight,
+                'overflow-auto': !fullHeight,
+                'pb-12': padded && !fullHeight,
               }"
             >
               <slot :hide="hide"></slot>
             </div>
           </div>
 
-          <div v-if="includeFooter" class="absolute inset-x-0 bottom-0">
+          <div
+            v-if="includeFooter"
+            :class="fullHeight ? 'shrink-0' : 'absolute inset-x-0 bottom-0'"
+          >
             <div
               :class="`flex items-center ${buttonAlignmentClass} px-6 bg-modal-footer h-modal-footer`"
             >

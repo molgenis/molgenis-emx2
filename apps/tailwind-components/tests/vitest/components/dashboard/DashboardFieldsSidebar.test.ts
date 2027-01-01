@@ -149,6 +149,9 @@ describe("DashboardFieldsSidebar", () => {
       expect.arrayContaining(["sticky", "top-0", "bg-content"])
     );
     expect(head.find("input").exists()).toBe(true);
+    expect(frame.classes()).toContain("flex-1");
+    expect(frame.classes()).toContain("min-h-0");
+    expect(frame.classes().join(" ")).not.toContain("max-h-");
     expect(head.classes()).toContain("border-b-theme");
     expect(head.classes()).not.toContain("border-theme");
     expect(head.classes()).not.toContain("px-2");

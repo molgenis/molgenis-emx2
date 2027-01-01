@@ -101,22 +101,24 @@ function updateVisibility(value: boolean) {
     :show="modelValue"
     @close="modelValue && updateVisibility(false)"
   >
-    <menu class="flex items-center gap-2">
-      <Button type="text" size="small" icon="checklist" @click="selectAll">
-        Select all
-      </Button>
-      <Button type="text" size="small" icon="trash" @click="clearSelection">
-        Clear
-      </Button>
-      <Button
-        type="text"
-        size="small"
-        icon="restart-alt"
-        @click="resetToDefaults"
-      >
-        Reset
-      </Button>
-    </menu>
+    <template #top>
+      <menu class="flex items-center gap-2">
+        <Button type="text" size="small" icon="checklist" @click="selectAll">
+          Select all
+        </Button>
+        <Button type="text" size="small" icon="trash" @click="clearSelection">
+          Clear
+        </Button>
+        <Button
+          type="text"
+          size="small"
+          icon="restart-alt"
+          @click="resetToDefaults"
+        >
+          Reset
+        </Button>
+      </menu>
+    </template>
     <FieldsTree
       ref="fields"
       v-model="localSelection"

@@ -87,10 +87,12 @@ describe("SideModal edge and size", () => {
     expect(panel()?.className).not.toContain("h-[calc(100vh-4rem)]");
   });
 
-  it("keeps the last content row clear of the footer bar", async () => {
+  it("puts the footer bar in the flow below the content when it takes the full height, and over the content otherwise", async () => {
+    await open({ includeFooter: true, fullHeight: true });
+    const bar = () => popper()?.querySelector(".h-modal-footer")?.parentElement;
+    expect(bar()?.classList).not.toContain("absolute");
+    document.body.innerHTML = "";
     await open({ includeFooter: true });
-    expect(popper()?.querySelector(".overflow-auto")?.className).toContain(
-      "pb-24"
-    );
+    expect(bar()?.classList).toContain("absolute");
   });
 });

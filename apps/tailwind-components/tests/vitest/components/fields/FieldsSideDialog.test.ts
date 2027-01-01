@@ -75,4 +75,23 @@ describe("FieldsSideDialog", () => {
       popper()?.querySelector(".h-modal-footer [data-footer]")
     ).not.toBeNull();
   });
+
+  it("is a full-height column: title, top slot, the list area that takes the room left, then the footer", async () => {
+    await open(
+      {},
+      {
+        top: "<p data-top>Top</p>",
+        footer: "<button data-footer>Apply</button>",
+      }
+    );
+    const section = document.querySelector("section[aria-label='Pick things']");
+    expect(section?.classList).toContain("flex");
+    expect(section?.classList).toContain("flex-col");
+    expect(section?.classList).toContain("h-full");
+    const kids = [...(section?.children ?? [])];
+    expect(kids.map((kid) => kid.tagName)).toEqual(["H2", "P", "DIV"]);
+    expect(kids[2]?.classList).toContain("flex-1");
+    expect(kids[2]?.classList).toContain("min-h-0");
+    expect(kids[2]?.querySelector("[data-content]")).not.toBeNull();
+  });
 });
