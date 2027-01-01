@@ -76,7 +76,7 @@ Notes:
   points to, and on each table in the key of that table. Your role in the schema of each table counts. With **viewer** on `Variant` and
   **count** on `Individual`, you see the variants, and not which individual has one:
   * A query for rows and a download leave out the link. A query in Java that names it, and a filter on it, give an error.
-  * A text search does not look at the hidden key. It still searches the other columns, but it is slower than for a user who sees all links.
+  * A text search does not look at the hidden key. It still searches the other columns.
   * RDF leaves out the link. It leaves out the whole table when the hidden link is in the key of that table, because the address of a row holds its key.
   * A grouped count can still follow the link, as the rules below say. So you can count individuals with a variant in a region.
 * In a grouped count, **range** and **aggregator** have the same rights as **count**. The only difference is that they see each

@@ -4,7 +4,11 @@ import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.name;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Column.column;
+import static org.molgenis.emx2.ColumnType.ONTOLOGY_ARRAY;
+import static org.molgenis.emx2.ColumnType.REF;
+import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.TableMetadata.table;
 import static org.molgenis.emx2.sql.Migrations.executeMigrationFile;
 import static org.molgenis.emx2.sql.Migrations.migration5addMgTableclassUpdateTrigger;
@@ -12,6 +16,7 @@ import static org.molgenis.emx2.sql.Migrations.migration5addMgTableclassUpdateTr
 import java.util.Collections;
 import java.util.List;
 import org.jooq.DSLContext;
+import org.jooq.Table;
 import org.jooq.exception.DataAccessException;
 import org.jooq.impl.DSL;
 import org.junit.jupiter.api.BeforeAll;
@@ -24,6 +29,7 @@ import org.molgenis.emx2.Database;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.TablePermission;
+import org.molgenis.emx2.TableType;
 import org.molgenis.emx2.Username;
 
 public class TestMigration {
@@ -146,15 +152,78 @@ public class TestMigration {
   }
 
   @Test
-  void migration41AddsTheGroupedCountColumnsAndRerunIsHarmless() {
+  void migration41TakesTheKeysOfLinksOutOfTheSearchText() {
+    database.dropSchemaIfExists("TestMigration41");
+    Schema other = database.dropCreateSchema("TestMigration41_other");
+    other.create(table("Animals", column("species").setPkey(), column("nr").setPkey()));
+    Schema schema = database.createSchema("TestMigration41");
+    schema.create(
+        table("Owners", column("first name").setPkey(), column("last name").setPkey()),
+        table("Colours").setTableType(TableType.ONTOLOGIES),
+        table("Pets")
+            .setImportSchema(other.getName())
+            .setInheritName("Animals")
+            .add(column("owner").setType(REF).setRefTable("Owners"))
+            .add(column("friend").setType(REF).setRefTable("Pets"))
+            .add(column("colours").setType(ONTOLOGY_ARRAY).setRefTable("Colours"))
+            .add(column("note")));
+    schema.getTable("Owners").insert(row("first name", "ann", "last name", "bell"));
+    schema.getTable("Colours").insert(row("name", "dark"), row("name", "red", "parent", "dark"));
+    schema.getTable("Pets").insert(row("species", "cat", "nr", "c1", "note", "shy"));
+    schema
+        .getTable("Pets")
+        .insert(
+            row("species", "dog", "nr", "d1", "note", "old", "colours", "red")
+                .set("owner.first name", "ann")
+                .set("owner.last name", "bell")
+                .set("friend.species", "cat")
+                .set("friend.nr", "c1"));
+    DSLContext jooq = ((SqlDatabase) database).getJooq();
+    jooq.execute(
+        """
+        CREATE OR REPLACE FUNCTION "TestMigration41"."Petssearch_vector_trigger"() RETURNS trigger AS $$
+        begin new."Pets_TEXT_SEARCH_COLUMN" := new."owner.first name" || new.colours::text; return new; end
+        $$ LANGUAGE plpgsql""");
+    jooq.execute("UPDATE \"TestMigration41\".\"Pets\" SET note = note");
+    assertEquals("ann{red}", searchText(jooq, "Pets", "nr", "d1"));
+
+    executeMigrationFile(database, "migration41.sql", "take links out of the search text");
+    assertEquals(" dog d1 cat c1 old ", searchText(jooq, "Pets", "nr", "d1"));
+    assertEquals(" ann bell ", searchText(jooq, "Owners", "first name", "ann"));
+    assertTrue(searchText(jooq, "Colours", "name", "red").contains(" dark "));
+    schema.getTable("Pets").insert(row("species", "cat", "nr", "c2", "note", "new"));
+    assertEquals(" cat c2   new ", searchText(jooq, "Pets", "nr", "c2"));
+
+    writeSearchTextOfPetsWithoutTrigger(jooq);
+    executeMigrationFile(database, "migration41.sql", "renew rows under a trigger that is right");
+    assertEquals(" dog d1 cat c1 old ", searchText(jooq, "Pets", "nr", "d1"));
+  }
+
+  private static void writeSearchTextOfPetsWithoutTrigger(DSLContext jooq) {
+    Table<?> pets = DSL.table(name("TestMigration41", "Pets"));
+    jooq.execute("ALTER TABLE {0} DISABLE TRIGGER USER", pets);
+    jooq.execute("UPDATE {0} SET {1} = 'red'", pets, name("Pets_TEXT_SEARCH_COLUMN"));
+    jooq.execute("ALTER TABLE {0} ENABLE TRIGGER USER", pets);
+  }
+
+  private static String searchText(DSLContext jooq, String table, String key, String value) {
+    return jooq.select(field(name(table + "_TEXT_SEARCH_COLUMN"), String.class))
+        .from(DSL.table(name("TestMigration41", table)))
+        .where(field(name(key), String.class).eq(value))
+        .fetchSingle()
+        .value1();
+  }
+
+  @Test
+  void migration42AddsTheGroupedCountColumnsAndRerunIsHarmless() {
     SqlDatabase sqlDatabase = (SqlDatabase) TestDatabaseFactory.getTestDatabase();
     DSLContext jooq = sqlDatabase.getJooq();
     jooq.execute("ALTER TABLE \"MOLGENIS\".table_metadata DROP COLUMN table_indexes");
     jooq.execute("ALTER TABLE \"MOLGENIS\".column_metadata DROP COLUMN \"groupBreaks\"");
     assertEquals(List.of(), groupByColumns(jooq));
 
-    executeMigrationFile(sqlDatabase, "migration41.sql", "add the grouped count columns");
-    executeMigrationFile(sqlDatabase, "migration41.sql", "add the grouped count columns");
+    executeMigrationFile(sqlDatabase, "migration42.sql", "add the grouped count columns");
+    executeMigrationFile(sqlDatabase, "migration42.sql", "add the grouped count columns");
 
     assertEquals(
         List.of("column_metadata.groupBreaks", "table_metadata.table_indexes"),

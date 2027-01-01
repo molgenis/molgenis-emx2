@@ -199,6 +199,10 @@ public class QueryEntryType {
           resultSet.put("exist", true);
           numTotalResults += count;
           resultSet.put("count", count);
+          resultSet.put(
+              "isCountRounded",
+              PermissionEvaluator.getAggregateLevel(table.getSchema(), table.getMetadata())
+                  != AggregateLevel.COUNT);
           resultSets.add(resultSet);
         } else if (includeStrategy.equals(IncludedResultsetResponses.ALL)) {
           resultSets.add(resultSet);
