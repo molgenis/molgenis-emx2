@@ -273,7 +273,10 @@ function linesOf(
       lead: [{ row, kind: "total", rowSpan: 1, colSpan: left - 1 }],
       data: row,
     };
-    const block = hideSubtotals && below.length > 0 ? below : [...below, total];
+    const visible = children.filter(shown);
+    const single = visible.length === 1;
+    const block =
+      (hideSubtotals || single) && below.length > 0 ? below : [...below, total];
     const label: IPivotLead = {
       row,
       kind: "label",

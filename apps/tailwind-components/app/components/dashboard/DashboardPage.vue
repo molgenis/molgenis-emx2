@@ -19,6 +19,7 @@ import { countTable } from "../../utils/dashboard/count";
 import {
   asChart,
   asTable,
+  isCountView,
   panelDimensions,
   validOrder,
 } from "../../utils/dashboard/panel";
@@ -185,7 +186,9 @@ const resolve: ResolveDimension = (dimension) => {
   return columns;
 };
 
-const countTarget = (panel: Extract<IDashboardPanel, { kind: "count" }>) =>
+type CountPanel = Extract<IDashboardPanel, { kind: "count" }>;
+
+const countTarget = (panel: CountPanel) =>
   countTable(knownPaths.value, panel.path, root.value);
 
 const isReady = (panel: IDashboardPanel) =>
@@ -260,11 +263,19 @@ function removePanel(id: string) {
 }
 
 function setView(panel: IDashboardPanel, view: PanelView) {
-  if (panel.kind === "chart" && view === "table") replace(asTable(panel));
-  else if (panel.kind === "pivot" && view === "chart") {
-    const chart = asChart(panel);
-    if (chart) replace(chart);
+  if (panel.kind === "count") return;
+  if (view === "count") return replace({ ...panel, view: "count" });
+  if (panel.kind === "chart") {
+    replace(view === "table" ? asTable(panel) : { ...panel, view: "chart" });
+    return;
   }
+  if (view === "table") {
+    const { view: _was, ...table } = panel;
+    replace(table);
+    return;
+  }
+  const chart = asChart(panel);
+  if (chart) replace(chart);
 }
 
 function setHideEmpty(panel: IDashboardPanel, on: boolean) {
@@ -628,7 +639,7 @@ const queryPanel = computed(() =>
 function selectionsOf(
   panel: IDashboardPanel
 ): { part: Part; dimension: IDashboardDimension; selected: Selected }[] {
-  if (panel.kind === "count") return [];
+  if (panel.kind === "count" || isCountView(panel)) return [];
   if (panel.kind === "chart") {
     return [
       { part: "chart", dimension: panel.dimension, selected: panel.selected },
@@ -726,10 +737,18 @@ function titleOf(panel: IDashboardPanel): string {
   if (panel.kind === "count") {
     return panel.path.length ? labelOf(panel) : rootLabel.value;
   }
+  if (isCountView(panel)) return rootLabel.value;
   return panelDimensions(panel).map(labelOf).join(", ");
 }
 
-function hrefOf(panel: Extract<IDashboardPanel, { kind: "count" }>): string {
+const rootCount = (panel: IDashboardPanel): CountPanel => ({
+  id: panel.id,
+  layout: panel.layout,
+  kind: "count",
+  path: [],
+});
+
+function hrefOf(panel: CountPanel): string {
   const target = countTarget(panel);
   return target ? props.tableLink(target.tableId, target.schemaId) : "";
 }
@@ -908,7 +927,7 @@ function hrefOf(panel: Extract<IDashboardPanel, { kind: "count" }>): string {
             ></div>
             <template v-if="isReady(panel)">
               <DashboardChartPanel
-                v-if="panel.kind === 'chart'"
+                v-if="panel.kind === 'chart' && !isCountView(panel)"
                 :root="root"
                 :rootLabel="rootLabel"
                 :panel="panel"
@@ -924,13 +943,15 @@ function hrefOf(panel: Extract<IDashboardPanel, { kind: "count" }>): string {
                 </template>
               </DashboardChartPanel>
               <DashboardCountPanel
-                v-else-if="panel.kind === 'count'"
+                v-else-if="panel.kind === 'count' || isCountView(panel)"
                 :root="root"
-                :panel="panel"
+                :panel="panel.kind === 'count' ? panel : rootCount(panel)"
                 :filter="filters[panel.id]"
                 :query="query"
                 :label="titleOf(panel)"
-                :href="hrefOf(panel)"
+                :href="
+                  hrefOf(panel.kind === 'count' ? panel : rootCount(panel))
+                "
                 :explorer="explorer"
                 @log="setLog(panel.id, $event)"
               >
@@ -939,7 +960,7 @@ function hrefOf(panel: Extract<IDashboardPanel, { kind: "count" }>): string {
                 </template>
               </DashboardCountPanel>
               <DashboardPivotPanel
-                v-else
+                v-else-if="panel.kind === 'pivot'"
                 :root="root"
                 :rootLabel="rootLabel"
                 :panel="panel"

@@ -124,3 +124,19 @@ describe("explorerLink against the explorer's own URL parser", () => {
     expect(read([name])).toEqual({ kind: "inexpressible" });
   });
 });
+
+describe("explorerLink with a panel in count view", () => {
+  it("ignores the selection of a chart or table shown as a count", () => {
+    const chartCount = {
+      ...chart("a", ["design"], ["Longitudinal"]),
+      view: "count",
+    } as IDashboardPanel;
+    const tableCount = {
+      ...pivot(["Longitudinal"]),
+      view: "count",
+    } as IDashboardPanel;
+    expect(explorerLink([chartCount, tableCount], c.resolve)).toEqual({
+      kind: "all",
+    });
+  });
+});

@@ -159,6 +159,16 @@ describe("buildRootFilter", () => {
     expect(buildRootFilter(panels, "a", resolve)).toBeUndefined();
   });
 
+  it("lets a panel in count view filter nobody, and still receive the others'", () => {
+    const counted = {
+      ...chart("a", ["status"], ["Active"]),
+      view: "count",
+    } as IDashboardPanel;
+    const panels = [counted, chart("b", ["design"], ["Longitudinal"])];
+    expect(buildRootFilter(panels, "b", resolve)).toBeUndefined();
+    expect(buildRootFilter(panels, "a", resolve)).toEqual(longitudinal);
+  });
+
   it("leaves out the panel's own selection", () => {
     const panels = [
       chart("a", ["status"], ["Active"]),

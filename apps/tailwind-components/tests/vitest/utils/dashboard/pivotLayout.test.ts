@@ -65,13 +65,17 @@ describe("layoutRows", () => {
       row("B", 0, { open: true }),
       row("b1", 1, { open: true }),
       row("b1x", 2),
+      row("b1y", 2),
+      row("b2", 1),
     ];
     expect(shape(three, 3)).toEqual([
       ["A:label:3x1", "a1:label:1x2"],
       ["more:control:1x2"],
       ["A:total:1x2"],
-      ["B:label:3x1", "b1:label:2x1", "b1x:label:1x1"],
+      ["B:label:5x1", "b1:label:3x1", "b1x:label:1x1"],
+      ["b1y:label:1x1"],
       ["b1:total:1x1"],
+      ["b2:label:1x2"],
       ["B:total:1x2"],
     ]);
   });
@@ -87,18 +91,25 @@ describe("layoutRows", () => {
       row("A", 0, { open: true }),
       row("a1", 1, { cells: [null] }),
       row("a2", 1),
+      row("a3", 1),
       row("B", 0, { cells: [null] }),
     ];
     expect(shape(empty, 2, true)).toEqual([
-      ["A:label:2x1", "a2:label:1x1"],
+      ["A:label:3x1", "a2:label:1x1"],
+      ["a3:label:1x1"],
       ["A:total:1x1"],
     ]);
   });
 
   it("keeps a parent whose own cells are empty while a sub-row is not", () => {
-    const only = [row("A", 0, { open: true, cells: [null] }), row("a1", 1)];
+    const only = [
+      row("A", 0, { open: true, cells: [null] }),
+      row("a1", 1),
+      row("a2", 1),
+    ];
     expect(shape(only, 2, true)).toEqual([
-      ["A:label:2x1", "a1:label:1x1"],
+      ["A:label:3x1", "a1:label:1x1"],
+      ["a2:label:1x1"],
       ["A:total:1x1"],
     ]);
   });
@@ -149,6 +160,61 @@ describe("layoutRows without subtotals", () => {
     ];
     expect(shape(empty, 2, true, true)).toEqual([
       ["B:label:1x1", "b1:label:1x1"],
+    ]);
+  });
+});
+
+describe("layoutRows with a block of one visible row", () => {
+  it("shows no Total for a block of one row, keeps the Total of a block of two, and the spans follow", () => {
+    const rows = [
+      row("A", 0, { open: true }),
+      row("a1", 1),
+      row("B", 0, { open: true }),
+      row("b1", 1),
+      row("b2", 1),
+    ];
+    expect(shape(rows, 2)).toEqual([
+      ["A:label:1x1", "a1:label:1x1"],
+      ["B:label:3x1", "b1:label:1x1"],
+      ["b2:label:1x1"],
+      ["B:total:1x1"],
+    ]);
+  });
+
+  it("keeps the Total when a Show more row sits in the block, because more rows exist", () => {
+    const rows = [
+      row("A", 0, { open: true }),
+      row("a1", 1),
+      control("more", 1),
+    ];
+    expect(shape(rows, 2)).toEqual([
+      ["A:label:3x1", "a1:label:1x1"],
+      ["more:control:1x1"],
+      ["A:total:1x1"],
+    ]);
+  });
+
+  it("counts rows after hide-empty, so a block left with one row loses its Total", () => {
+    const rows = [
+      row("A", 0, { open: true }),
+      row("a1", 1),
+      row("a2", 1, { cells: [null] }),
+    ];
+    expect(shape(rows, 2, false)).toHaveLength(3);
+    expect(shape(rows, 2, true)).toEqual([["A:label:1x1", "a1:label:1x1"]]);
+  });
+
+  it("skips the Total of an outer level whose only child is itself a block", () => {
+    const rows = [
+      row("A", 0, { open: true }),
+      row("a1", 1, { open: true }),
+      row("x", 2),
+      row("y", 2),
+    ];
+    expect(shape(rows, 3)).toEqual([
+      ["A:label:3x1", "a1:label:3x1", "x:label:1x1"],
+      ["y:label:1x1"],
+      ["a1:total:1x1"],
     ]);
   });
 });

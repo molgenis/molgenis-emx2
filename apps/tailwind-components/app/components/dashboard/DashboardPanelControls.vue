@@ -2,10 +2,10 @@
 import { useEventListener } from "@vueuse/core";
 import { computed, nextTick, ref, useId, useTemplateRef } from "vue";
 import type { IDashboardPanel } from "../../../types/dashboard";
-import { canBeChart } from "../../utils/dashboard/panel";
+import { canBeChart, isCountView } from "../../utils/dashboard/panel";
 import BaseIcon from "../BaseIcon.vue";
 
-export type PanelView = "chart" | "table";
+export type PanelView = "chart" | "table" | "count";
 
 interface IDashboardPanelControls {
   panel: IDashboardPanel;
@@ -37,12 +37,29 @@ const menuElement = useTemplateRef<HTMLElement>("menuElement");
 const menu = ref<{ top: string; right: string } | null>(null);
 
 const viewable = computed(() => props.panel.kind !== "count");
-const table = computed(() => props.panel.kind === "pivot");
+const current = computed<PanelView>(() =>
+  isCountView(props.panel)
+    ? "count"
+    : props.panel.kind === "pivot"
+    ? "table"
+    : "chart"
+);
+const views = computed(() =>
+  (["chart", "table", "count"] as const).filter(
+    (view) => view !== current.value
+  )
+);
 const chartAllowed = computed(
   () => props.panel.kind !== "pivot" || canBeChart(props.panel)
 );
+const tableView = computed(
+  () => props.panel.kind === "pivot" && current.value === "table"
+);
 const subtotalsAvailable = computed(
-  () => props.panel.kind === "pivot" && props.panel.rows.length >= 2
+  () =>
+    props.panel.kind === "pivot" &&
+    tableView.value &&
+    props.panel.rows.length >= 2
 );
 const subtotalsOn = computed(
   () => props.panel.kind !== "pivot" || props.panel.hideSubtotals !== true
@@ -51,9 +68,9 @@ const hideEmptyOn = computed(
   () => props.panel.kind === "pivot" && props.panel.hideEmpty === true
 );
 
-function chooseView() {
-  if (table.value && !chartAllowed.value) return;
-  choose(() => emit("view", table.value ? "chart" : "table"));
+function chooseView(view: PanelView) {
+  if (view === "chart" && !chartAllowed.value) return;
+  choose(() => emit("view", view));
 }
 
 const items = () =>
@@ -152,21 +169,27 @@ useEventListener(document, "pointerdown", (event: PointerEvent) => {
     >
       <template v-if="viewable">
         <button
+          v-for="view in views"
+          :key="view"
           type="button"
           role="menuitem"
-          data-menu="view"
-          :aria-disabled="table && !chartAllowed ? 'true' : undefined"
-          :aria-describedby="table && !chartAllowed ? reasonId : undefined"
+          :data-menu="`view-${view}`"
+          :aria-disabled="
+            view === 'chart' && !chartAllowed ? 'true' : undefined
+          "
+          :aria-describedby="
+            view === 'chart' && !chartAllowed ? reasonId : undefined
+          "
           class="block w-full px-4 py-2 text-left text-heading-sm hover:bg-hover focus:bg-hover"
           :class="{
             'cursor-not-allowed text-button-text-disabled':
-              table && !chartAllowed,
+              view === 'chart' && !chartAllowed,
           }"
-          @click="chooseView"
+          @click="chooseView(view)"
         >
-          {{ table ? "Show as chart" : "Show as table" }}
+          Show as {{ view }}
           <span
-            v-if="table && !chartAllowed"
+            v-if="view === 'chart' && !chartAllowed"
             :id="reasonId"
             data-chart-reason
             class="block text-body-xs"
@@ -186,7 +209,7 @@ useEventListener(document, "pointerdown", (event: PointerEvent) => {
         {{ subtotalsOn ? "Hide subtotals" : "Show subtotals" }}
       </button>
       <button
-        v-if="panel.kind === 'pivot'"
+        v-if="tableView"
         type="button"
         role="menuitemcheckbox"
         data-menu="hide-empty"

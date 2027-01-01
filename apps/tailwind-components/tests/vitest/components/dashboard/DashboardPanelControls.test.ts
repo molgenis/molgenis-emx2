@@ -70,9 +70,10 @@ describe("the view item", () => {
     const wrapper = mountControls(chart);
     await toggle(wrapper).trigger("click");
     const menu = document.querySelector('[role="menu"]')!;
-    expect(menu.children[0]!.getAttribute("data-menu")).toBe("view");
-    expect(menu.children[1]!.getAttribute("role")).toBe("separator");
-    expect(texts()[0]).toBe("Show as table");
+    expect(menu.children[0]!.getAttribute("data-menu")).toBe("view-table");
+    expect(menu.children[1]!.getAttribute("data-menu")).toBe("view-count");
+    expect(menu.children[2]!.getAttribute("role")).toBe("separator");
+    expect(texts().slice(0, 2)).toEqual(["Show as table", "Show as count"]);
     itemNamed("Show as table").click();
     expect(wrapper.emitted("view")).toEqual([["table"]]);
   });
@@ -95,7 +96,9 @@ describe("the view item", () => {
     async (_, panel) => {
       const wrapper = mountControls(panel);
       await toggle(wrapper).trigger("click");
-      const item = document.querySelector<HTMLElement>('[data-menu="view"]')!;
+      const item = document.querySelector<HTMLElement>(
+        '[data-menu="view-chart"]'
+      )!;
       expect(item.textContent).toContain("Show as chart");
       expect(item.getAttribute("aria-disabled")).toBe("true");
       expect(item.hasAttribute("disabled")).toBe(false);
@@ -107,6 +110,55 @@ describe("the view item", () => {
       expect(document.querySelector('[role="menu"]')).not.toBeNull();
     }
   );
+
+  it("offers the views that are not current, and asks for the one picked", async () => {
+    const counted = { ...chart, view: "count" } as IDashboardPanel;
+    const wrapper = mountControls(counted);
+    await toggle(wrapper).trigger("click");
+    expect(texts().slice(0, 2)).toEqual(["Show as chart", "Show as table"]);
+    itemNamed("Show as table").click();
+    expect(wrapper.emitted("view")).toEqual([["table"]]);
+  });
+
+  it("offers Show as count on a table, and asks for it", async () => {
+    const wrapper = mountControls(table());
+    await toggle(wrapper).trigger("click");
+    expect(texts().slice(0, 2)).toEqual(["Show as chart", "Show as count"]);
+    itemNamed("Show as count").click();
+    expect(wrapper.emitted("view")).toEqual([["count"]]);
+  });
+
+  it("applies the same disabled rule to Show as chart from the count view of a table with two levels", async () => {
+    const counted = table({
+      rows: [{ path: ["a"] }, { path: ["b"] }],
+      view: "count",
+    });
+    const wrapper = mountControls(counted);
+    await toggle(wrapper).trigger("click");
+    expect(texts().slice(0, 2)).toEqual([
+      expect.stringContaining("Show as chart"),
+      "Show as table",
+    ]);
+    const item = document.querySelector<HTMLElement>(
+      '[data-menu="view-chart"]'
+    )!;
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+    item.click();
+    expect(wrapper.emitted("view")).toBeUndefined();
+  });
+
+  it("drops the subtotals and hide-empty items in the count view", async () => {
+    const wrapper = mountControls(
+      table({ rows: [{ path: ["a"] }, { path: ["b"] }], view: "count" })
+    );
+    await toggle(wrapper).trigger("click");
+    expect(menuItems().map((item) => item.getAttribute("data-menu"))).toEqual([
+      "view-chart",
+      "view-table",
+      "show-query",
+      "remove",
+    ]);
+  });
 
   it("has no view item on a count tile, and no menu on a panel that did not load", () => {
     const wrapper = mountControls(chart, false);
@@ -147,6 +199,7 @@ describe("the panel menu", () => {
     await toggle(wrapper).trigger("click");
     expect(menuItems().map((item) => item.textContent?.trim())).toEqual([
       "Show as table",
+      "Show as count",
       "Show query",
       "Remove panel",
     ]);
@@ -157,6 +210,7 @@ describe("the panel menu", () => {
     await toggle(wrapper).trigger("click");
     expect(menuItems().map((item) => item.textContent?.trim())).toEqual([
       "Show as chart",
+      "Show as count",
       "Hide empty rows and columns",
       "Show query",
       "Remove panel",
@@ -169,7 +223,8 @@ describe("the panel menu", () => {
     );
     await toggle(wrapper).trigger("click");
     expect(menuItems().map((item) => item.getAttribute("data-menu"))).toEqual([
-      "view",
+      "view-chart",
+      "view-count",
       "subtotals",
       "hide-empty",
       "show-query",

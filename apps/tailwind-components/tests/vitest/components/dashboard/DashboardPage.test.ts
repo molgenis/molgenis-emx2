@@ -824,10 +824,14 @@ describe("editing a panel in place", () => {
     await openMenu(wrapper, id);
     await click(menuItem(name));
   };
-  const viewItem = async (wrapper: VueWrapper, id: string) => {
+  const viewItem = async (
+    wrapper: VueWrapper,
+    id: string,
+    name: "chart" | "table" = "chart"
+  ) => {
     await openMenu(wrapper, id);
     return document.querySelector<HTMLElement>(
-      '[role="menu"] [data-menu="view"]'
+      `[role="menu"] [data-menu="view-${name}"]`
     )!;
   };
   const closeMenu = async () => {
@@ -948,8 +952,9 @@ describe("editing a panel in place", () => {
       await settle();
       await openMenu(wrapper, "p2");
       const menu = document.querySelector('[role="menu"]')!;
-      expect(menu.children[0]!.getAttribute("data-menu")).toBe("view");
-      expect(menu.children[1]!.getAttribute("role")).toBe("separator");
+      expect(menu.children[0]!.getAttribute("data-menu")).toBe("view-chart");
+      expect(menu.children[1]!.getAttribute("data-menu")).toBe("view-count");
+      expect(menu.children[2]!.getAttribute("role")).toBe("separator");
     });
 
     it("disables Show as chart on a table with more than one dimension, says why, and changes nothing when it is pressed", async () => {
@@ -969,11 +974,86 @@ describe("editing a panel in place", () => {
     it("is a button in the menu, so the keyboard reaches and presses it", async () => {
       const wrapper = mountPage([chart()]);
       await settle();
-      const item = await viewItem(wrapper, "p1");
+      const item = await viewItem(wrapper, "p1", "table");
       expect(item.tagName).toBe("BUTTON");
       expect(item.hasAttribute("tabindex")).toBe(false);
       await click(item);
       expect(lastPanels(wrapper)[0]).toMatchObject({ kind: "pivot" });
+    });
+  });
+
+  describe("the count view", () => {
+    const tileOf = (wrapper: VueWrapper, id: string) =>
+      wrapper.get(`[data-panel-id="${id}"]`);
+
+    it("shows a chart as one number, the count of root rows, linked to the root table, and brings the chart back unchanged", async () => {
+      const original = chart({ selected: ["Active"] });
+      const wrapper = mountPage([original, pivot()]);
+      await settle();
+      await switchTo(wrapper, "p1", "Show as count");
+      expect(lastPanels(wrapper)[0]).toEqual({ ...original, view: "count" });
+      const box = tileOf(wrapper, "p1");
+      expect(box.find("g[data-group]").exists()).toBe(false);
+      expect(box.get("h3").text()).toBe("Collections");
+      expect(box.get("a").text()).toContain("60");
+      expect(box.get("a").attributes("href")).toBe("/demo/Collections");
+      await switchTo(wrapper, "p1", "Show as chart");
+      expect(lastPanels(wrapper)[0]).toEqual(original);
+      expect(tileOf(wrapper, "p1").find("g[data-group]").exists()).toBe(true);
+    });
+
+    it("shows a table as a count and back with its levels, column, selection and options", async () => {
+      const original = pivot({
+        hideEmpty: true,
+        hideSubtotals: true,
+        selected: { rows: ["Longitudinal"], columns: [] },
+      });
+      const wrapper = mountPage([original]);
+      await settle();
+      await switchTo(wrapper, "p2", "Show as count");
+      expect(lastPanels(wrapper)[0]).toEqual({ ...original, view: "count" });
+      expect(tileOf(wrapper, "p2").find("table").exists()).toBe(false);
+      await switchTo(wrapper, "p2", "Show as table");
+      expect(lastPanels(wrapper)[0]).toEqual(original);
+      expect(tileOf(wrapper, "p2").find("table").exists()).toBe(true);
+    });
+
+    it("follows the selections of the other panels, and does not filter them with its own", async () => {
+      const wrapper = mountPage([
+        chart({ selected: ["Active"], view: "count" }),
+        pivot({ id: "p2", columns: undefined }),
+      ]);
+      await settle();
+      expect(chips(wrapper)).toEqual([]);
+      expect(tileOf(wrapper, "p1").get("a").text()).toContain("60");
+      const selectable = wrapper.findAll(
+        '[data-panel-id="p2"] tbody th button[aria-pressed]'
+      );
+      await click(selectable[0]!.element);
+      expect(chips(wrapper)).toHaveLength(1);
+      expect(tileOf(wrapper, "p1").get("a").text()).not.toContain("60");
+    });
+
+    it("leaves only the other views, Show query and Remove in the menu of a table in count view", async () => {
+      const wrapper = mountPage([
+        pivot({
+          rows: [{ path: ["design"] }, { path: ["status"] }],
+          hideEmpty: true,
+          selected: { rows: ["Longitudinal"], columns: [] },
+          view: "count",
+        }),
+      ]);
+      await settle();
+      await openMenu(wrapper, "p2");
+      const names = [
+        ...document.querySelectorAll('[role="menu"] [role^="menuitem"]'),
+      ].map((item) => item.getAttribute("data-menu"));
+      expect(names).toEqual([
+        "view-chart",
+        "view-table",
+        "show-query",
+        "remove",
+      ]);
     });
   });
 

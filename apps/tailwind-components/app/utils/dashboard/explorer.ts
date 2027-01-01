@@ -1,3 +1,4 @@
+import { isCountView } from "./panel";
 import {
   andFilters,
   type GroupByFilter,
@@ -25,7 +26,7 @@ export function explorerLink(
   const params: Record<string, string> = {};
   const filters: GroupByFilter[] = [];
   for (const panel of panels) {
-    if (panel.kind === "count") continue;
+    if (panel.kind === "count" || isCountView(panel)) continue;
     if (panel.kind === "pivot") {
       const { rows, columns } = panel.selected;
       if (rows.length + columns.length > 0) return { kind: "inexpressible" };

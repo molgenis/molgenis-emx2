@@ -17,6 +17,9 @@ export function panelDimensions(panel: IDashboardPanel): IDashboardDimension[] {
     : [...panel.rows, ...(panel.columns ? [panel.columns] : [])];
 }
 
+export const isCountView = (panel: IDashboardPanel): boolean =>
+  panel.kind !== "count" && panel.view === "count";
+
 export function newPanel(
   id: string,
   kind: IDashboardPanel["kind"],
@@ -178,7 +181,7 @@ function isPanel(value: unknown): value is IDashboardPanel {
   if (value.kind === "chart") {
     return (
       isDimension(value.dimension) &&
-      value.view === "chart" &&
+      (value.view === "chart" || value.view === "count") &&
       isIds(value.selected)
     );
   }
@@ -193,6 +196,7 @@ function isPanel(value: unknown): value is IDashboardPanel {
     Array.isArray(value.rows) &&
     value.rows.every(isDimension) &&
     (value.columns === undefined || isDimension(value.columns)) &&
+    (value.view === undefined || value.view === "count") &&
     (value.hideEmpty === undefined || typeof value.hideEmpty === "boolean") &&
     (value.hideSubtotals === undefined ||
       typeof value.hideSubtotals === "boolean") &&

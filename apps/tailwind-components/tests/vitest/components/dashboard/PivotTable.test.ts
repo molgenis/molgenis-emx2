@@ -255,6 +255,7 @@ describe("one column per row level", () => {
       rows: [
         row("A", ["5", null], { open: true }),
         row("A1", ["2", null], { depth: 1 }),
+        row("A2", ["3", null], { depth: 1 }),
         row("B", ["1", null], { open: false }),
         row("C", ["3", null]),
       ],
@@ -270,22 +271,22 @@ describe("one column per row level", () => {
   it("spans a parent over its sub-rows and its Total row, and gives it the parent's own counts", () => {
     const rows = mountLevels().findAll("tbody tr");
     const spanning = rows[0]!.findAll("th");
-    expect(spanning[0]!.attributes("rowspan")).toBe("2");
+    expect(spanning[0]!.attributes("rowspan")).toBe("3");
     expect(spanning[0]!.text()).toContain("A");
     expect(spanning[1]!.text()).toBe("A1");
-    expect(rows[1]!.find("th").text()).toBe("Total");
-    expect(rows[1]!.find("td").text()).toBe("5");
+    expect(rows[2]!.find("th").text()).toBe("Total");
+    expect(rows[2]!.find("td").text()).toBe("5");
   });
 
   it("keeps only the Total row of a closed parent, and lets a leaf span the levels", () => {
     const rows = mountLevels().findAll("tbody tr");
-    expect(rows[2]!.findAll("th").map((th) => th.text())).toEqual([
+    expect(rows[3]!.findAll("th").map((th) => th.text())).toEqual([
       expect.stringContaining("B"),
       "Total",
     ]);
-    expect(rows[3]!.find("th").attributes("colspan")).toBe("2");
     expect(rows[4]!.find("th").attributes("colspan")).toBe("2");
-    expect(rows[4]!.find("th").text()).toBe("Total");
+    expect(rows[5]!.find("th").attributes("colspan")).toBe("2");
+    expect(rows[5]!.find("th").text()).toBe("Total");
   });
 });
 
@@ -374,6 +375,7 @@ describe("subtotals", () => {
   const nestedRows = [
     row("A", ["1", null], { open: true }),
     row("a1", ["1", null], { depth: 1 }),
+    row("a2", ["1", null], { depth: 1 }),
     row("B", ["2", null]),
   ];
 
@@ -384,6 +386,6 @@ describe("subtotals", () => {
     expect(totals()).toHaveLength(1);
     await wrapper.setProps({ hideSubtotals: true });
     expect(totals()).toHaveLength(0);
-    expect(wrapper.findAll("tbody tr")).toHaveLength(2);
+    expect(wrapper.findAll("tbody tr")).toHaveLength(3);
   });
 });

@@ -1,3 +1,4 @@
+import { isCountView } from "./panel";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import { isListColumn } from "./dimension";
 import {
@@ -105,7 +106,7 @@ function selectionFilter(
   panel: IDashboardPanel,
   resolve: ResolveDimension
 ): GroupByFilter | undefined {
-  if (panel.kind === "count") return undefined;
+  if (panel.kind === "count" || isCountView(panel)) return undefined;
   if (panel.kind === "chart") {
     const columns = resolve(panel.dimension);
     return combine(

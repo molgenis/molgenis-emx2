@@ -323,6 +323,8 @@ describe("withoutLevel and withoutColumn", () => {
 });
 
 describe("hideSubtotals", () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it("parses as an optional boolean, and an old pivot without it keeps parsing", () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(parsePanels([{ ...pivot, hideSubtotals: true }])).toEqual([
@@ -339,5 +341,42 @@ describe("hideSubtotals", () => {
     expect(
       withoutLevel({ ...table, rows: [table.rows[0]!] }, 0).hideSubtotals
     ).toBe(true);
+  });
+});
+
+describe("the count view", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("parses on a chart and a table, and an old panel without it keeps parsing", () => {
+    expect(parsePanels([{ ...chart, view: "count" }])).toEqual([
+      { ...chart, view: "count" },
+    ]);
+    expect(parsePanels([{ ...pivot, view: "count" }])).toEqual([
+      { ...pivot, view: "count" },
+    ]);
+    expect(parsePanels([pivot])[0]).not.toHaveProperty("view");
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(
+      parsePanels([
+        { ...pivot, view: "chart" },
+        { ...chart, view: "other" },
+      ])
+    ).toEqual([]);
+    expect(errors).toHaveBeenCalledTimes(2);
+  });
+
+  it("stays on the table when a level goes, and the chart made from it is a chart again", () => {
+    const table = {
+      ...pivot,
+      rows: [pivot.rows[0]!, pivot.rows[1]!],
+      view: "count",
+    } as Parameters<typeof withoutLevel>[0];
+    expect(withoutLevel(table, 1)).toHaveProperty("view", "count");
+    const single = {
+      ...table,
+      rows: [table.rows[0]!],
+      columns: undefined,
+    } as Parameters<typeof asChart>[0];
+    expect(asChart(single)).toHaveProperty("view", "chart");
   });
 });
