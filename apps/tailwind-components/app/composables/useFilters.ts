@@ -275,21 +275,8 @@ export function useFilters(
       const refTableId = col?.refTableId ?? null;
       const refSchemaId = col?.refSchemaId ?? null;
       const refLabel = col?.refLabel ?? col?.refLabelDefault ?? null;
-      let fetchFailed = false;
-      const signalledFetcher = async (
-        sId: string,
-        query: string,
-        variables: any
-      ): Promise<any> => {
-        try {
-          return await fetchGraphql(sId, query, variables, {
-            signal: controller.signal,
-          });
-        } catch (e: any) {
-          if (!controller.signal.aborted) fetchFailed = true;
-          throw e;
-        }
-      };
+      const signalledFetcher = (sId: string, query: string, variables: any) =>
+        fetchGraphql(sId, query, variables, { signal: controller.signal });
 
       const facetHasSelection = !useBase && filterStates.value.has(columnId);
       const allFacetsFilter = buildGraphQLFilter(
@@ -315,32 +302,26 @@ export function useFilters(
 
       if (controller.signal.aborted) return;
 
-      if (fetchFailed) {
-        countErrors.value = new Set(countErrors.value).add(columnId);
-      } else {
-        const { options: results, saturated } = result;
+      const { options: results, saturated } = result;
 
-        const newSaturated = new Map(saturatedMap.value);
-        newSaturated.set(columnId, saturated);
-        saturatedMap.value = newSaturated;
+      const newSaturated = new Map(saturatedMap.value);
+      newSaturated.set(columnId, saturated);
+      saturatedMap.value = newSaturated;
 
-        const baseForMerge = useBase
-          ? undefined
-          : baseCounts.value.get(columnId);
-        let merged = results;
-        if (baseForMerge && baseForMerge.length > 0) {
-          merged = mergeWithBaseCounts(baseForMerge, results);
-        }
+      const baseForMerge = useBase ? undefined : baseCounts.value.get(columnId);
+      let merged = results;
+      if (baseForMerge && baseForMerge.length > 0) {
+        merged = mergeWithBaseCounts(baseForMerge, results);
+      }
 
-        const newCounts = new Map(countsMap.value);
-        newCounts.set(columnId, merged);
-        countsMap.value = newCounts;
+      const newCounts = new Map(countsMap.value);
+      newCounts.set(columnId, merged);
+      countsMap.value = newCounts;
 
-        if (useBase) {
-          const newBase = new Map(baseCounts.value);
-          newBase.set(columnId, results);
-          baseCounts.value = newBase;
-        }
+      if (useBase) {
+        const newBase = new Map(baseCounts.value);
+        newBase.set(columnId, results);
+        baseCounts.value = newBase;
       }
     } catch (err: any) {
       if (!controller.signal.aborted) {

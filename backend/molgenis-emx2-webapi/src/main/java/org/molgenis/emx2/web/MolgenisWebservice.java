@@ -165,6 +165,13 @@ public class MolgenisWebservice {
           ctx.status(400);
           ctx.json(molgenisExceptionToJson(e));
         });
+    app.exception(
+        ServerBusyException.class,
+        (e, ctx) -> {
+          logger.warn(e.getMessage());
+          ctx.status(503);
+          ctx.json(molgenisExceptionToJson(e));
+        });
 
     // handling of Javalin exceptions
     // Override default behavior for more consistency with EMX2 exceptions.

@@ -10,7 +10,7 @@ export interface IClient {
   newClient: (schemaId?: string, externalAxios?: Axios) => INewClient;
 }
 
-export type AggFunction = "count" | "_sum";
+export type AggFunction = "_count" | "_sum";
 
 export interface INewClient {
   insertDataRow: (

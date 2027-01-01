@@ -529,6 +529,37 @@ Example:
 | person    | lastName   |      | 2   | true     |          |                          |
 | person    | mother     | ref  |     |          | Person   | ${firstName} ${lastName} |
 
+## Grouped count settings
+
+A [grouped count](dev_graphql.md#grouped-counts) gives the number of rows per group. Two settings prepare a model for it.
+
+### groupBreaks
+
+On a number, date, datetime or period column, 'groupBreaks' gives the values where a new group starts, so that you count per range. Without it, there is one group per number, on the base table only, and one group per year for a date. A query can also choose its own ranges, with [`breaks`](dev_graphql.md#bins-and-ontology-levels). With a role below **viewer**, each of those `breaks` must also be a break of 'groupBreaks'.
+
+- Breaks for a number: `18,65` gives the groups under 18, 18 to 65, and 65 and over.
+- Breaks for a date or datetime: `2000-01-01,2010-01-01`.
+- A period for a date or datetime: `5 years`.
+- Breaks for a period: `P0Y,P18Y,P65Y`. A period counts in the whole years of its years and months, without its days. So 39 years, 11 months and 30 days is 39, 23 months is 1, and 7300 days is 0. A break with months or days gives an error. Without 'groupBreaks', `_groupBy` groups by a period only when the query gives `breaks`.
+
+With 'groupBreaks', a grouped count never shows the exact value of the column, but the range. On an array of dates, each date falls in its own group, and a row counts once per group.
+
+As with every column property, a save or an import that leaves out 'groupBreaks' clears it. When the breaks do not fit the type of the column, the save gives an error. In the API and the schema editor, 'groupBreaks' is a list: `["18", "65"]` or `["5 years"]`.
+
+| tableName | columnName | columnType | groupBreaks   |
+|-----------|------------|------------|---------------|
+| Patients  | age        | int        | 18,65         |
+| Patients  | diagnosed  | date       | 5 years       |
+| Patients  | ageAtDeath | period     | P0Y,P18Y,P65Y |
+
+### indexes
+
+On a table row (columnName empty), 'indexes' declares indexes that make a grouped count over a large table faster. Separate entries with `;`. In the API and the schema editor, 'indexes' is a list with one text per entry: `["instrument,participant"]`. An import or save that leaves out the 'indexes' of a table removes them. Per entry, give the columns that `_groupBy` groups by, in order, then the column that leads one step toward the table that `_groupBy` counts. MOLGENIS creates the indexes when the schema is saved.
+
+| tableName | columnName | indexes                                                         |
+|-----------|------------|-----------------------------------------------------------------|
+| Records   |            | instrument,participant; collection event,instrument,participant |
+
 ## Simple migrations
 
 An advanced use case is if you want to use the molgenis.csv upload for simple migrations such as to rename or drop tables and/or columns in batch.

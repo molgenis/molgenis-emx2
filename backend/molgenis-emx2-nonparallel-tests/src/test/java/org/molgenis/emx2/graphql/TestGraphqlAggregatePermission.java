@@ -55,12 +55,6 @@ public class TestGraphqlAggregatePermission {
     assertDoesNotThrow(() -> execute("{Pet_agg{count}}"));
   }
 
-  @Test
-  public void aggregateShouldNotHaveGroupByGraphql() {
-    assertThrows(MolgenisException.class, () -> execute("{Pet_groupBy{count,tags{name}}}"));
-    assertThrows(MolgenisException.class, () -> execute("{Pet_groupBy{sum{weight},tags{name}}}"));
-  }
-
   private JsonNode execute(String query) throws IOException {
     String result = convertExecutionResultToJson(grapql.executeWithoutSession(query));
     JsonNode node = new ObjectMapper().readTree(result);
