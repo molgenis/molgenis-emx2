@@ -2,6 +2,8 @@ package org.molgenis.emx2.sql;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.molgenis.emx2.Column.column;
+import static org.molgenis.emx2.ColumnType.INT;
+import static org.molgenis.emx2.ColumnType.REF;
 import static org.molgenis.emx2.ColumnType.STRING;
 import static org.molgenis.emx2.Constants.MG_TABLECLASS;
 import static org.molgenis.emx2.Row.row;
@@ -513,35 +515,280 @@ class TestDiamondInheritance {
   }
 
   @Test
-  void addingParentAfterCreationThrows() {
-    String immutableSchema = SCHEMA + "Immutable";
-    db.dropSchemaIfExists(immutableSchema);
-    Schema s = db.createSchema(immutableSchema);
-    try {
-      s.create(
-          table("Root").add(column("id").setType(STRING).setPkey()),
-          table("P1").setInheritNames("Root").add(column("p1Col").setType(STRING)),
-          table("P2").setInheritNames("Root").add(column("p2Col").setType(STRING)),
-          table("Child").setInheritNames("P1").add(column("childCol").setType(STRING)));
+  void parentCanBeAddedButNotRemovedOrSwapped() {
+    Schema s = db.dropCreateSchema(SCHEMA + "AddParent");
+    s.create(
+        table("Root").add(column("id").setPkey()),
+        table("P1").setInheritNames("Root").add(column("p1Col")),
+        table("P2").setInheritNames("Root").add(column("p2Col")),
+        table("P3").setInheritNames("Root"),
+        table("Child").setInheritNames("P1").add(column("childCol")));
+    TableMetadata child = s.getTable("Child").getMetadata();
 
-      SqlTableMetadata childMeta = (SqlTableMetadata) s.getTable("Child").getMetadata();
-      MolgenisException thrown =
-          assertThrows(
-              MolgenisException.class,
-              () -> childMeta.setInheritNames("P1", "P2"),
-              "Adding a parent after table creation must be rejected: extends is immutable");
-      assertTrue(
-          thrown.getMessage().toLowerCase().contains("immutable")
-              || thrown.getMessage().toLowerCase().contains("cannot change"),
-          "Exception must explain extends is immutable, got: " + thrown.getMessage());
+    child.setInheritNames("P2", "P1");
 
-      List<String> parents =
-          db.getSchema(immutableSchema).getTable("Child").getMetadata().getInheritNames();
-      assertEquals(
-          List.of("P1"), parents, "Child must still extend only P1 after the rejected change");
-    } finally {
-      db.dropSchemaIfExists(immutableSchema);
-    }
+    assertEquals(List.of("P1", "P2"), child.getInheritNames());
+    assertEquals(List.of("P1", "P2"), parentsAfterReload(s, "Child"));
+    assertChangeRefused(s, "Child", "P1");
+    assertChangeRefused(s, "Child", "P1", "P3");
+    assertChangeRefused(s, "Child");
+    assertEquals(List.of("P1", "P2"), parentsAfterReload(s, "Child"));
+
+    TableMetadata root = s.getTable("Root").getMetadata();
+    MolgenisException e = assertThrows(MolgenisException.class, () -> root.setInheritNames("P3"));
+    assertTrue(e.getMessage().contains("Cannot set tableExtends"), e.getMessage());
+  }
+
+  @Test
+  void addedParentsGetTheRowsOfTheTableAndItsSubclasses() {
+    Schema s = db.dropCreateSchema(SCHEMA + "AddRows");
+    s.create(
+        table("Root").add(column("id").setPkey()),
+        table("Grandparent").setInheritNames("Root").add(column("gCol")),
+        table("P1").setInheritNames("Root").add(column("p1Col")),
+        table("P2").setInheritNames("Grandparent").add(column("p2Col")),
+        table("Child").setInheritNames("P1"),
+        table("Sub").setInheritNames("Child"));
+    s.getTable("P2").insert(row("id", "own", "p2Col", "kept"));
+    s.getTable("Child").insert(row("id", "child", "p1Col", "a"));
+    s.getTable("Sub").insert(row("id", "sub", "p1Col", "b"));
+
+    s.getTable("Child").getMetadata().setInheritNames("P1", "P2");
+
+    Schema after = db.getSchema(s.getName());
+    assertEquals(List.of("child", "own", "sub"), ids(after, "P2"));
+    assertEquals(List.of("child", "own", "sub"), ids(after, "Grandparent"));
+    assertEquals(List.of("child", "own", "sub"), ids(after, "Root"));
+    assertEquals(List.of("sub"), ids(after, "Sub"));
+    assertEquals("kept", rowById(after, "P2", "own").getString("p2Col"));
+    assertEquals(s.getName() + ".Sub", rowById(after, "Root", "sub").getString(MG_TABLECLASS));
+
+    after.getTable("Sub").save(row("id", "sub", "p1Col", "b", "p2Col", "findme"));
+
+    assertEquals("findme", rowById(after, "P2", "sub").getString("p2Col"));
+    assertTrue(searchJson(after, "Sub", "findme").contains("\"sub\""));
+    assertTrue(searchJson(after, "P2", "findme").contains("\"sub\""));
+  }
+
+  @Test
+  void addedParentGetsRowsWithCompositeAndReferenceKeys() {
+    Schema s = db.dropCreateSchema(SCHEMA + "AddComposite");
+    s.create(
+        table("Site").add(column("name").setPkey()),
+        table("Root")
+            .add(column("site").setType(REF).setRefTable("Site").setPkey())
+            .add(column("code").setPkey()),
+        table("P1").setInheritNames("Root"),
+        table("P2").setInheritNames("Root").add(column("p2Col")),
+        table("Child").setInheritNames("P1"));
+    s.getTable("Site").insert(row("name", "north"), row("name", "south"));
+    s.getTable("Child")
+        .insert(row("site", "north", "code", "1"), row("site", "south", "code", "1"));
+
+    s.getTable("Child").getMetadata().setInheritNames("P1", "P2");
+
+    Schema after = db.getSchema(s.getName());
+    assertEquals(2, after.getTable("P2").retrieveRows().size());
+    after.getTable("Child").save(row("site", "north", "code", "1", "p2Col", "x"));
+    assertEquals(2, after.getTable("P2").retrieveRows().size());
+  }
+
+  @Test
+  void requiredColumnWithoutDefaultRefusedOnlyWhenRowsMustBeAdded() {
+    Schema s = db.dropCreateSchema(SCHEMA + "AddRequired");
+    s.create(
+        table("Root").add(column("id").setPkey()),
+        table("Grandparent").setInheritNames("Root"),
+        table("P1").setInheritNames("Root"),
+        table("P2").setInheritNames("Grandparent").add(column("must").setRequired(true)),
+        table("Child").setInheritNames("P1"),
+        table("Empty").setInheritNames("P1"),
+        table("Below").setInheritNames("P2"),
+        table("Both").setInheritNames("P1", "Below"));
+    s.getTable("Child").insert(row("id", "child"));
+    s.getTable("Both").insert(row("id", "both", "must", "yes"));
+
+    TableMetadata child = s.getTable("Child").getMetadata();
+    MolgenisException e =
+        assertThrows(MolgenisException.class, () -> child.setInheritNames("P1", "P2"));
+
+    assertTrue(e.getMessage().contains("P2.must"), e.getMessage());
+    assertEquals(List.of("P1"), parentsAfterReload(s, "Child"));
+    assertEquals(List.of("both"), ids(db.getSchema(s.getName()), "Grandparent"));
+    assertDoesNotThrow(() -> s.getTable("Empty").getMetadata().setInheritNames("P1", "P2"));
+    assertDoesNotThrow(() -> s.getTable("Both").getMetadata().setInheritNames("P1", "Below", "P2"));
+  }
+
+  @Test
+  void requiredColumnsWithDefaultFillTheAddedRows() {
+    Schema s = db.dropCreateSchema(SCHEMA + "AddDefault");
+    s.create(
+        table("Root").add(column("id").setPkey()),
+        table("P1").setInheritNames("Root"),
+        table("P2")
+            .setInheritNames("Root")
+            .add(column("fixed").setRequired(true).setDefaultValue("abc"))
+            .add(column("computed").setType(INT).setRequired(true).setDefaultValue("=1+1"))
+            .add(column("optional").setDefaultValue("no")),
+        table("Child").setInheritNames("P1"));
+    s.getTable("Child").insert(row("id", "child"));
+
+    s.getTable("Child").getMetadata().setInheritNames("P1", "P2");
+
+    Row result = rowById(db.getSchema(s.getName()), "Child", "child");
+    assertEquals("abc", result.getString("fixed"));
+    assertEquals(2, result.getInteger("computed"));
+    assertNull(result.getString("optional"));
+  }
+
+  @Test
+  void addingParentRefusedWhenItsColumnNameIsTaken() {
+    Schema s = db.dropCreateSchema(SCHEMA + "AddDup");
+    s.create(
+        table("Root").add(column("id").setPkey()),
+        table("P1").setInheritNames("Root").add(column("p1Col")),
+        table("Own").setInheritNames("Root").add(column("own")),
+        table("Below").setInheritNames("Root").add(column("below")),
+        table("Case").setInheritNames("Root").add(column("Own")),
+        table("Child").setInheritNames("P1").add(column("own")),
+        table("Sub").setInheritNames("Child").add(column("below")));
+
+    TableMetadata child = s.getTable("Child").getMetadata();
+    MolgenisException own =
+        assertThrows(MolgenisException.class, () -> child.setInheritNames("P1", "Own"));
+    MolgenisException below =
+        assertThrows(MolgenisException.class, () -> child.setInheritNames("P1", "Below"));
+
+    MolgenisException upperCase =
+        assertThrows(MolgenisException.class, () -> child.setInheritNames("P1", "Case"));
+
+    assertTrue(upperCase.getMessage().contains("differ only in case"), upperCase.getMessage());
+    assertTrue(own.getMessage().contains("'Own.own'"), own.getMessage());
+    assertTrue(below.getMessage().contains("'Below.below'"), below.getMessage());
+    assertEquals(List.of("P1"), parentsAfterReload(s, "Child"));
+  }
+
+  @Test
+  void addingParentFollowsTheRulesOfCreation() {
+    Schema s = db.dropCreateSchema(SCHEMA + "AddRules");
+    s.create(
+        table("Root").add(column("id").setPkey()),
+        table("Other").add(column("id").setPkey()),
+        table("OtherSub").setInheritNames("Other"),
+        table("Grandparent").setInheritNames("Root"),
+        table("P1").setInheritNames("Grandparent"),
+        table("Below").setInheritNames("P1"),
+        table("Module").setTableType(TableType.MODULE).setInheritNames("Root"),
+        table("Module2").setTableType(TableType.MODULE).setInheritNames("Root"));
+
+    assertAddRefused(s, "P1", "Cyclic inheritance", "Grandparent", "Below");
+    assertAddRefused(s, "P1", "multiple roots", "Grandparent", "OtherSub");
+    assertAddRefused(s, "P1", "cannot extend a module", "Grandparent", "Module");
+    assertAddRefused(s, "Module", "exactly one table", "Root", "Module2");
+
+    s.getTable("Below").getMetadata().setInheritNames("P1", "Grandparent");
+    assertEquals(List.of("P1", "Grandparent"), parentsAfterReload(s, "Below"));
+  }
+
+  @Test
+  void migrationAddsNewAndExtendedParentsInOneTransaction() {
+    Schema s = db.dropCreateSchema(SCHEMA + "AddMigrate");
+    s.create(
+        table("Root").add(column("id").setPkey()),
+        table("P1").setInheritNames("Root"),
+        table("P2").setInheritNames("Root"),
+        table("Child").setInheritNames("P1"));
+    s.getTable("Child").insert(row("id", "child"));
+
+    SchemaMetadata refused = new SchemaMetadata();
+    refused.create(
+        table("Root"),
+        table("P1").setInheritNames("Root"),
+        table("New").setInheritNames("Root").add(column("must").setRequired(true)),
+        table("Child").setInheritNames("P1", "New"));
+
+    MolgenisException e = assertThrows(MolgenisException.class, () -> s.migrate(refused));
+
+    assertTrue(e.getMessage().contains("New.must"), e.getMessage());
+    assertFalse(db.getSchema(s.getName()).getTableNames().contains("New"));
+    assertEquals(List.of("P1"), parentsAfterReload(s, "Child"));
+
+    SchemaMetadata accepted = new SchemaMetadata();
+    accepted.create(
+        table("Root"),
+        table("P1").setInheritNames("Root"),
+        table("P2")
+            .setInheritNames("Root")
+            .add(column("p2Col").setRequired(true).setDefaultValue("d")),
+        table("New").setInheritNames("Root").add(column("newCol")),
+        table("Child").setInheritNames("P1", "P2", "New"));
+
+    db.getSchema(s.getName()).migrate(accepted);
+
+    assertEquals(List.of("P1", "P2", "New"), parentsAfterReload(s, "Child"));
+    Row result = rowById(db.getSchema(s.getName()), "Child", "child");
+    assertEquals("d", result.getString("p2Col"));
+    assertEquals(List.of("child"), ids(db.getSchema(s.getName()), "New"));
+  }
+
+  @Test
+  void parentInOtherSchemaCanBeAdded() {
+    String upstreamName = SCHEMA + "AddUpstream";
+    String downstreamName = SCHEMA + "AddDownstream";
+    db.dropSchemaIfExists(downstreamName);
+    Schema upstream = db.dropCreateSchema(upstreamName);
+    upstream.create(
+        table("Base").add(column("id").setPkey()),
+        table("Alpha").setInheritNames("Base"),
+        table("Beta").setInheritNames("Base").add(column("betaCol")));
+    Schema downstream = db.createSchema(downstreamName);
+    downstream.create(table("Child").setImportSchema(upstreamName).setInheritNames("Alpha"));
+    downstream.getTable("Child").insert(row("id", "child"));
+
+    downstream.getTable("Child").getMetadata().setInheritNames("Alpha", "Beta");
+
+    assertEquals(List.of("Alpha", "Beta"), parentsAfterReload(downstream, "Child"));
+    assertEquals(List.of("child"), ids(db.getSchema(upstreamName), "Beta"));
+  }
+
+  private static String searchJson(Schema schema, String tableName, String term) {
+    return schema.getTable(tableName).query().search(term).retrieveJSON();
+  }
+
+  private static List<String> parentsAfterReload(Schema schema, String tableName) {
+    db.clearCache();
+    return db.getSchema(schema.getName()).getTable(tableName).getMetadata().getInheritNames();
+  }
+
+  private static List<String> ids(Schema schema, String tableName) {
+    return schema.getTable(tableName).retrieveRows().stream()
+        .map(r -> r.getString("id"))
+        .sorted()
+        .toList();
+  }
+
+  private static Row rowById(Schema schema, String tableName, String id) {
+    return schema.getTable(tableName).retrieveRows().stream()
+        .filter(r -> id.equals(r.getString("id")))
+        .findFirst()
+        .orElseThrow();
+  }
+
+  private static void assertChangeRefused(Schema schema, String tableName, String... parents) {
+    TableMetadata table = schema.getTable(tableName).getMetadata();
+    MolgenisException e =
+        assertThrows(MolgenisException.class, () -> table.setInheritNames(parents));
+    assertTrue(e.getMessage().contains("Cannot change tableExtends"), e.getMessage());
+  }
+
+  private static void assertAddRefused(
+      Schema schema, String tableName, String reason, String... parents) {
+    List<String> before = parentsAfterReload(schema, tableName);
+    TableMetadata table = db.getSchema(schema.getName()).getTable(tableName).getMetadata();
+    MolgenisException e =
+        assertThrows(MolgenisException.class, () -> table.setInheritNames(parents));
+    assertTrue(e.getMessage().contains(reason), e.getMessage());
+    assertEquals(before, parentsAfterReload(schema, tableName));
   }
 
   @Test
