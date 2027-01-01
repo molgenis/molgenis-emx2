@@ -24,9 +24,7 @@ public final class ProfilesApi {
 
   private static void getProfiles(Context ctx) throws IOException, URISyntaxException {
     if (profilesJson == null) {
-      List<Row> rows =
-          new SchemaFromProfile()
-              .getProfilesFromAllModels(SchemaFromProfile.SHARED_MODELS_DIR, List.of());
+      List<Row> rows = SchemaFromProfile.getRowsFromAllModels(SchemaFromProfile.SHARED_MODELS_DIR);
       SchemaMetadata schema = Emx2.fromRowList(rows);
       profilesJson = JsonUtil.schemaToJson(schema);
     }

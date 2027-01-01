@@ -36,7 +36,7 @@ public final class Emx2 {
   private static final String COMPUTED = "computed";
   private static final String SEMANTICS = "semantics";
   private static final String COLUMN_DISPLAY = "display";
-  private static final String ALLOWED_VALUES = "allowedValues";
+  public static final String ALLOWED_VALUES = "allowedValues";
   private static final String COLUMN_POSITION = "position";
   private static final String TABLE_TYPE = "tableType";
   private static final String PROFILES = "profiles";

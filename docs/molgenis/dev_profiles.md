@@ -14,6 +14,11 @@ For more details on how to use these options, see the Options section below.
 
 Profiles are automatically applied to the shared data models present in [models](https://github.com/molgenis/molgenis-emx2/tree/master/data/_models).
 Profile tags from your profile are matched against the tags present in these models.
+When your tags leave out a table that other tables name, MOLGENIS also leaves out that name:
+
+- In `tableExtends`, a table keeps the parents that your tags select. At least one parent must remain.
+- In `allowedValues` of a `module` or `module_array` column, the modules that your tags select remain. When none remain, MOLGENIS leaves out the column.
+
 Whenever selected columns refer to ontologies, these are automatically drawn from the [ontologies](https://github.com/molgenis/molgenis-emx2/tree/master/data/_ontologies) folder.
 
 It is optional to specify a set of demonstration or specific application data for your profile from the [demodata](https://github.com/molgenis/molgenis-emx2/tree/master/data/_demodata) folder.
