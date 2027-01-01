@@ -20,6 +20,7 @@ async function open(props: Record<string, unknown> = {}) {
   return wrapper;
 }
 
+const panel = () => popper()?.querySelector(".fixed");
 const popper = () => document.querySelector(".v-popper__popper");
 const shown = () =>
   popper()?.classList.contains("v-popper__popper--shown") ?? false;
@@ -66,5 +67,30 @@ describe("SideModal with modal false", () => {
     await new Promise((done) => setTimeout(done, 250));
     await settle();
     expect(shown()).toBe(false);
+  });
+});
+
+describe("SideModal edge and size", () => {
+  it("draws a shadow where it has no dark backdrop, and not otherwise", async () => {
+    await open({ modal: false });
+    expect(panel()?.className).toContain("shadow-no-background-modal");
+    document.body.innerHTML = "";
+    await open();
+    expect(panel()?.className).not.toContain("shadow-no-background-modal");
+  });
+
+  it("takes the full height of the page only with fullHeight", async () => {
+    await open({ fullHeight: true });
+    expect(panel()?.className).toContain("h-[calc(100vh-4rem)]");
+    document.body.innerHTML = "";
+    await open();
+    expect(panel()?.className).not.toContain("h-[calc(100vh-4rem)]");
+  });
+
+  it("keeps the last content row clear of the footer bar", async () => {
+    await open({ includeFooter: true });
+    expect(popper()?.querySelector(".overflow-auto")?.className).toContain(
+      "pb-24"
+    );
   });
 });

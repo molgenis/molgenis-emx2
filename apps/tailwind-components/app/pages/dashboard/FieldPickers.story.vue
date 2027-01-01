@@ -2,7 +2,7 @@
 import { onMounted, ref, watch } from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { NestedColumnMeta } from "../../../types/filters";
-import Button from "../../components/Button.vue";
+import FieldsOpenButton from "../../components/fields/FieldsOpenButton.vue";
 import DashboardFieldsSidebar from "../../components/dashboard/DashboardFieldsSidebar.vue";
 import FilterPicker from "../../components/filter/Picker.vue";
 import InputSelect from "../../components/input/Select.vue";
@@ -130,9 +130,10 @@ watch(tableId, loadColumns);
       <section class="flex flex-col gap-3">
         <h3 class="text-heading-lg">Filter dialogue</h3>
         <div>
-          <Button
-            type="secondary"
-            label="Customize filters"
+          <FieldsOpenButton
+            icon="filter"
+            label="Customize"
+            aria-label="Customize filters"
             :disabled="columns.length === 0"
             @click="pickerOpen = true"
           />

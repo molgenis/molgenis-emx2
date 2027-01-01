@@ -18,6 +18,7 @@ defineEmits<{ close: [] }>();
     :show="show"
     :modal="modal"
     :fullScreen="false"
+    fullHeight
     :includeFooter="!!$slots.footer"
     type="light"
     @close="$emit('close')"

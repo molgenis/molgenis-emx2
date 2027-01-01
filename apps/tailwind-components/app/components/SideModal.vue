@@ -14,6 +14,7 @@ const props = withDefaults(
     includeFooter?: boolean;
     type?: INotificationType;
     modal?: boolean;
+    fullHeight?: boolean;
   }>(),
   {
     show: false,
@@ -23,6 +24,7 @@ const props = withDefaults(
     includeFooter: true,
     type: "info",
     modal: true,
+    fullHeight: false,
   }
 );
 
@@ -84,6 +86,8 @@ const buttonAlignmentSet = {
 };
 const buttonAlignmentClass = buttonAlignmentSet[props.buttonAlignment];
 
+const padded = computed(() => !["success", "error"].includes(props.type));
+
 const bgClass = computed(() => {
   switch (props.type) {
     case "light":
@@ -117,7 +121,11 @@ const bgClass = computed(() => {
     <slot name="button"></slot>
     <template #popper="{ hide }">
       <div
-        :class="`fixed top-8 calc-remaining-max-height overflow-hidden ${bgClass} ${roundedClass} ${fullScreenClass}`"
+        :class="[
+          `fixed top-8 calc-remaining-max-height overflow-hidden ${bgClass} ${roundedClass} ${fullScreenClass}`,
+          { 'h-[calc(100vh-4rem)]': fullHeight },
+          { 'shadow-no-background-modal': !modal },
+        ]"
         :style="modal ? undefined : { pointerEvents: 'auto' }"
       >
         <div>
@@ -136,7 +144,8 @@ const bgClass = computed(() => {
             <div
               class="overflow-auto calc-remaining-max-height"
               :class="{
-                'pb-12': !['success', 'error'].includes(type),
+                'pb-12': padded && !includeFooter,
+                'pb-24': padded && includeFooter,
               }"
             >
               <slot :hide="hide"></slot>
