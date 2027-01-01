@@ -282,17 +282,22 @@ describe("hiding <empty> by default", () => {
     selected: { rows: [], columns: [] },
   } as IDashboardPanel;
 
-  it("asks a panel without showNone for a value on each of its own dimensions, in chart, table and count view", () => {
-    expect(noneFilterOf(chart("a", ["status"], []), resolve)).toEqual({
+  it("asks a panel with hideNone for a value on each of its own dimensions, in chart, table and count view", () => {
+    const hiding = (panel: IDashboardPanel) =>
+      ({ ...panel, hideNone: true } as IDashboardPanel);
+    expect(noneFilterOf(hiding(chart("a", ["status"], [])), resolve)).toEqual({
       status: { _is_null: false },
     });
     expect(
       noneFilterOf(
-        { ...chart("a", ["status"], []), view: "count" } as IDashboardPanel,
+        hiding({
+          ...chart("a", ["status"], []),
+          view: "count",
+        } as IDashboardPanel),
         resolve
       )
     ).toEqual({ status: { _is_null: false } });
-    expect(noneFilterOf(pivot, resolve)).toEqual({
+    expect(noneFilterOf(hiding(pivot), resolve)).toEqual({
       _and: [
         { design: { _is_null: false } },
         { subpopulations: { countries: { _is_null: false } } },
@@ -301,11 +306,8 @@ describe("hiding <empty> by default", () => {
     });
   });
 
-  it("asks nothing of a panel with showNone, and nothing of a count tile", () => {
-    const shown = {
-      ...chart("a", ["status"], []),
-      showNone: true,
-    } as IDashboardPanel;
+  it("asks nothing of a panel without hideNone, and nothing of a count tile", () => {
+    const shown = chart("a", ["status"], []);
     expect(noneFilterOf(shown, resolve)).toBeUndefined();
     expect(hasHiddenNone(shown)).toBe(false);
     const tile = {
@@ -316,6 +318,8 @@ describe("hiding <empty> by default", () => {
     } as IDashboardPanel;
     expect(noneFilterOf(tile, resolve)).toBeUndefined();
     expect(hasHiddenNone(tile)).toBe(false);
-    expect(hasHiddenNone(pivot)).toBe(true);
+    expect(hasHiddenNone({ ...pivot, hideNone: true } as IDashboardPanel)).toBe(
+      true
+    );
   });
 });

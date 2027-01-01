@@ -90,9 +90,11 @@ const mounted: VueWrapper[] = [];
 function mountPanel(
   query: QueryFn,
   props: Record<string, unknown> = {},
-  columnsKey = "status"
+  columnsKey = "status",
+  slots: Record<string, string> = {}
 ) {
   const wrapper = mount(DashboardChartPanel, {
+    slots,
     props: {
       root: "Collections",
       panel: chartPanel(),
@@ -187,7 +189,7 @@ describe("bar labels", () => {
 });
 
 describe("total and title", () => {
-  it("puts the logo behind the chart, but not in the footer", async () => {
+  it("puts the logo out of the way of the chart", async () => {
     const wrapper = mountPanel(statusGroupBy().query);
     await flushPromises();
     const mark = wrapper.get("[data-watermark]");
@@ -199,8 +201,27 @@ describe("total and title", () => {
     expect(
       mark.classes().filter((name) => /^w-\d+\/\d+$|max-w/.test(name))
     ).toEqual([]);
-    expect(wrapper.get(".chart").find("[data-watermark]").exists()).toBe(true);
     expect(wrapper.findAll("[data-watermark]")).toHaveLength(1);
+  });
+
+  it("stacks the chart, then Total with the logo, then the footer", async () => {
+    const wrapper = mountPanel(statusGroupBy().query, {}, "status", {
+      footer: "<p data-foot>note</p>",
+    });
+    await flushPromises();
+    const chart = wrapper.get(".chart").element;
+    const total = wrapper
+      .findAll("p")
+      .find((p) => /^Total: \d+$/.test(p.text()))!.element;
+    const mark = wrapper.get("[data-watermark]").element;
+    const foot = wrapper.get("[data-foot]").element;
+    const follows = (a: Element, b: Element) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(chart.contains(mark)).toBe(false);
+    expect(follows(chart, total)).toBe(true);
+    expect(total.parentElement!.contains(mark)).toBe(true);
+    expect(follows(total, foot)).toBe(true);
+    expect(follows(mark, foot)).toBe(true);
   });
 
   it("shows the root total below the title", async () => {
@@ -798,7 +819,6 @@ describe("dates", () => {
   });
   const datePanel = chartPanel({
     dimension: dimension("collectionStartActual"),
-    showNone: true,
   });
 
   function dateGroupBy() {
@@ -820,11 +840,10 @@ describe("dates", () => {
     return { sent, query };
   }
 
-  it("leaves the year group with no value out unless the panel shows <empty>", async () => {
-    const { showNone: _shown, ...hiding } = datePanel;
+  it("leaves the year group with no value out when the panel hides <empty>", async () => {
     const wrapper = mountPanel(
       dateGroupBy().query,
-      { panel: hiding },
+      { panel: { ...datePanel, hideNone: true } },
       "collectionStartActual"
     );
     await flushPromises();

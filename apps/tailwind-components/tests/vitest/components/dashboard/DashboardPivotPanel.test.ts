@@ -145,8 +145,13 @@ const headName = (th: {
 
 const mounted: VueWrapper[] = [];
 
-function mountPanel(query: QueryFn, props: Record<string, unknown> = {}) {
+function mountPanel(
+  query: QueryFn,
+  props: Record<string, unknown> = {},
+  slots: Record<string, string> = {}
+) {
   const wrapper = mount(DashboardPivotPanel, {
+    slots,
     props: {
       root: "Collections",
       panel: pivotPanel(),
@@ -636,6 +641,23 @@ describe("row levels", () => {
     );
   });
 
+  it("stacks the table, then the logo, then the footer", async () => {
+    const sent: QueryFn = async (text) => sampleQuery(text);
+    const wrapper = mountPanel(
+      sent,
+      { panel: pivotPanel({ rows: levels, columns: undefined }) },
+      { footer: "<p data-foot>note</p>" }
+    );
+    await flushPromises();
+    const table = wrapper.get("table").element;
+    const mark = wrapper.get("[data-watermark]").element;
+    const foot = wrapper.get("[data-foot]").element;
+    const follows = (a: Element, b: Element) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(table, mark)).toBe(true);
+    expect(follows(mark, foot)).toBe(true);
+  });
+
   it("titles the panel with the count of the root table grouped by its levels and column", async () => {
     const { wrapper } = await mountSample({ columns: dimension("countries") });
     expect(wrapper.find("h3").text()).toBe(
@@ -890,15 +912,15 @@ describe("a year row level", () => {
     columns: undefined,
   });
 
-  it("lists the group with no value only when the panel shows <empty>", async () => {
-    const hiding = mountPanel(query, { panel: years });
+  it("lists the group with no value unless the panel hides <empty>", async () => {
+    const showing = mountPanel(query, { panel: years });
+    await flushPromises();
+    expect(showing.text()).toContain("<empty>");
+    const hiding = mountPanel(query, {
+      panel: { ...years, hideNone: true },
+    });
     await flushPromises();
     expect(hiding.text()).toContain("2002");
     expect(hiding.text()).not.toContain("<empty>");
-    const showing = mountPanel(query, {
-      panel: { ...years, showNone: true },
-    });
-    await flushPromises();
-    expect(showing.text()).toContain("<empty>");
   });
 });

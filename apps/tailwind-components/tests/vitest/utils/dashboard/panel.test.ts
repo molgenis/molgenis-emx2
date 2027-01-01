@@ -381,40 +381,40 @@ describe("the count view", () => {
   });
 });
 
-describe("showNone", () => {
+describe("hideNone", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("parses as an optional boolean on a chart and a table, and an old panel keeps parsing", () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(
       parsePanels([
-        { ...chart, showNone: true },
-        { ...pivot, showNone: true },
+        { ...chart, hideNone: true },
+        { ...pivot, hideNone: true },
       ])
     ).toEqual([
-      { ...chart, showNone: true },
-      { ...pivot, showNone: true },
+      { ...chart, hideNone: true },
+      { ...pivot, hideNone: true },
     ]);
     expect(
-      parsePanels([chart, pivot]).some((panel) => "showNone" in panel)
+      parsePanels([chart, pivot]).some((panel) => "hideNone" in panel)
     ).toBe(false);
-    expect(parsePanels([{ ...chart, showNone: "yes" }])).toEqual([]);
+    expect(parsePanels([{ ...chart, hideNone: "yes" }])).toEqual([]);
     expect(errors).toHaveBeenCalledTimes(1);
   });
 
   it("stays when a chart becomes a table and back, and when a level goes", () => {
-    const hidden = { ...chart, showNone: true } as Parameters<
+    const hidden = { ...chart, hideNone: true } as Parameters<
       typeof asTable
     >[0];
     const table = asTable(hidden);
-    expect(table).toHaveProperty("showNone", true);
-    expect(asChart(table)).toHaveProperty("showNone", true);
+    expect(table).toHaveProperty("hideNone", true);
+    expect(asChart(table)).toHaveProperty("hideNone", true);
     expect(
       asTable({ ...chart } as Parameters<typeof asTable>[0])
-    ).not.toHaveProperty("showNone");
-    const two = { ...pivot, showNone: true } as Parameters<
+    ).not.toHaveProperty("hideNone");
+    const two = { ...pivot, hideNone: true } as Parameters<
       typeof withoutLevel
     >[0];
-    expect(withoutLevel(two, 1)).toHaveProperty("showNone", true);
+    expect(withoutLevel(two, 1)).toHaveProperty("hideNone", true);
   });
 });

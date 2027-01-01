@@ -23,7 +23,7 @@ const emit = defineEmits<{
   view: [view: PanelView];
   hideEmpty: [on: boolean];
   subtotals: [on: boolean];
-  showNone: [on: boolean];
+  hideNone: [on: boolean];
   showQuery: [];
   remove: [];
 }>();
@@ -67,7 +67,7 @@ const subtotalsOn = computed(
   () => props.panel.kind !== "pivot" || props.panel.hideSubtotals !== true
 );
 const noneHidden = computed(
-  () => props.panel.kind !== "count" && props.panel.showNone !== true
+  () => props.panel.kind !== "count" && props.panel.hideNone === true
 );
 const hideEmptyOn = computed(
   () => props.panel.kind === "pivot" && props.panel.hideEmpty === true
@@ -228,9 +228,9 @@ useEventListener(document, "pointerdown", (event: PointerEvent) => {
         v-if="panel.kind !== 'count'"
         type="button"
         role="menuitem"
-        data-menu="show-none"
+        data-menu="hide-none"
         class="block w-full px-4 py-2 text-left text-heading-sm hover:bg-hover focus:bg-hover"
-        @click="choose(() => emit('showNone', noneHidden))"
+        @click="choose(() => emit('hideNone', !noneHidden))"
       >
         {{ noneHidden ? `Show ${NONE_LABEL}` : `Hide ${NONE_LABEL}` }}
       </button>

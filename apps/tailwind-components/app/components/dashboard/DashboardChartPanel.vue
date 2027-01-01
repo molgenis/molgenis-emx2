@@ -144,7 +144,7 @@ function load() {
         columns: props.columns,
         filter: props.filter,
         order: props.panel.order,
-        dropNone: !props.panel.showNone,
+        dropNone: props.panel.hideNone === true,
       },
       offset.value,
       cache
@@ -288,9 +288,13 @@ const barData = computed(() =>
       <slot name="actions" />
     </header>
 
-    <div class="relative isolate min-h-0 flex-1 flex flex-col">
+    <div
+      class="relative isolate min-h-0 flex flex-col"
+      :class="chartKind === 'pie' ? 'flex-1' : 'flex-initial'"
+    >
       <div
-        class="relative min-h-0 flex-1 flex flex-col overflow-auto"
+        class="relative min-h-0 flex flex-col overflow-auto"
+        :class="chartKind === 'pie' ? 'flex-1' : 'flex-initial'"
         role="region"
         tabindex="0"
         :aria-label="`${title}, content`"
@@ -303,9 +307,12 @@ const barData = computed(() =>
         <template v-else-if="data">
           <div
             ref="chartArea"
-            class="chart relative isolate flex-[1_1_20rem] min-h-24"
+            class="chart relative isolate min-h-24"
+            :class="chartKind === 'pie' ? 'flex-[1_1_20rem]' : 'flex-none'"
+            :style="
+              chartKind === 'pie' ? undefined : { height: `${barsHeight}px` }
+            "
           >
-            <DashboardWatermark />
             <div ref="chartBox" class="absolute inset-0 overflow-auto">
               <div
                 v-if="chartKind === 'pie'"
@@ -369,8 +376,9 @@ const barData = computed(() =>
           </div>
 
           <div
-            class="flex flex-wrap items-baseline gap-x-4 gap-y-1 mt-2 shrink-0"
+            class="relative flex flex-wrap items-baseline gap-x-4 gap-y-1 mt-2 min-h-10 pr-28 shrink-0"
           >
+            <DashboardWatermark />
             <p>Total: {{ data.total }}</p>
             <p v-if="data.axis.whole !== null">
               Within the other {{ data.axis.whole }} of {{ data.total }}

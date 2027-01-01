@@ -309,10 +309,10 @@ function setSubtotals(panel: IDashboardPanel, on: boolean) {
   replace(on ? rest : { ...rest, hideSubtotals: true });
 }
 
-function setShowNone(panel: IDashboardPanel, show: boolean) {
+function setHideNone(panel: IDashboardPanel, hide: boolean) {
   if (panel.kind === "count") return;
-  const { showNone: _was, ...rest } = panel;
-  replace(show ? { ...rest, showNone: true } : rest);
+  const { hideNone: _was, ...rest } = panel;
+  replace(hide ? { ...rest, hideNone: true } : rest);
 }
 
 function setLog(panelId: string, entries: IGroupByLogEntry[]) {
@@ -874,7 +874,7 @@ function hrefOf(panel: CountPanel): string {
             @view="setView(panel, $event)"
             @hideEmpty="setHideEmpty(panel, $event)"
             @subtotals="setSubtotals(panel, $event)"
-            @showNone="setShowNone(panel, $event)"
+            @hideNone="setHideNone(panel, $event)"
             @showQuery="queryFor = panel.id"
             @remove="removePanel(panel.id)"
           />
@@ -975,7 +975,7 @@ function hrefOf(panel: CountPanel): string {
                     :baseFilter="selectionFilters[panel.id]"
                     :filter="filters[panel.id]"
                     :query="query"
-                    @show="setShowNone(panel, true)"
+                    @show="setHideNone(panel, false)"
                   />
                 </template>
               </DashboardChartPanel>
@@ -1003,7 +1003,7 @@ function hrefOf(panel: CountPanel): string {
                     :baseFilter="selectionFilters[panel.id]"
                     :filter="filters[panel.id]"
                     :query="query"
-                    @show="setShowNone(panel, true)"
+                    @show="setHideNone(panel, false)"
                   />
                 </template>
               </DashboardCountPanel>
@@ -1031,7 +1031,7 @@ function hrefOf(panel: CountPanel): string {
                     :baseFilter="selectionFilters[panel.id]"
                     :filter="filters[panel.id]"
                     :query="query"
-                    @show="setShowNone(panel, true)"
+                    @show="setHideNone(panel, false)"
                   />
                 </template>
               </DashboardPivotPanel>

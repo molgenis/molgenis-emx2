@@ -112,7 +112,7 @@ function load() {
         order: props.panel.order,
         offsets: pages.value,
         columnOffset: columnOffset.value,
-        dropNone: !props.panel.showNone,
+        dropNone: props.panel.hideNone === true,
       },
       cache
     );
@@ -349,10 +349,9 @@ watch(
       <slot name="actions" />
     </header>
 
-    <div class="relative isolate min-h-0 flex-1 flex flex-col">
-      <DashboardWatermark v-if="data" />
+    <div class="relative isolate min-h-0 flex-initial flex flex-col">
       <div
-        class="relative min-h-0 flex-1 overflow-auto"
+        class="relative min-h-0 flex-initial overflow-auto"
         role="region"
         tabindex="0"
         :aria-label="`${shownTitle}, content`"
@@ -421,6 +420,9 @@ watch(
             </template>
           </div>
         </template>
+      </div>
+      <div v-if="data" class="relative h-10 shrink-0">
+        <DashboardWatermark />
       </div>
     </div>
     <slot name="footer" />

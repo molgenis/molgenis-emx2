@@ -78,7 +78,7 @@ export function buildRootFilter(
 }
 
 export const hasHiddenNone = (panel: IDashboardPanel): boolean =>
-  panel.kind !== "count" && !panel.showNone;
+  panel.kind !== "count" && panel.hideNone === true;
 
 export const noneFilterOf = (
   panel: IDashboardPanel,

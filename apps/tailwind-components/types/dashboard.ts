@@ -30,7 +30,7 @@ export type IDashboardPanel = { id: string; layout: IDashboardLayout } & (
       kind: "chart";
       dimension: IDashboardDimension;
       view: "chart" | "count";
-      showNone?: boolean;
+      hideNone?: boolean;
       order: DashboardOrder;
       selected: (string | null)[];
     }
@@ -41,7 +41,7 @@ export type IDashboardPanel = { id: string; layout: IDashboardLayout } & (
       hideEmpty?: boolean;
       hideSubtotals?: boolean;
       view?: "count";
-      showNone?: boolean;
+      hideNone?: boolean;
       order: DashboardOrder;
       selected: { rows: (string | null)[]; columns: (string | null)[] };
     }
