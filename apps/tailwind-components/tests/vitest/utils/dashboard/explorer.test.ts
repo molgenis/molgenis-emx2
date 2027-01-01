@@ -14,7 +14,6 @@ const chart = (
   layout: { height: 4, width: 1 },
   dimension: { path },
   view: "chart",
-  order: "count",
   selected,
 });
 
@@ -24,7 +23,6 @@ const pivot = (selected: string[]): IDashboardPanel => ({
   layout: { height: 4, width: 1 },
   rows: [c.dimension("design")],
   columns: c.dimension("countries"),
-  order: "count",
   selected: { rows: selected, columns: [] },
 });
 

@@ -19,7 +19,6 @@ const chart = (
   layout: { height: 4, width: 1 },
   dimension: { path },
   view: "chart",
-  order: "count",
   selected,
 });
 
@@ -214,7 +213,6 @@ describe("buildRootFilter", () => {
       layout: { height: 4, width: 2 },
       rows: [c.dimension("design")],
       columns: c.dimension("countries"),
-      order: "count",
       selected: {
         rows: ["Longitudinal", "Cross-sectional"],
         columns: ["Netherlands", null],
@@ -246,7 +244,6 @@ describe("buildRootFilter", () => {
       kind: "pivot",
       layout: { height: 4, width: 2 },
       rows: [c.dimension("design")],
-      order: "count",
       selected: { rows: ["Longitudinal"], columns: ["Netherlands"] },
     };
     expect(
@@ -260,7 +257,6 @@ describe("buildRootFilter", () => {
       kind: "pivot",
       layout: { height: 4, width: 2 },
       rows: [c.dimension("design")],
-      order: "count",
       selected: { rows: ["Longitudinal"], columns: [] },
     };
     expect(
@@ -277,7 +273,6 @@ describe("hiding <empty> by default", () => {
     layout: { height: 4, width: 2 },
     rows: [c.dimension("design"), c.dimension("subpopulations", "countries")],
     columns: c.dimension("countries"),
-    order: "count",
     selected: { rows: [], columns: [] },
   } as IDashboardPanel;
 

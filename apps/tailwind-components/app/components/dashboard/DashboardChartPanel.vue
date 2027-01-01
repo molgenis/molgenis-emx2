@@ -137,7 +137,7 @@ const barsHeight = computed(() =>
   )
 );
 
-const chartKind = computed(() => chooseChart(props.columns, props.panel.order));
+const chartKind = computed(() => chooseChart(props.columns));
 const chartId = computed(() =>
   `dashboard-chart-${props.panel.id}`.replace(/[^\w-]/g, "")
 );
@@ -155,7 +155,6 @@ function load() {
         root,
         columns: props.columns,
         filter: props.filter,
-        order: props.panel.order,
         dropNone: props.panel.hideNone === true,
       },
       offset.value,
@@ -178,7 +177,6 @@ watchDashboardLoad(
       props.filter,
       props.columns.map((column) => column.id),
       props.root,
-      props.panel.order,
     ]),
   () => offset.value,
   () => {

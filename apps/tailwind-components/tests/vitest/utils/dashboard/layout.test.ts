@@ -11,7 +11,6 @@ const chart = {
   kind: "chart",
   dimension: { path: ["status"] },
   view: "chart",
-  order: "count",
   selected: [],
   layout: { height: 2, width: 3 },
 };
@@ -19,7 +18,6 @@ const pivot = {
   id: "p2",
   kind: "pivot",
   rows: [{ path: ["design"] }],
-  order: "count",
   selected: { rows: [], columns: [] },
   layout: { height: 4, width: 1 },
 };

@@ -1,5 +1,4 @@
 import type { ColumnType, IColumn } from "../../../../metadata-utils/src/types";
-import type { DashboardOrder } from "../../../types/dashboard";
 import { setNestedValue } from "../buildGqlFilter";
 
 export type IGroupByColumn = IColumn & {
@@ -100,16 +99,12 @@ function keyTail(keyIds: string[], hasName: boolean | undefined): string {
 const isOntology = (leaf: IColumn) =>
   leaf.columnType === "ONTOLOGY" || leaf.columnType === "ONTOLOGY_ARRAY";
 
-export function termOrder(leaf: IGroupByColumn, order: DashboardOrder): string {
+export const hasTermOrder = (leaf: IColumn): boolean =>
+  isOntology(leaf) && "hasOrder" in leaf && leaf.hasOrder === true;
+
+export function termOrder(leaf: IGroupByColumn): string {
   const ids = leaf.keyIds ?? ["name"];
-  const byLabel = order !== "count";
-  const lead = !byLabel
-    ? []
-    : isOntology(leaf)
-    ? [...(order === "ontology" && leaf.hasOrder ? ["order"] : []), "label"]
-    : leaf.hasName && !ids.includes("name")
-    ? ["name"]
-    : [];
+  const lead = hasTermOrder(leaf) ? ["order", "label"] : [];
   const fields = [...lead, ...ids];
   return `{${fields.map((id) => `${id}:ASC`).join(",")}}`;
 }
@@ -118,14 +113,12 @@ export function keyValues(keyIds: string[], id: string): unknown[] {
   return keyIds.length > 1 ? JSON.parse(id) : [id];
 }
 
-export function leafTail(leaf: IGroupByColumn, order?: DashboardOrder): string {
+export function leafTail(leaf: IGroupByColumn): string {
   switch (leafKind(leaf)) {
     case "term":
       if (leaf.keyIds) return keyTail(leaf.keyIds, leaf.hasName);
       if (!isOntology(leaf)) return "{name}";
-      return order === "ontology" && leaf.hasOrder
-        ? "{name label order}"
-        : "{name label}";
+      return hasTermOrder(leaf) ? "{name label order}" : "{name label}";
     case "date":
     case "number":
       return "{name label}";

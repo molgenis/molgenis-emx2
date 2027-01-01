@@ -18,7 +18,6 @@ const pivotPanel = (over: Partial<PivotPanel> = {}): PivotPanel => ({
   layout: { height: 4, width: 2 },
   rows: [dimension("design")],
   columns: dimension("countries"),
-  order: "count",
   selected: { rows: [], columns: [] },
   ...over,
 });
@@ -315,48 +314,6 @@ describe("top level", () => {
   });
 });
 
-describe("label order", () => {
-  const labelGroupBy = () =>
-    fakeGroupBy({
-      designs: manyDesigns,
-      total: 105,
-      withValueDesign: 100,
-      withValueCountry: 105,
-    });
-  const labelPanel = () => pivotPanel({ order: "label" });
-
-  it("lists every group in label order with show more, no rest, none last", async () => {
-    const { sent, query } = labelGroupBy();
-    const wrapper = mountPanel(query, { panel: labelPanel() });
-    await flushPromises();
-    const names = () => grid(wrapper).map((row) => row[0]);
-    expect(names()).toEqual([
-      ...letters.slice(0, 10),
-      "<empty>",
-      "Total (groups overlap)",
-    ]);
-    expect(
-      sent.some((text) =>
-        text.includes("orderby:[{design:{label:ASC,name:ASC}}]")
-      )
-    ).toBe(true);
-    expect(sent.some((text) => text.includes("_count:DESC"))).toBe(false);
-    await button(wrapper, "Show more rows").trigger("click");
-    await flushPromises();
-    expect(names()).toEqual([...letters, "<empty>", "Total (groups overlap)"]);
-    expect(wrapper.find("button[data-zoom]").exists()).toBe(false);
-  });
-
-  it("has no order control in its header: the order comes from the panel and is set in the panel settings", async () => {
-    const wrapper = mountPanel(labelGroupBy().query);
-    await flushPromises();
-    expect(wrapper.find("[role=combobox], [role=option]").exists()).toBe(false);
-    expect(
-      [...wrapper.get("header").element.children].map((c) => c.tagName)
-    ).toEqual(["H3"]);
-  });
-});
-
 describe("paging into the rest", () => {
   const zoomGroupBy = () =>
     fakeGroupBy({
@@ -449,12 +406,6 @@ describe("paging into the rest", () => {
     await restarts({ filter: { status: { name: { equals: "X" } } } });
     await zoomRows(wrapper);
     await restarts({ panel: pivotPanel({ rows: [dimension("status")] }) });
-    await restarts({
-      panel: pivotPanel({ rows: [dimension("status")], order: "label" }),
-    });
-    expect(sent.some((t) => t.includes("{status:{label:ASC,name:ASC}}"))).toBe(
-      true
-    );
   });
 
   it("does not highlight the rest when none is selected", async () => {
@@ -717,30 +668,6 @@ describe("row levels", () => {
     under(wrapper, parent)
       .filter((row) => !row.label.startsWith("<empty>") && !row.control)
       .map((row) => row.label.replace(" Show the next 10", ""));
-
-  it("shows more of a level under one parent only, in label order, with no limit in the query, and starts again on a filter change", async () => {
-    const { sent, wrapper } = await mountSample({
-      rows: [dimension("design"), dimension("countries")],
-      order: "label",
-    });
-    expect(groupsUnder(wrapper, "Cohort")).toHaveLength(10);
-    expect(groupsUnder(wrapper, "Case-control")).toHaveLength(9);
-    expect(
-      wrapper.findAll("button").filter((b) => b.text().startsWith("Show more"))
-    ).toHaveLength(1);
-    await button(wrapper, "Show more under Cohort").trigger("click");
-    await flushPromises();
-    expect(groupsUnder(wrapper, "Cohort")).toHaveLength(11);
-    expect(groupsUnder(wrapper, "Case-control")).toHaveLength(9);
-    const level = sent.find(
-      (text) => text.includes("countries") && text.includes("design{name")
-    )!;
-    expect(level).toContain("orderby:[{countries:{label:ASC,name:ASC}}]");
-    expect(level).not.toContain("limit");
-    await wrapper.setProps({ filter: { design: { _is_null: false } } });
-    await flushPromises();
-    expect(groupsUnder(wrapper, "Cohort")).toHaveLength(10);
-  });
 
   it("zooms into the rest under one parent, leaves its siblings, and goes back", async () => {
     const { wrapper } = await mountSample({

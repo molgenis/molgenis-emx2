@@ -1,11 +1,7 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import { BOOL_LABELS } from "../filterUtils";
-import { isBinned, KEY_PREFIX } from "./leaf";
-import type {
-  DashboardOrder,
-  GroupByValue,
-  IGroupByRow,
-} from "../../../types/dashboard";
+import { hasTermOrder, isBinned, KEY_PREFIX } from "./leaf";
+import type { GroupByValue, IGroupByRow } from "../../../types/dashboard";
 
 export type PathKind = "split" | "overlap";
 export type ChartKind = "pie" | "bars" | "valueBars";
@@ -54,13 +50,10 @@ export function classifyPath(columns: IColumn[]): PathKind {
   return columns.some(isListColumn) ? "overlap" : "split";
 }
 
-export function chooseChart(
-  columns: IColumn[],
-  order: DashboardOrder
-): ChartKind {
+export function chooseChart(columns: IColumn[]): ChartKind {
   const leaf = columns[columns.length - 1];
   if (leaf && isBinned(leaf)) return "valueBars";
-  return order === "count" && classifyPath(columns) === "split"
+  return leaf && !hasTermOrder(leaf) && classifyPath(columns) === "split"
     ? "pie"
     : "bars";
 }

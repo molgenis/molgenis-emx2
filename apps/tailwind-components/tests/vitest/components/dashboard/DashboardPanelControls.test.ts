@@ -10,7 +10,6 @@ const chart: IDashboardPanel = {
   kind: "chart",
   dimension: { path: ["status"] },
   view: "chart",
-  order: "count",
   selected: [],
   layout,
 };
@@ -20,7 +19,6 @@ const table = (over: Record<string, unknown> = {}): IDashboardPanel =>
     id: "p2",
     kind: "pivot",
     rows: [{ path: ["design"] }],
-    order: "count",
     selected: { rows: [], columns: [] },
     layout,
     ...over,

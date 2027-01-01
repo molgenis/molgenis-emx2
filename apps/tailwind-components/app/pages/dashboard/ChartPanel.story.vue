@@ -100,7 +100,6 @@ const chart = (id: string, column: IColumn): ChartPanel => ({
   kind: "chart",
   dimension: { path: [column.id] },
   view: "chart",
-  order: "count",
   selected: [],
   layout: { height: 4, width: 1 },
 });
@@ -134,7 +133,6 @@ const pivot = ref<PivotPanel>({
   kind: "pivot",
   rows: [{ path: ["design"] }, { path: ["subpopulations", "status"] }],
   columns: { path: ["countries"] },
-  order: "count",
   selected: { rows: [], columns: [] },
   layout: { height: 4, width: 2 },
 });
@@ -147,7 +145,7 @@ const spec = `
 ## Features
 - A chart panel for one dimension, with canned answers shaped like Collections_groupBy.
 - A dimension that splits the roots is a pie with a rest and "<empty>" for rows with no value. One that overlaps is horizontal bars.
-- Order comes from the panel: count order, or label order with every group in label order, 10 at a time. A pie shows only in count order.
+- Order comes from the column: an ontology with term order sorts by term order and shows as bars. Every other column sorts by count, and one that splits the roots is a pie.
 - An error that stays in its own panel. The panel hands its queries and raw responses to the page in a log event.
 - A pivot table of design by countries. Rows show the top 10, the rest and "<empty>", with a total row and column. A cell shows the root count and the count of each node on the paths, such as subpopulations. The second row level, subpopulations by status, applies to every design.
 
@@ -166,7 +164,6 @@ const spec = `
 - [ ] Click a slice and a bar to select it
 - [ ] Click the rest slice, then Back
 - [ ] Show next 10 as the last row of the bars
-- [ ] Order: Label turns a pie into bars in alphabetical order, with Show next 10 and "<empty>" last
 - [ ] Pivot: click a row label for Select, Add level for a new row level, the cross to remove a level, the caret to show or hide sub-rows
 - [ ] Pivot: Hide empty rows and columns
 `;

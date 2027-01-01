@@ -1,5 +1,4 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
-import type { DashboardOrder } from "../../../types/dashboard";
 import {
   andFilters,
   hasValueFilter,
@@ -7,14 +6,13 @@ import {
   type GroupByFilter,
 } from "./filter";
 import { isListColumn } from "./dimension";
-import { isBinned, leafTail, splitLeaf, termOrder } from "./leaf";
+import { hasTermOrder, isBinned, leafTail, splitLeaf, termOrder } from "./leaf";
 
 export const GROUP_BY_PAGE_SIZE = 10;
 
 export interface IGroupByQueryOptions {
   filter?: GroupByFilter;
   offset?: number;
-  order?: DashboardOrder;
 }
 
 export function toGraphqlLiteral(value: unknown): string {
@@ -34,7 +32,7 @@ export function buildGroupByQuery(
   options: IGroupByQueryOptions = {}
 ): string {
   const { leaf } = splitLeaf(columns);
-  const tail = leafTail(leaf, options.order);
+  const tail = leafTail(leaf);
   const years = isBinned(leaf);
   const selection = newSelection();
   addPath(selection, columns, tail, (depth) => [
@@ -54,18 +52,18 @@ export function buildGroupByQuery(
   return groupBy(
     rootTableId,
     filter,
-    `orderby:[${orderBy(columns, options.order)}],${window}`,
+    `orderby:[${orderBy(columns)}],${window}`,
     body
   );
 }
 
-export function orderBy(columns: IColumn[], order: DashboardOrder = "count") {
+export function orderBy(columns: IColumn[]) {
   const { leaf } = splitLeaf(columns);
   const byValue = nested(
     columns.map((column) => column.id),
-    leafTail(leaf) ? termOrder(leaf, order) : "ASC"
+    leafTail(leaf) ? termOrder(leaf) : "ASC"
   );
-  return order === "count" ? `{_count:DESC},${byValue}` : byValue;
+  return hasTermOrder(leaf) ? byValue : `{_count:DESC},${byValue}`;
 }
 
 export const buildTotalQuery = (

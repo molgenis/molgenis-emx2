@@ -109,7 +109,6 @@ function load() {
         levels: props.panel.rows.map(props.resolve),
         columns,
         filter: props.filter,
-        order: props.panel.order,
         offsets: pages.value,
         columnOffset: columnOffset.value,
         dropNone: props.panel.hideNone === true,
@@ -131,7 +130,6 @@ watchDashboardLoad(
       props.root,
       props.panel.rows,
       props.panel.columns,
-      props.panel.order,
     ]),
   () => [pages.value, columnOffset.value],
   () => {

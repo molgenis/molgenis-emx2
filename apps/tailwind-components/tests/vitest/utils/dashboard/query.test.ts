@@ -68,30 +68,6 @@ describe("buildGroupByQuery", () => {
       '{Collections_groupBy(filter:{_and:[{design:{name:{equals:"Longitudinal"}}},{status:{_is_null:false}}]},orderby:[{_count:DESC},{status:{name:ASC}}],limit:11,offset:0){_count status{name label}}}',
     ],
     [
-      "label order drops the count and sorts the term by label, then name, nulls left out",
-      ["status"],
-      { order: "label" },
-      "{Collections_groupBy(filter:{status:{_is_null:false}},orderby:[{status:{label:ASC,name:ASC}}],limit:11,offset:0){_count status{name label}}}",
-    ],
-    [
-      "label order pages with the offset",
-      ["countries"],
-      { order: "label", offset: 10 },
-      "{Collections_groupBy(filter:{countries:{_is_null:false}},orderby:[{countries:{label:ASC,name:ASC}}],limit:11,offset:10){_count countries{name label}}}",
-    ],
-    [
-      "label order below a list node keeps the page from offset 0",
-      ["subpopulations", "countries"],
-      { order: "label", offset: 10 },
-      "{Collections_groupBy(orderby:[{subpopulations:{countries:{label:ASC,name:ASC}}}],limit:22,offset:0){_count subpopulations(filter:{countries:{_is_null:false}}){countries{name label}}}}",
-    ],
-    [
-      "label order on a scalar sorts the value",
-      ["multipleEntries"],
-      { order: "label" },
-      "{Collections_groupBy(filter:{multipleEntries:{is_null:false}},orderby:[{multipleEntries:ASC}],limit:11,offset:0){_count multipleEntries}}",
-    ],
-    [
       "a binned number gives every bin in value order, with no limit",
       ["participants"],
       {},
@@ -169,25 +145,23 @@ describe("ontology order", () => {
   const plain = c.columnsOf.status!;
 
   it("sorts an ontology that carries order by order, then label, then name, with no count and no pie", () => {
-    expect(
-      buildGroupByQuery("Collections", [ordered], { order: "ontology" })
-    ).toBe(
+    expect(buildGroupByQuery("Collections", [ordered])).toBe(
       "{Collections_groupBy(filter:{status:{_is_null:false}},orderby:[{status:{order:ASC,label:ASC,name:ASC}}],limit:11,offset:0){_count status{name label order}}}"
     );
   });
 
-  it("sorts a term without order data by label, as the label order does", () => {
-    expect(
-      buildGroupByQuery("Collections", [plain], { order: "ontology" })
-    ).toBe(buildGroupByQuery("Collections", [plain], { order: "label" }));
+  it("sorts a term without order data by count, then name", () => {
+    expect(buildGroupByQuery("Collections", [plain])).toContain(
+      "orderby:[{_count:DESC},{status:{name:ASC}}]"
+    );
   });
 
   it("keeps the ontology leaf of a nested path in the same shape", () => {
     expect(
-      orderBy(
-        [c.columnsOf.subpopulations!, c.withOrder(c.columnsOf.countries!)],
-        "ontology"
-      )
+      orderBy([
+        c.columnsOf.subpopulations!,
+        c.withOrder(c.columnsOf.countries!),
+      ])
     ).toBe("{subpopulations:{countries:{order:ASC,label:ASC,name:ASC}}}");
   });
 });

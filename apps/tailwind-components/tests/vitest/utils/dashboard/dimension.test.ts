@@ -87,18 +87,13 @@ describe("chooseChart", () => {
     ],
   ];
   it.each(table)("%s", (_name, path, expected) => {
-    expect(chooseChart(c.resolve(c.dimension(...path)), "count")).toBe(
-      expected
-    );
+    expect(chooseChart(c.resolve(c.dimension(...path)))).toBe(expected);
   });
 
-  it.each([
-    ["status", "bars"],
-    ["multipleEntries", "bars"],
-    ["countries", "bars"],
-    ["collectionStartActual", "valueBars"],
-  ])("label order gives horizontal bars for %s", (id, expected) => {
-    expect(chooseChart(c.resolve(c.dimension(id)), "label")).toBe(expected);
+  it("gives bars, not a pie, to an ontology whose terms carry an order", () => {
+    const [status] = c.resolve(c.dimension("status"));
+    expect(chooseChart([c.withOrder(status!)])).toBe("bars");
+    expect(chooseChart([status!])).toBe("pie");
   });
 });
 

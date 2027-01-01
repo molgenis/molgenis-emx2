@@ -1,7 +1,6 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import { chooseChart } from "./dimension";
 import type {
-  DashboardOrder,
   IDashboardLayout,
   IDashboardPanel,
 } from "../../../types/dashboard";
@@ -24,12 +23,11 @@ const TABLE: IDashboardLayout = { height: 2, width: 2 };
 
 export const newPanelLayout = (
   kind: IDashboardPanel["kind"],
-  columns: IColumn[],
-  order: DashboardOrder
+  columns: IColumn[]
 ): IDashboardLayout => {
   if (kind === "pivot") return { ...TABLE };
   if (kind === "count") return defaultLayout("count");
-  return { ...(chooseChart(columns, order) === "pie" ? PIE : BARS) };
+  return { ...(chooseChart(columns) === "pie" ? PIE : BARS) };
 };
 
 export const isLayout = (value: unknown): value is IDashboardLayout =>

@@ -23,7 +23,6 @@ const panels: IDashboardPanel[] = [
     layout: { height: 4, width: 1 },
     dimension: { path: ["status"] },
     view: "chart",
-    order: "label",
     selected: ["Active", null],
   },
   {
@@ -32,7 +31,6 @@ const panels: IDashboardPanel[] = [
     layout: { height: 4, width: 2 },
     rows: [{ path: ["design"] }],
     columns: { path: ["countries"] },
-    order: "count",
     selected: { rows: [], columns: ["Netherlands"] },
   },
   {
@@ -83,13 +81,13 @@ describe("the dashboard state in the URL", () => {
     ).toEqual({});
   });
 
-  it("opens a panel from an older URL, which has no order, in count order", () => {
-    const { order: _, ...older } = panels[0]!;
+  it("opens a panel from an older URL that carries an order, and drops the order", () => {
+    const older = { ...panels[0], order: "label" };
     expect(
       decodeState({ root: "Collections", panels: JSON.stringify([older]) })
     ).toEqual({
       root: "Collections",
-      panels: [{ ...panels[0], order: "count" }],
+      panels: [panels[0]],
       dashboard: null,
     });
   });
@@ -101,7 +99,6 @@ describe("the dashboard state in the URL", () => {
       id: chart!.id,
       kind: "pivot",
       rows: [(chart as { dimension: unknown }).dimension],
-      order: chart!.kind === "chart" ? chart!.order : "count",
       selected: { rows: ["Active"], columns: [] },
       layout: chart!.layout,
     };
@@ -125,7 +122,6 @@ describe("the dashboard state in the URL", () => {
       id: "p9",
       kind: "pivot",
       rows: [],
-      order: "count",
       selected: { rows: [], columns: [] },
       layout: { height: 4, width: 2 },
     };
@@ -268,7 +264,6 @@ const panel: IDashboardPanel = {
   layout: { height: 4, width: 1 },
   dimension: { path: ["status"] },
   view: "chart",
-  order: "count",
   selected: [],
 };
 
@@ -317,8 +312,8 @@ describe("the saved dashboards in the schema settings", () => {
     expect(JSON.parse(managers.value)).toEqual({ role: "Manager", state });
   });
 
-  it("opens a panel from an older save in the form the page uses", () => {
-    const { order: _, ...older } = panel;
+  it("opens a panel from an older save that carries an order, in the form the page uses", () => {
+    const older = { ...panel, order: "label" };
     const [opened] = parseDashboards([
       {
         key: "dashboard.Old",

@@ -134,7 +134,6 @@ const chart = (path: string[], over: Partial<ChartPanel> = {}): ChartPanel => ({
   layout: { height: 4, width: 1 },
   dimension: dimension(...path),
   view: "chart",
-  order: "count",
   selected: [],
   ...over,
 });
@@ -173,7 +172,6 @@ describe("sample page components", () => {
       layout: { height: 4, width: 2 },
       rows: [dimension("design"), dimension("subpopulations", "status")],
       columns: dimension("countries"),
-      order: "count",
       selected: { rows: [], columns: [] },
     };
     const wrapper = track(

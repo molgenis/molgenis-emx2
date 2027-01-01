@@ -1,5 +1,5 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
-import type { DashboardOrder, IGroupByRow } from "../../../types/dashboard";
+import type { IGroupByRow } from "../../../types/dashboard";
 import {
   chooseChart,
   classifyPath,
@@ -48,7 +48,6 @@ export interface IAxisSpec {
   root: string;
   columns: IColumn[];
   filter?: GroupByFilter;
-  order?: DashboardOrder;
   dropNone?: boolean;
 }
 
@@ -104,10 +103,9 @@ export function planAxis(
   cache: PageCache
 ): IAxisPlan {
   const { root, columns, filter } = spec;
-  const order = spec.order ?? "count";
   const path = columns.map((column) => column.id);
-  const years = chooseChart(columns, order) === "valueBars";
-  const split = chooseChart(columns, order) === "pie";
+  const years = chooseChart(columns) === "valueBars";
+  const split = chooseChart(columns) === "pie";
   const listed = hasListNode(columns);
   const pageOffsets = years
     ? [0]
@@ -120,7 +118,6 @@ export function planAxis(
     name: `page${pageOffset}`,
     text: buildGroupByQuery(root, columns, {
       filter,
-      order,
       offset: pageOffset,
     }),
   }));
@@ -245,7 +242,6 @@ function assemble(shown: IGroupByGroup[], o: IAssembly): IAxisGroup[] {
 export interface ILevelSpec {
   columns: IColumn[];
   above: IColumn[][];
-  order: DashboardOrder;
   offsets: Record<string, number>;
   dropNone?: boolean;
 }
@@ -261,13 +257,13 @@ export function readLevel(
   pairs: IGroupByRow[],
   valued: IGroupByRow[]
 ): Map<string, IAxis> {
-  const { columns, order } = spec;
+  const { columns } = spec;
   const path = columns.map((column) => column.id);
   const abovePaths = spec.above.map((level) => level.map((c) => c.id));
   const parentOf = (row: IGroupByRow) =>
     JSON.stringify(abovePaths.map((above) => groupId(row, above)));
-  const years = chooseChart(columns, order) === "valueBars";
-  const split = chooseChart(columns, order) === "pie";
+  const years = chooseChart(columns) === "valueBars";
+  const split = chooseChart(columns) === "pie";
   const listed = hasListNode(columns);
   const byParent = new Map<string, IGroupByRow[]>();
   for (const row of pairs) {

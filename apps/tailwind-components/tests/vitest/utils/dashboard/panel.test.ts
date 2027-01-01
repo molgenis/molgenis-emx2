@@ -4,10 +4,7 @@ import {
   asChart,
   asTable,
   canBeChart,
-  defaultOrder,
-  orderChoices,
   parsePanels,
-  validOrder,
   withoutColumn,
   withoutLevel,
 } from "../../../../app/utils/dashboard/panel";
@@ -18,7 +15,6 @@ const chart = {
   kind: "chart",
   dimension: { path: ["status"] },
   view: "chart",
-  order: "count",
   selected: ["Active", null],
   layout: { height: 2, width: 2 },
 };
@@ -27,7 +23,6 @@ const pivot = {
   kind: "pivot",
   rows: [{ path: ["design"] }, { path: ["subpopulations", "countries"] }],
   columns: { path: ["countries"] },
-  order: "label",
   selected: { rows: [], columns: [null] },
   layout: { height: 4, width: 3 },
 };
@@ -61,26 +56,13 @@ describe("parsePanels", () => {
     expect(errors).toHaveBeenCalledTimes(1);
   });
 
-  it.each([
-    ["no order", undefined],
-    ["an order that does not exist", "random"],
-  ])("gives a panel with %s the count order, and keeps it", (_, order) => {
-    const { order: _drop, ...rest } = chart;
-    expect(
-      parsePanels([
-        { ...rest, order },
-        { ...pivot, order },
-      ])
-    ).toEqual([chart, { ...pivot, order: "count" }]);
-  });
-
-  it("keeps the ontology order of a chart and a pivot", () => {
-    expect(
-      parsePanels([
-        { ...chart, order: "ontology" },
-        { ...pivot, order: "ontology" },
-      ]).map((panel) => panel.kind !== "count" && panel.order)
-    ).toEqual(["ontology", "ontology"]);
+  it("ignores an order from an old URL or saved dashboard, and does not keep it", () => {
+    const parsed = parsePanels([
+      { ...chart, order: "label" },
+      { ...pivot, order: "ontology" },
+    ]);
+    expect(parsed).toEqual([chart, pivot]);
+    parsed.forEach((panel) => expect(panel).not.toHaveProperty("order"));
   });
 
   it("keeps a count tile on the root, with an empty path, and one on a reached table", () => {
@@ -113,102 +95,6 @@ describe("parsePanels", () => {
   });
 });
 
-describe("orderChoices", () => {
-  const withOrder = (id: string) => c.withOrder(c.columnsOf[id]!);
-  const resolve = (d: { path: string[] }) =>
-    d.path.map((id) => (id === "design" ? withOrder(id) : c.columnsOf[id]!));
-  const onChart = (path: string[]): IDashboardPanel => ({
-    id: "p1",
-    kind: "chart",
-    layout: { height: 4, width: 1 },
-    dimension: { path },
-    view: "chart",
-    order: "count",
-    selected: [],
-  });
-  const onPivot = (rows: string[][], columns?: string[]): IDashboardPanel => ({
-    id: "p2",
-    kind: "pivot",
-    layout: { height: 4, width: 2 },
-    rows: [{ path: rows[0]! }, ...rows.slice(1).map((path) => ({ path }))],
-    ...(columns ? { columns: { path: columns } } : {}),
-    order: "count",
-    selected: { rows: [], columns: [] },
-  });
-  const count: IDashboardPanel = {
-    id: "p3",
-    kind: "count",
-    layout: { height: 2, width: 1 },
-    path: [],
-  };
-
-  it.each([
-    ["a status", ["status"], ["count", "label"]],
-    [
-      "an ontology that carries order",
-      ["design"],
-      ["count", "ontology", "label"],
-    ],
-    ["a year, which stays in value order", ["startDate"], []],
-  ])("for a chart on %s", (_, path, offered) => {
-    expect(orderChoices(onChart(path), resolve)).toEqual(offered);
-  });
-
-  it("for a pivot offers what its axes offer: ontology when one axis carries order, none when every axis is a year", () => {
-    expect(orderChoices(onPivot([["status"]], ["design"]), resolve)).toEqual([
-      "count",
-      "ontology",
-      "label",
-    ]);
-    expect(orderChoices(onPivot([["status"]]), resolve)).toEqual([
-      "count",
-      "label",
-    ]);
-    expect(
-      orderChoices(onPivot([["startDate"]], ["startDate"]), resolve)
-    ).toEqual([]);
-  });
-
-  it("offers a count tile nothing", () => {
-    expect(orderChoices(count, resolve)).toEqual([]);
-  });
-});
-
-describe("defaultOrder", () => {
-  it("is ontology for an ontology that carries order, and count for every other dimension", () => {
-    expect(defaultOrder([c.withOrder(c.columnsOf.design!)])).toBe("ontology");
-    expect(defaultOrder([c.columnsOf.status!])).toBe("count");
-    expect(defaultOrder([c.columnsOf.startDate!])).toBe("count");
-  });
-});
-
-describe("validOrder", () => {
-  const resolve = (d: { path: string[] }) =>
-    d.path.map((id) =>
-      id === "design" ? c.withOrder(c.columnsOf[id]!) : c.columnsOf[id]!
-    );
-  const onPivot = (rows: string[], order: "count" | "ontology" | "label") =>
-    ({
-      id: "p2",
-      kind: "pivot",
-      layout: { height: 4, width: 2 },
-      rows: [{ path: rows }],
-      order,
-      selected: { rows: [], columns: [] },
-    } as IDashboardPanel);
-
-  it("keeps an order the axes still offer", () => {
-    const panel = onPivot(["design"], "ontology");
-    expect(validOrder(panel, resolve)).toBe(panel);
-  });
-
-  it("falls back to the default of the first axis when the order is no longer offered", () => {
-    expect(validOrder(onPivot(["status"], "ontology"), resolve)).toMatchObject({
-      order: "count",
-    });
-  });
-});
-
 type Chart = Extract<IDashboardPanel, { kind: "chart" }>;
 type Pivot = Extract<IDashboardPanel, { kind: "pivot" }>;
 
@@ -216,13 +102,12 @@ const theChart = chart as Chart;
 const thePivot = pivot as Pivot;
 
 describe("a chart in table view", () => {
-  it("parses from a stored chart with view table as a pivot with its one dimension as row level 1, keeping order, selection and layout", () => {
+  it("parses from a stored chart with view table as a pivot with its one dimension as row level 1, keeping selection and layout", () => {
     const [parsed] = parsePanels([{ ...chart, view: "table" }]);
     expect(parsed).toEqual({
       id: "p1",
       kind: "pivot",
       rows: [{ path: ["status"] }],
-      order: "count",
       selected: { rows: ["Active", null], columns: [] },
       layout: { height: 2, width: 2 },
     });
@@ -240,7 +125,6 @@ describe("asTable and asChart", () => {
       id: "p1",
       kind: "pivot",
       rows: [{ path: ["status"] }],
-      order: "count",
       selected: { rows: ["Active", null], columns: [] },
       layout: { height: 2, width: 2 },
     });
@@ -258,7 +142,6 @@ describe("asTable and asChart", () => {
       kind: "chart",
       dimension: { path: ["status"] },
       view: "chart",
-      order: "count",
       selected: ["Lost"],
       layout: { height: 2, width: 2 },
     });

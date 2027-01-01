@@ -18,8 +18,6 @@ export interface GridSpec {
   rowHeight: number;
 }
 
-export type DashboardOrder = "count" | "ontology" | "label";
-
 export interface IDashboardLayout {
   height: 1 | 2 | 3 | 4;
   width: 1 | 2 | 3;
@@ -31,7 +29,6 @@ export type IDashboardPanel = { id: string; layout: IDashboardLayout } & (
       dimension: IDashboardDimension;
       view: "chart" | "count";
       hideNone?: boolean;
-      order: DashboardOrder;
       selected: (string | null)[];
     }
   | {
@@ -42,7 +39,6 @@ export type IDashboardPanel = { id: string; layout: IDashboardLayout } & (
       hideSubtotals?: boolean;
       view?: "count";
       hideNone?: boolean;
-      order: DashboardOrder;
       selected: { rows: (string | null)[]; columns: (string | null)[] };
     }
   | { kind: "count"; path: string[] }

@@ -16,7 +16,6 @@ const chartPanel = (over: Partial<ChartPanel> = {}): ChartPanel => ({
   layout: { height: 4, width: 1 },
   dimension: dimension("status"),
   view: "chart",
-  order: "count",
   selected: [],
   ...over,
 });
@@ -419,60 +418,6 @@ describe("rest and back", () => {
       .filter((t) => t.includes("orderby"));
     expect(added).toHaveLength(1);
     expect(added[0]).toContain("offset:0");
-  });
-});
-
-describe("label order", () => {
-  const labelPanel = () => chartPanel({ order: "label" });
-
-  it("shows horizontal bars where count order shows a pie, all groups in the order given, none last", async () => {
-    const groupBy = statusGroupBy();
-    const wrapper = mountPanel(groupBy.query, { panel: labelPanel() });
-    await flushPromises();
-    expect(wrapper.find("g.pie-group").exists()).toBe(false);
-    expect(barNames(wrapper)).toEqual([
-      ...statusGroups.slice(0, 10).map(([name]) => name),
-      "<empty>",
-    ]);
-    expect(groupBy.sent.some((text) => text.includes("_count:DESC"))).toBe(
-      false
-    );
-  });
-
-  it("shows more groups from the next page and keeps the earlier ones", async () => {
-    const wrapper = mountPanel(statusGroupBy().query, { panel: labelPanel() });
-    await flushPromises();
-    await button(wrapper, "Show next 10").trigger("click");
-    await flushPromises();
-    expect(barNames(wrapper)).toEqual([
-      ...statusGroups.slice(0, 20).map(([name]) => name),
-      "<empty>",
-    ]);
-  });
-
-  it("reloads in the new order when the order changes on a mounted panel", async () => {
-    const groupBy = statusGroupBy();
-    const wrapper = mountPanel(groupBy.query);
-    await flushPromises();
-    const before = groupBy.sent.length;
-    await wrapper.setProps({ panel: chartPanel({ order: "label" }) });
-    await flushPromises();
-    const added = groupBy.sent
-      .slice(before)
-      .filter((t) => t.includes("orderby"));
-    expect(added).toHaveLength(1);
-    expect(added[0]).toContain("offset:0");
-    expect(added[0]).not.toContain("_count:DESC");
-  });
-
-  it("offers no order for years, which stay in value order", async () => {
-    const wrapper = mountPanel(
-      async () => ({ Collections_groupBy: [{ _count: 3 }] }),
-      { panel: chartPanel({ dimension: dimension("startDate") }) },
-      "startDate"
-    );
-    await flushPromises();
-    expect(wrapper.find("[role=combobox]").exists()).toBe(false);
   });
 });
 

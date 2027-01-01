@@ -33,7 +33,7 @@ describe("buildCellQuery for a level: one query groups by the level and every le
     [
       "a parent on a root column goes in the top-level filter only, and the level asks for a value",
       [axis(["design"], ["Parallel"]), axis(["status"])],
-      { order: "count" },
+      { sorted: true },
       '{Collections_groupBy(filter:{_and:[{design:{name:{equals:"Parallel"}}},{status:{_is_null:false}}]},orderby:[{_count:DESC},{status:{name:ASC}}]){_count design{name label} status{name label}}}',
     ],
     [
@@ -42,7 +42,7 @@ describe("buildCellQuery for a level: one query groups by the level and every le
         axis(["subpopulations", "countries"], ["Netherlands"]),
         axis(["subpopulations", "status"]),
       ],
-      { order: "count" },
+      { sorted: true },
       `{Collections_groupBy(filter:{subpopulations:{status:{_is_null:false}}},orderby:[{_count:DESC},{subpopulations:{status:{name:ASC}}}]){_count subpopulations(filter:{_and:[${NL},{status:{_is_null:false}}]}){countries{name label} status{name label}}}}`,
     ],
     [
@@ -51,20 +51,14 @@ describe("buildCellQuery for a level: one query groups by the level and every le
         axis(["collectionEvents", "status"], ["Open"]),
         axis(["subpopulations", "status"]),
       ],
-      { order: "count" },
+      { sorted: true },
       '{Collections_groupBy(filter:{subpopulations:{status:{_is_null:false}}},orderby:[{_count:DESC},{subpopulations:{status:{name:ASC}}}]){_count collectionEvents(filter:{status:{name:{equals:"Open"}}}){status{name label}} subpopulations(filter:{status:{_is_null:false}}){status{name label}}}}',
     ],
     [
       "a none parent filters on null",
       [axis(["design"], [null]), axis(["status"])],
-      { order: "count" },
+      { sorted: true },
       "{Collections_groupBy(filter:{_and:[{design:{_is_null:true}},{status:{_is_null:false}}]},orderby:[{_count:DESC},{status:{name:ASC}}]){_count design{name label} status{name label}}}",
-    ],
-    [
-      "label order sorts by the level alone",
-      [axis(["design"], ["A"]), axis(["status"])],
-      { order: "label" },
-      '{Collections_groupBy(filter:{_and:[{design:{name:{equals:"A"}}},{status:{_is_null:false}}]},orderby:[{status:{label:ASC,name:ASC}}]){_count design{name label} status{name label}}}',
     ],
     [
       "ontology order sorts the level that carries order by it, and selects it",
@@ -75,13 +69,13 @@ describe("buildCellQuery for a level: one query groups by the level and every le
           columns: [c.withOrder(c.columnsOf.status!)],
         },
       ],
-      { order: "ontology" },
+      { sorted: true },
       '{Collections_groupBy(filter:{_and:[{design:{name:{equals:"A"}}},{status:{_is_null:false}}]},orderby:[{status:{order:ASC,label:ASC,name:ASC}}]){_count design{name label} status{name label order}}}',
     ],
     [
       "a year level asks for no value test and no order",
       [axis(["design"], ["A"]), axis(["startDate"])],
-      { order: "count" },
+      { sorted: true },
       '{Collections_groupBy(filter:{design:{name:{equals:"A"}}}){_count design{name label} startDate{name label}}}',
     ],
     [

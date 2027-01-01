@@ -15,6 +15,10 @@ import type { IGroupByRow } from "../../../../types/dashboard";
 import * as c from "./fixtures";
 
 const cols = (...path: string[]) => c.resolve(c.dimension(...path));
+const ordered = (...path: string[]) => {
+  const columns = cols(...path);
+  return [...columns.slice(0, -1), c.withOrder(columns.at(-1)!)];
+};
 const spec = (path: string[]) => ({
   root: "Collections",
   columns: cols(...path),
@@ -343,10 +347,10 @@ describe("a list above the leaf", () => {
   });
 });
 
-describe("label order", () => {
+describe("term order", () => {
   const labelSpec = (path: string[]) => ({
     ...spec(path),
-    order: "label" as const,
+    columns: ordered(...path),
   });
   const respond = (pages: IGroupByRow[][], withValue: number) => ({
     total: count(100),
@@ -354,7 +358,7 @@ describe("label order", () => {
     ...Object.fromEntries(pages.map((p, i) => [`page${i * 10}`, groupBy(p)])),
   });
 
-  it("asks for each page ordered by label, never by count", () => {
+  it("asks for each page ordered by term order, never by count", () => {
     const { queries } = planAxis(labelSpec(["status"]), 10, new Map());
     expect(Object.keys(queries)).toEqual([
       "total",
@@ -363,10 +367,7 @@ describe("label order", () => {
       "page10",
     ]);
     expect(queries.page10).toBe(
-      buildGroupByQuery("Collections", cols("status"), {
-        offset: 10,
-        order: "label",
-      })
+      buildGroupByQuery("Collections", ordered("status"), { offset: 10 })
     );
     expect(queries.page0).not.toContain("_count:DESC");
   });
@@ -452,7 +453,6 @@ describe("years and bins with dropNone", () => {
     const spec = (dropNone: boolean) => ({
       columns: cols("participants"),
       above: [cols("design")],
-      order: "count" as const,
       offsets: {},
       dropNone,
     });
@@ -525,12 +525,11 @@ describe("the groups of a level under each parent", () => {
   const B = JSON.stringify(["B"]);
   const level = (
     path: string[],
-    order: "count" | "label" = "count",
+    term = false,
     offsets: Record<string, number> = {}
   ) => ({
-    columns: cols(...path),
+    columns: term ? ordered(...path) : cols(...path),
     above: [cols("design")],
-    order,
     offsets,
   });
   const pair = (parent: string, name: string, count: number): IGroupByRow => ({
@@ -584,7 +583,7 @@ describe("the groups of a level under each parent", () => {
       { at: ["B"], count: 105 },
     ];
     const axes = readLevel(
-      level(["status"], "count", { [A]: 10 }),
+      level(["status"], false, { [A]: 10 }),
       parents,
       [...twelve, ...twelveB],
       []
@@ -602,20 +601,20 @@ describe("the groups of a level under each parent", () => {
     expect(axes.get(B)?.whole).toBeNull();
   });
 
-  it("in label order shows 10 at a time with show more, per parent, no rest, and none last", () => {
+  it("with term order shows 10 at a time with show more, per parent, no rest, and none last", () => {
     const parents = [
       { at: ["A"], count: 105 },
       { at: ["B"], count: 105 },
     ];
     const rows = [...twelve, ...twelveB];
-    const first = readLevel(level(["status"], "label"), parents, rows, []);
+    const first = readLevel(level(["status"], true), parents, rows, []);
     expect(labels(first.get(A))).toEqual([
       ...named(twelve).slice(0, 10),
       "<empty>",
     ]);
     expect(first.get(A)?.hasMore).toBe(true);
     const more = readLevel(
-      level(["status"], "label", { [A]: 10 }),
+      level(["status"], true, { [A]: 10 }),
       parents,
       rows,
       []

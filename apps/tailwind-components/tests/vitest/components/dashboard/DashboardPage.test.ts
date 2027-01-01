@@ -27,7 +27,6 @@ const chart = (over: Partial<ChartPanel> = {}): ChartPanel => ({
   kind: "chart",
   dimension: { path: ["status"] },
   view: "chart",
-  order: "count",
   selected: [],
   layout: { height: 4, width: 1 },
   ...over,
@@ -38,7 +37,6 @@ const pivot = (over: Partial<PivotPanel> = {}): PivotPanel => ({
   kind: "pivot",
   rows: [{ path: ["design"] }],
   columns: { path: ["countries"] },
-  order: "count",
   selected: { rows: [], columns: [] },
   layout: { height: 4, width: 2 },
   ...over,
@@ -1101,7 +1099,6 @@ describe("editing a panel in place", () => {
           id: "p1",
           kind: "pivot",
           rows: [{ path: ["status"] }],
-          order: "count",
           selected: { rows: ["Active"], columns: [] },
           layout: { height: 2, width: 3 },
         },
@@ -2023,7 +2020,7 @@ describe("count tiles", () => {
   });
 });
 
-describe("ontology order on a page", () => {
+describe("chart kind on a page", () => {
   const withOrder = async (root: string) =>
     (await loadSamplePaths(root)).map((entry) => ({
       ...entry,
@@ -2032,24 +2029,15 @@ describe("ontology order on a page", () => {
       ),
     }));
 
-  it("opens a new chart on an ontology that carries order in ontology order, and any other in count order", async () => {
+  it("opens a new chart on an ontology that carries order as bars, and on any other splitting column as a pie", async () => {
     const wrapper = mountPage([], { loadPaths: withOrder });
     await settle();
     await addFromTree(wrapper, "Status", "Chart");
-    await addFromTree(wrapper, "Countries", "Chart");
-    expect(
-      lastPanels(wrapper).map((panel) => panel.kind === "chart" && panel.order)
-    ).toEqual(["ontology", "count"]);
-  });
-
-  it("opens a new pivot table by the order its first row offers", async () => {
-    const wrapper = mountPage([], { loadPaths: withOrder });
-    await settle();
-    await addFromTree(wrapper, "Status", "Pivot table");
-    expect(lastPanels(wrapper)[0]).toMatchObject({
-      kind: "pivot",
-      order: "ontology",
-    });
+    await addFromTree(wrapper, "Design", "Chart");
+    expect(lastPanels(wrapper).map((panel) => panel.layout)).toEqual([
+      { height: 3, width: 2 },
+      { height: 3, width: 1 },
+    ]);
   });
 
   it.each([

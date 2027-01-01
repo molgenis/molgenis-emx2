@@ -1,5 +1,4 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
-import type { DashboardOrder } from "../../../types/dashboard";
 import type { AskGroupBy } from "../../composables/useDashboardLoad";
 import {
   canSelect,
@@ -47,7 +46,6 @@ export interface IPivotSpec {
   levels: IColumn[][];
   columns?: IColumn[];
   filter?: GroupByFilter;
-  order: DashboardOrder;
   offsets: Record<string, number>;
   columnOffset: number;
   dropNone?: boolean;
@@ -65,10 +63,10 @@ export async function loadPivot(
   spec: IPivotSpec,
   cache: PageCache
 ): Promise<IPivotData> {
-  const { root, levels, columns, filter, order } = spec;
+  const { root, levels, columns, filter } = spec;
   const readAxis = async (axisColumns: IColumn[], offset: number) => {
     const plan = planAxis(
-      { root, columns: axisColumns, filter, order, dropNone: spec.dropNone },
+      { root, columns: axisColumns, filter, dropNone: spec.dropNone },
       offset,
       cache
     );
@@ -86,16 +84,12 @@ export async function loadPivot(
     const level = levels[depth] ?? [];
     const above = axesAbove(depth, parents);
     const needsValued =
-      classifyPath(level) === "overlap" &&
-      chooseChart(level, order) !== "valueBars";
+      classifyPath(level) === "overlap" && chooseChart(level) !== "valueBars";
     const answer = await ask({
       pairs: buildCellQuery(
         root,
         [...above, { kind: "groups", columns: level }],
-        {
-          filter,
-          order,
-        }
+        { filter, sorted: true }
       ),
       ...(needsValued
         ? {
@@ -111,7 +105,6 @@ export async function loadPivot(
       {
         columns: level,
         above: levels.slice(0, depth),
-        order,
         offsets: spec.offsets,
         dropNone: spec.dropNone,
       },

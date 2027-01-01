@@ -1,5 +1,5 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
-import type { DashboardOrder, IGroupByRow } from "../../../types/dashboard";
+import type { IGroupByRow } from "../../../types/dashboard";
 import { isReal, sum, type IAxisGroup, type IRealGroup } from "./axis";
 import { groupId, readDimensionValue } from "./dimension";
 import {
@@ -26,7 +26,7 @@ export type IPivotAxis = { columns: IColumn[] } & (
 
 export interface ICellQueryOptions {
   filter?: GroupByFilter;
-  order?: DashboardOrder;
+  sorted?: boolean;
 }
 
 export interface IPivotColumn {
@@ -107,9 +107,7 @@ export function buildCellQuery(
     addPath(
       top,
       axis.columns,
-      axis.kind === "valued"
-        ? null
-        : leafTail(splitLeaf(axis.columns).leaf, options.order),
+      axis.kind === "valued" ? null : leafTail(splitLeaf(axis.columns).leaf),
       (depth) => [
         axis.kind !== "shown"
           ? valueTest(axis, depth + 1)
@@ -122,10 +120,10 @@ export function buildCellQuery(
     );
   }
   const last = axes[axes.length - 1];
-  const sorted = options.order && last && !years(last) ? last : undefined;
+  const sorted = options.sorted && last && !years(last) ? last : undefined;
   const args = [
     filter ? `filter:${toGraphqlLiteral(filter)}` : "",
-    sorted ? `orderby:[${orderBy(sorted.columns, options.order)}]` : "",
+    sorted ? `orderby:[${orderBy(sorted.columns)}]` : "",
   ].filter(Boolean);
   return `{${rootTableId}_groupBy${
     args.length ? `(${args.join(",")})` : ""

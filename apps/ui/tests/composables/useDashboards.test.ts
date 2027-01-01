@@ -27,7 +27,6 @@ const panel = (id: string, selected: string[] = []): IDashboardPanel => ({
   layout: { height: 4, width: 1 },
   dimension: { path: ["status"] },
   view: "chart",
-  order: "count",
   selected,
 });
 

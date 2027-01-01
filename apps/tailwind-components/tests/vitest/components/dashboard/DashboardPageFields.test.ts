@@ -27,7 +27,6 @@ const chart: IDashboardPanel = {
   kind: "chart",
   dimension: { path: ["design"] },
   view: "chart",
-  order: "count",
   selected: ["Cohort"],
   layout: { height: 4, width: 1 },
 };
@@ -37,7 +36,6 @@ const pivot: IDashboardPanel = {
   kind: "pivot",
   rows: [{ path: ["design"] }],
   columns: { path: ["countries"] },
-  order: "count",
   selected: { rows: [], columns: [] },
   layout: { height: 4, width: 2 },
 };

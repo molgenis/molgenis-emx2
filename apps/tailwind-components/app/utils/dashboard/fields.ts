@@ -3,7 +3,7 @@ import type { IDashboardPanel } from "../../../types/dashboard";
 import type { IFieldNode } from "./dimensionNodes";
 import type { ResolveDimension } from "./filter";
 import { defaultLayout, newPanelLayout } from "./layout";
-import { newPanel, validOrder } from "./panel";
+import { newPanel } from "./panel";
 
 export type PivotEdge = "rows" | "columns";
 
@@ -39,21 +39,18 @@ export function applyField(
       nextPanelId(panels),
       action.to,
       [dimension],
-      defaultLayout(action.to),
-      resolve
+      defaultLayout(action.to)
     );
     const layout =
       made.kind === "chart"
-        ? newPanelLayout("chart", resolve(dimension), made.order)
-        : newPanelLayout(action.to, [], "count");
+        ? newPanelLayout("chart", resolve(dimension))
+        : newPanelLayout(action.to, []);
     return [...panels, { ...made, layout }];
   }
   if (node.kind !== "column") return panels;
   const target = panels.find((panel) => panel.id === action.panelId);
   const change = (next: IDashboardPanel) =>
-    panels.map((panel) =>
-      panel.id === next.id ? validOrder(next, resolve) : panel
-    );
+    panels.map((panel) => (panel.id === next.id ? next : panel));
   if (action.to === "replace") {
     return target?.kind === "chart"
       ? change({ ...target, dimension, selected: [] })

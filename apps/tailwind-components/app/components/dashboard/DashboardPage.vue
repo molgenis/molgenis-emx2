@@ -25,7 +25,6 @@ import {
   asTable,
   isCountView,
   panelDimensions,
-  validOrder,
 } from "../../utils/dashboard/panel";
 import type {
   IDimensionPath,
@@ -258,9 +257,8 @@ function problemOf(panel: IDashboardPanel): string {
 }
 
 function replace(panel: IDashboardPanel) {
-  const valid = validOrder(panel, resolve);
   panels.value = panels.value.map((entry) =>
-    entry.id === panel.id ? valid : entry
+    entry.id === panel.id ? panel : entry
   );
 }
 

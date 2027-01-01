@@ -201,7 +201,7 @@ useEventListener(document, "pointerdown", (event: PointerEvent) => {
             >{{ CHART_REASON }}</span
           >
         </button>
-        <div role="separator" class="my-1 border-t border-theme"></div>
+        <div role="separator" class="my-1 border-t border-t-theme"></div>
       </template>
       <button
         v-if="subtotalsAvailable"
