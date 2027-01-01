@@ -2,8 +2,8 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { IFieldNode } from "../../utils/dashboard/dimensionNodes";
 import Button from "../Button.vue";
+import FieldsSideDialog from "../fields/FieldsSideDialog.vue";
 import FieldsTree from "../fields/FieldsTree.vue";
-import SideModal from "../SideModal.vue";
 
 interface IFieldsSidebar {
   rootLabel: string;
@@ -20,33 +20,22 @@ defineEmits<{
 </script>
 
 <template>
-  <SideModal
-    :modal="false"
-    :fullScreen="false"
-    :includeFooter="false"
-    type="light"
-  >
+  <FieldsSideDialog title="Add to dashboard" :modal="false">
     <template #button>
       <Button
         type="outline"
+        size="small"
         icon="plus"
         label="Add to dashboard"
         data-fields-open
       />
     </template>
-    <template #default>
-      <section aria-label="Add to dashboard" class="flex flex-col gap-3 p-6">
-        <h2 class="pr-10 font-display text-heading-xl text-record-heading">
-          Add to dashboard
-        </h2>
-        <FieldsTree
-          :rootLabel="rootLabel"
-          :load="load"
-          @add="(node, to) => $emit('add', node, to)"
-          @dragStart="$emit('dragStart', $event)"
-          @dragEnd="$emit('dragEnd')"
-        />
-      </section>
-    </template>
-  </SideModal>
+    <FieldsTree
+      :rootLabel="rootLabel"
+      :load="load"
+      @add="(node, to) => $emit('add', node, to)"
+      @dragStart="$emit('dragStart', $event)"
+      @dragEnd="$emit('dragEnd')"
+    />
+  </FieldsSideDialog>
 </template>

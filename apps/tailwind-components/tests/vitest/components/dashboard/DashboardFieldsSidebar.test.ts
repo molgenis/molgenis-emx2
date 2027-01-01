@@ -505,4 +505,11 @@ describe("DashboardFieldsSidebar", () => {
     expect(labels(wrapper)).toContain("3:Design");
     vi.restoreAllMocks();
   });
+
+  it("opens from a small outline button, like the filter picker", () => {
+    const { host } = mountSidebar();
+    const classes = host.get("[data-fields-open]").classes();
+    expect(classes).toContain("bg-button-outline");
+    expect(classes).toContain("h-button-small");
+  });
 });

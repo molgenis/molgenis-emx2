@@ -80,7 +80,12 @@ interface IDashboardPage {
 }
 
 const BOX_CLASSES = {
-  height: { 1: "", 2: "row-span-2", 3: "row-span-3", 4: "row-span-4" },
+  height: {
+    1: "min-h-[11rem]",
+    2: "row-span-2 min-h-[23rem]",
+    3: "row-span-3 min-h-[35rem]",
+    4: "row-span-4 min-h-[47rem]",
+  },
   width: { 1: "", 2: "md:col-span-2", 3: "md:col-span-2 lg:col-span-3" },
 };
 
@@ -973,7 +978,7 @@ function hrefOf(panel: CountPanel): string {
             v-for="panel in panels"
             :key="panel.id"
             :data-panel-id="panel.id"
-            class="relative min-w-0 min-h-0"
+            class="relative min-w-0"
             :class="[
               BOX_CLASSES.height[panel.layout.height],
               BOX_CLASSES.width[panel.layout.width],

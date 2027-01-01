@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref, watch, useTemplateRef } from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
-import SideModal from "../SideModal.vue";
 import Button from "../Button.vue";
+import FieldsSideDialog from "../fields/FieldsSideDialog.vue";
 import FieldsTree from "../fields/FieldsTree.vue";
 import { computeDefaultFilters } from "../../utils/filterUtils";
 import { loadFilterFields } from "../../utils/filterFields";
@@ -96,49 +96,41 @@ function updateVisibility(value: boolean) {
 </script>
 
 <template>
-  <SideModal
+  <FieldsSideDialog
+    title="Customize filters"
     :show="modelValue"
-    :fullScreen="false"
-    type="light"
     @close="modelValue && updateVisibility(false)"
   >
-    <section aria-label="Customize filters" class="flex flex-col gap-3 p-6">
-      <h2 class="pr-10 font-display text-heading-xl text-record-heading">
-        Customize filters
-      </h2>
-      <menu class="flex items-center gap-2">
-        <Button type="text" size="small" icon="checklist" @click="selectAll">
-          Select all
-        </Button>
-        <Button type="text" size="small" icon="trash" @click="clearSelection">
-          Clear
-        </Button>
-        <Button
-          type="text"
-          size="small"
-          icon="restart-alt"
-          @click="resetToDefaults"
-        >
-          Reset
-        </Button>
-      </menu>
-      <FieldsTree
-        ref="fields"
-        v-model="localSelection"
-        rowAction="select"
-        :rootLabel="tableId"
-        :load="load"
-      />
-    </section>
+    <menu class="flex items-center gap-2">
+      <Button type="text" size="small" icon="checklist" @click="selectAll">
+        Select all
+      </Button>
+      <Button type="text" size="small" icon="trash" @click="clearSelection">
+        Clear
+      </Button>
+      <Button
+        type="text"
+        size="small"
+        icon="restart-alt"
+        @click="resetToDefaults"
+      >
+        Reset
+      </Button>
+    </menu>
+    <FieldsTree
+      ref="fields"
+      v-model="localSelection"
+      rowAction="select"
+      :rootLabel="tableId"
+      :load="load"
+    />
     <template #footer>
-      <div class="flex w-full items-center justify-end gap-2">
-        <Button type="secondary" size="medium" @click="cancelAndClose">
-          Cancel
-        </Button>
-        <Button type="primary" size="medium" @click="applyAndClose">
-          Apply
-        </Button>
-      </div>
+      <Button type="secondary" size="medium" @click="cancelAndClose">
+        Cancel
+      </Button>
+      <Button type="primary" size="medium" @click="applyAndClose">
+        Apply
+      </Button>
     </template>
-  </SideModal>
+  </FieldsSideDialog>
 </template>

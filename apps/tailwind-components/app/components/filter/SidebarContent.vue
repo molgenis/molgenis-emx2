@@ -3,6 +3,7 @@ import { ref, computed } from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { UseFilters, NestedColumnMeta } from "../../../types/filters";
 import BaseIcon from "../BaseIcon.vue";
+import Button from "../Button.vue";
 import Skeleton from "../Skeleton.vue";
 import Column from "./Column.vue";
 import Picker from "./Picker.vue";
@@ -70,15 +71,14 @@ function handlePickerApply(
       >
         Filters
       </h2>
-      <button
-        type="button"
-        class="flex items-center gap-1 text-body-sm text-search-filter-action hover:underline cursor-pointer"
+      <Button
+        type="outline"
+        size="small"
+        icon="filter"
+        label="Customize"
         aria-label="Customize filters"
         @click="pickerOpen = true"
-      >
-        <BaseIcon name="filter" :width="16" />
-        Customize
-      </button>
+      />
     </div>
   </div>
 

@@ -2051,4 +2051,20 @@ describe("ontology order on a page", () => {
       order: "ontology",
     });
   });
+
+  it.each([
+    [1, "min-h-[11rem]"],
+    [2, "min-h-[23rem]"],
+    [3, "min-h-[35rem]"],
+    [4, "min-h-[47rem]"],
+  ] as const)(
+    "keeps a panel of height %i at least as tall as its grid rows, %s, whatever its content does",
+    async (height, minimum) => {
+      const wrapper = mountPage([pivot({ layout: { height, width: 2 } })]);
+      await settle();
+      const classes = wrapper.get('[data-panel-id="p2"]').classes();
+      expect(classes).toContain(minimum);
+      expect(classes).not.toContain("min-h-0");
+    }
+  );
 });

@@ -450,4 +450,13 @@ describe("SidebarContent", () => {
       .find((b) => b.text().toLowerCase().includes("customize"));
     expect(customizeBtn).toBeDefined();
   });
+
+  it("Customize opens from a small outline button, like the dashboard field list", () => {
+    const wrapper = mountSidebarContent(["col1"]);
+    const classes = wrapper
+      .get('button[aria-label="Customize filters"]')
+      .classes();
+    expect(classes).toContain("bg-button-outline");
+    expect(classes).toContain("h-button-small");
+  });
 });
