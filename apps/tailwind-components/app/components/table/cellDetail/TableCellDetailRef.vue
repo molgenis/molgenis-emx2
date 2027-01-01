@@ -8,6 +8,7 @@ import type {
   ITableMetaData,
 } from "../../../../../metadata-utils/src/types";
 import type { cellPayload } from "../../../../types/types";
+import fetchOwnType from "../../../composables/fetchOwnType";
 import fetchRowData from "../../../composables/fetchRowData";
 import { getPrimaryKey } from "../../../utils/getPrimaryKey";
 import fetchTableMetadata from "../../../composables/fetchTableMetadata";
@@ -42,8 +43,15 @@ async function fetchData(row: IRow, tableId: string, schema: string) {
   loading.value = true;
   const rowKey = await getPrimaryKey(row, tableId, schema);
 
-  refRow.value = await fetchRowData(schema, tableId, rowKey);
-  refRowMetadata.value = await fetchTableMetadata(schema, tableId);
+  const own = await fetchOwnType(
+    {
+      table: await fetchTableMetadata(schema, tableId),
+      row: await fetchRowData(schema, tableId, rowKey),
+    },
+    rowKey
+  );
+  refRow.value = own.row;
+  refRowMetadata.value = own.table;
 
   loading.value = false;
 }
