@@ -636,20 +636,17 @@ describe("row levels", () => {
     );
   });
 
-  it("puts the logo behind the table as a watermark that takes no space and ignores the pointer", async () => {
+  it("puts the logo in its own row directly under the table, outside the scroll region, and that row takes the height of the logo", async () => {
     const { wrapper } = await mountSample();
     const mark = wrapper.get("[data-watermark]");
     const region = wrapper.get("[role=region]").element;
+    const row = mark.element.parentElement!;
     expect(region.contains(mark.element)).toBe(false);
-    expect(mark.classes()).toEqual(
-      expect.arrayContaining([
-        "absolute",
-        "-z-10",
-        "pointer-events-none",
-        "opacity-20",
-      ])
-    );
-    expect(mark.element.parentElement!.contains(region)).toBe(true);
+    expect(row.contains(region)).toBe(false);
+    expect(row.previousElementSibling).toBe(region);
+    expect(row.classList.contains("h-10")).toBe(true);
+    expect(mark.attributes("aria-hidden")).toBe("true");
+    expect(mark.classes()).toContain("pointer-events-none");
     expect(wrapper.findAll("[data-watermark]")).toHaveLength(1);
   });
 

@@ -350,7 +350,6 @@ watch(
     </header>
 
     <div class="relative isolate min-h-0 flex-initial flex flex-col">
-      <DashboardWatermark v-if="data" />
       <div
         class="relative min-h-0 flex-initial overflow-auto"
         role="region"
@@ -421,6 +420,9 @@ watch(
             </template>
           </div>
         </template>
+      </div>
+      <div v-if="data" class="relative h-10 shrink-0">
+        <DashboardWatermark />
       </div>
     </div>
   </section>
