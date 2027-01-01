@@ -146,10 +146,10 @@ const broken = ref<ChartPanel>(chart("broken", status));
 const spec = `
 ## Features
 - A chart panel for one dimension, with canned answers shaped like Collections_groupBy.
-- A dimension that splits the roots is a pie with a rest and none. One that overlaps is horizontal bars.
+- A dimension that splits the roots is a pie with a rest and "<empty>" for rows with no value. One that overlaps is horizontal bars.
 - Order comes from the panel: count order, or label order with every group in label order, 10 at a time. A pie shows only in count order.
 - An error that stays in its own panel. The panel hands its queries and raw responses to the page in a log event.
-- A pivot table of design by countries. Rows show the top 10, the rest and none, with a total row and column. A cell shows the root count and the count of each node on the paths, such as subpopulations. The second row level, subpopulations by status, applies to every design.
+- A pivot table of design by countries. Rows show the top 10, the rest and "<empty>", with a total row and column. A cell shows the root count and the count of each node on the paths, such as subpopulations. The second row level, subpopulations by status, applies to every design.
 
 ## Props
 | Prop | Type | Default |
@@ -166,7 +166,7 @@ const spec = `
 - [ ] Click a slice and a bar to select it
 - [ ] Click the rest slice, then Back
 - [ ] Show next 10 as the last row of the bars
-- [ ] Order: Label turns a pie into bars in alphabetical order, with Show next 10 and none last
+- [ ] Order: Label turns a pie into bars in alphabetical order, with Show next 10 and "<empty>" last
 - [ ] Pivot: click a row label for Select, Add level for a new row level, the cross to remove a level, the caret to show or hide sub-rows
 - [ ] Pivot: Hide empty rows and columns
 `;

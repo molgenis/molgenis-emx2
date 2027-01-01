@@ -23,7 +23,7 @@ export function nextPanelId(panels: IDashboardPanel[]): string {
 }
 
 export function fieldTag(column: IColumn): string {
-  switch (leafKind(column.columnType)) {
+  switch (leafKind(column)) {
     case "term":
       return column.columnType.startsWith("ONTOLOGY") ? "ontology" : "ref";
     case "bool":
@@ -32,6 +32,8 @@ export function fieldTag(column: IColumn): string {
       return "enum";
     case "date":
       return "date";
+    case "number":
+      return "number";
     case "other":
       return "ref";
   }

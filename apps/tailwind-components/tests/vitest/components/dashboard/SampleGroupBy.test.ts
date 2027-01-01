@@ -181,7 +181,7 @@ describe("sample page components", () => {
       .map((group) => group.attributes("data-group"));
     expect(slices).toHaveLength(12);
     expect(slices).toContain("Other groups");
-    expect(slices).toContain("none");
+    expect(slices).toContain("<empty>");
     expect(wrapper.text()).toContain("Total: 60");
   });
 

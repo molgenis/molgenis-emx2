@@ -389,3 +389,47 @@ describe("subtotals", () => {
     expect(wrapper.findAll("tbody tr")).toHaveLength(3);
   });
 });
+
+describe("the empty group", () => {
+  it("shows a row and a column that hold no value in italics with the muted colour, and a real term named none as any other", () => {
+    const wrapper = mountTable({
+      rows: [
+        row("<empty>", [null, null], { selectable: false, empty: true }),
+        row("none", [null, null], { selectable: false }),
+      ],
+      columns: [
+        column("<empty>", { selectable: false, empty: true }),
+        column("none", { selectable: false }),
+      ],
+    });
+    const [empty, real] = wrapper.findAll("tbody th span");
+    expect(empty!.text()).toBe("<empty>");
+    expect(empty!.classes()).toEqual(
+      expect.arrayContaining(["italic", "text-input-description"])
+    );
+    expect(real!.classes()).not.toContain("italic");
+    const heads = wrapper
+      .findAll("thead tr:last-child th span")
+      .filter((head) => ["<empty>", "none"].includes(head.text()));
+    expect(
+      heads.map((head) => [head.text(), head.classes().includes("italic")])
+    ).toEqual([
+      ["<empty>", true],
+      ["none", false],
+    ]);
+    expect(wrapper.find("tbody th span").element.innerHTML).toBe(
+      "&lt;empty&gt;"
+    );
+  });
+
+  it("does the same for a selectable row and column", () => {
+    const wrapper = mountTable({
+      rows: [row("<empty>", [null, null], { selectable: true, empty: true })],
+      columns: [column("<empty>", { selectable: true, empty: true })],
+    });
+    expect(wrapper.get("tbody th button").classes()).toContain("italic");
+    expect(
+      wrapper.get("thead tr:last-child th button[aria-pressed]").classes()
+    ).toContain("italic");
+  });
+});

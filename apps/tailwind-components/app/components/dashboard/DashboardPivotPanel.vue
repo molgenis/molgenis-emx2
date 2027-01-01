@@ -210,6 +210,7 @@ const rowIndex = computed(() => {
         const mine: IPivotRow = {
           key,
           label: row.label,
+          ...(row.kind === "none" ? { empty: true } : {}),
           depth,
           selectable: depth === 0 && canSelect(row),
           selected: depth === 0 && isPicked(row, props.panel.selected.rows),
@@ -244,6 +245,7 @@ const tableColumns = computed<IPivotColumn[]>(() =>
     .map((column) => ({
       key: column.key,
       label: column.label,
+      ...(column.kind === "none" ? { empty: true } : {}),
       selectable: data.value?.columns != null && canSelect(column),
       selected: isPicked(column, props.panel.selected.columns),
       zoom: column.kind === "rest",

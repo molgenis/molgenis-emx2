@@ -31,7 +31,7 @@ export function countTable(
       path.every((id, depth) => entry.path[depth] === id)
   );
   const link = through?.columns[path.length - 1];
-  return link?.refTableId && leafKind(link.columnType) === "other"
+  return link?.refTableId && leafKind(link) === "other"
     ? { tableId: link.refTableId, schemaId: link.refSchemaId }
     : null;
 }

@@ -106,6 +106,14 @@ describe("groupFilter", () => {
   });
 });
 
+describe("groupFilter on a binned number", () => {
+  it("filters on the bin by its name", () => {
+    expect(groupFilter(cols("participants"), "100,1000")).toEqual({
+      participants: { in_bin: ["100,1000"] },
+    });
+  });
+});
+
 describe("groupFilter refusals", () => {
   it("throws for a non-date range leaf", () => {
     expect(() =>

@@ -46,6 +46,7 @@ const EMPTY = "–";
 const LABEL_BOX = "min-h-8 py-[7.6px]";
 const LABEL = `block px-2 text-heading-sm ${LABEL_BOX}`;
 const LABEL_BUTTON = `!h-auto text-left ${LABEL_BOX}`;
+const EMPTY_LABEL = "italic text-input-description";
 
 const visibleColumns = computed(() =>
   props.columns.flatMap((column, index) =>
@@ -182,7 +183,10 @@ const fade = computed(() => {
                 v-if="column.selectable"
                 type="text"
                 size="tiny"
-                :class="[LABEL_BUTTON, { 'font-bold': column.selected }]"
+                :class="[
+                  LABEL_BUTTON,
+                  { 'font-bold': column.selected, [EMPTY_LABEL]: column.empty },
+                ]"
                 :label="column.label"
                 :aria-pressed="column.selected"
                 @click="emit('selectColumn', column.key)"
@@ -198,7 +202,9 @@ const fade = computed(() => {
               >
                 <span class="sr-only">Show the next 10</span>
               </Button>
-              <span v-else :class="LABEL">{{ column.label }}</span>
+              <span v-else :class="[LABEL, { [EMPTY_LABEL]: column.empty }]">{{
+                column.label
+              }}</span>
             </th>
             <th
               v-if="hasTotal"
@@ -252,7 +258,13 @@ const fade = computed(() => {
                     type="text"
                     size="tiny"
                     :label="cell.row.label"
-                    :class="[LABEL_BUTTON, { 'font-bold': cell.row.selected }]"
+                    :class="[
+                      LABEL_BUTTON,
+                      {
+                        'font-bold': cell.row.selected,
+                        [EMPTY_LABEL]: cell.row.empty,
+                      },
+                    ]"
                     :aria-pressed="cell.row.selected"
                     @click="emit('selectRow', cell.row.key)"
                   />
@@ -279,7 +291,11 @@ const fade = computed(() => {
                         : emit('zoomRow', cell.row.key)
                     "
                   />
-                  <span v-else :class="LABEL">{{ cell.row.label }}</span>
+                  <span
+                    v-else
+                    :class="[LABEL, { [EMPTY_LABEL]: cell.row.empty }]"
+                    >{{ cell.row.label }}</span
+                  >
                 </div>
               </th>
             </template>

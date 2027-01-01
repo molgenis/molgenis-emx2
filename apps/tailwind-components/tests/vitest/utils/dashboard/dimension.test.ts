@@ -79,6 +79,7 @@ describe("chooseChart", () => {
       "bars",
     ],
     ["a date gives value-ordered bars", ["collectionStartActual"], "valueBars"],
+    ["a binned number gives value-ordered bars", ["participants"], "valueBars"],
     [
       "a date below a list is still value-ordered bars",
       ["collectionEvents", "startDate"],
@@ -134,26 +135,35 @@ describe("mapGroups", () => {
       [{ key: "UMCG", label: "UMCG", id: "UMCG", count: 2 }],
     ],
     [
-      "the null group is labelled none and has id null",
+      "the null group is labelled <empty> and has id null",
       [{ _count: 5, status: { name: "Active" } }, { _count: 2 }],
       ["status"],
       [
         { key: "Active", label: "Active", id: "Active", count: 5 },
-        { key: "none", label: "none", id: null, count: 2 },
+        { key: "<empty>", label: "<empty>", id: null, count: 2 },
+      ],
+    ],
+    [
+      "a real term named none is its own group, apart from the null group",
+      [{ _count: 5, status: { name: "none" } }, { _count: 2 }],
+      ["status"],
+      [
+        { key: "none", label: "none", id: "none", count: 5 },
+        { key: "<empty>", label: "<empty>", id: null, count: 2 },
       ],
     ],
     [
       "a suffix goes only on the group that collides with a name",
       [
-        { _count: 5, status: { name: "none" } },
+        { _count: 5, status: { name: "<empty>" } },
         { _count: 3, status: { name: "Active" } },
         { _count: 2 },
       ],
       ["status"],
       [
-        { key: "none", label: "none", id: "none", count: 5 },
+        { key: "<empty>", label: "<empty>", id: "<empty>", count: 5 },
         { key: "Active", label: "Active", id: "Active", count: 3 },
-        { key: "none (2)", label: "none (2)", id: null, count: 2 },
+        { key: "<empty> (2)", label: "<empty> (2)", id: null, count: 2 },
       ],
     ],
     [
@@ -169,6 +179,42 @@ describe("mapGroups", () => {
       ],
       ["collectionStartActual"],
       [{ key: "2001", label: "2001", id: "2001-01-01,2002-01-01", count: 2 }],
+    ],
+    [
+      "a number bin reads in words, and its id stays the bin name",
+      [
+        { _count: 1, participants: { name: ",100", label: "x < 100" } },
+        {
+          _count: 2,
+          participants: { name: "100,1000", label: "100 ≤ x < 1000" },
+        },
+        { _count: 3, participants: { name: "1000,10000", label: "x" } },
+        { _count: 4, participants: { name: "100000,", label: "x ≥ 100000" } },
+        { _count: 5 },
+      ],
+      ["participants"],
+      [
+        { key: "under 100", label: "under 100", id: ",100", count: 1 },
+        {
+          key: "100 to 1,000",
+          label: "100 to 1,000",
+          id: "100,1000",
+          count: 2,
+        },
+        {
+          key: "1,000 to 10,000",
+          label: "1,000 to 10,000",
+          id: "1000,10000",
+          count: 3,
+        },
+        {
+          key: "100,000 and over",
+          label: "100,000 and over",
+          id: "100000,",
+          count: 4,
+        },
+        { key: "<empty>", label: "<empty>", id: null, count: 5 },
+      ],
     ],
   ];
   it.each(table)("%s", (_name, rows, path, expected) => {

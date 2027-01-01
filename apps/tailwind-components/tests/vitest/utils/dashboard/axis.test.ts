@@ -129,7 +129,7 @@ describe("a dimension that splits the roots", () => {
           false,
         ]),
         ["rest", REST_LABEL, 59, false],
-        ["none", "none", 20, false],
+        ["none", "<empty>", 20, false],
       ],
       null,
     ],
@@ -152,7 +152,7 @@ describe("a dimension that splits the roots", () => {
           false,
         ]),
         ["rest", REST_LABEL, 13, false],
-        ["none", "none", 20, true],
+        ["none", "<empty>", 20, true],
       ],
       59,
     ],
@@ -170,7 +170,7 @@ describe("a dimension that splits the roots", () => {
         ]),
         ["group", "B1", 9, false],
         ["group", "B2", 3, false],
-        ["none", "none", 20, true],
+        ["none", "<empty>", 20, true],
       ],
       59,
     ],
@@ -186,7 +186,7 @@ describe("a dimension that splits the roots", () => {
           r._count,
           false,
         ]),
-        ["none", "none", 20, false],
+        ["none", "<empty>", 20, false],
       ],
       null,
     ],
@@ -410,7 +410,7 @@ describe("years", () => {
     expect(summary(axis)).toEqual([
       ["group", "2001", 5, false],
       ["group", "2002", 7, false],
-      ["none", "none", 2, false],
+      ["none", "<empty>", 2, false],
     ]);
     expect(axis.hasMore).toBe(false);
     expect(axis.whole).toBeNull();
@@ -519,12 +519,12 @@ describe("the groups of a level under each parent", () => {
     expect(visible(axes.get(A))).toEqual([
       ...twelve.slice(0, 10).map((r, i) => ["group", `S${i + 1}`, r._count]),
       ["rest", REST_LABEL, 2],
-      ["none", "none", 5],
+      ["none", "<empty>", 5],
     ]);
     expect(visible(axes.get(B))).toEqual([
       ["group", "X", 4],
       ["group", "Y", 3],
-      ["none", "none", 2],
+      ["none", "<empty>", 2],
     ]);
     expect(axes.get(A)?.hasMore).toBe(false);
   });
@@ -548,7 +548,7 @@ describe("the groups of a level under each parent", () => {
     expect(visible(axes.get(B))).toEqual([
       ...counts.slice(0, 10).map((n, i) => ["group", `T${i + 1}`, n]),
       ["rest", REST_LABEL, 2],
-      ["none", "none", 5],
+      ["none", "<empty>", 5],
     ]);
     expect(axes.get(B)?.whole).toBeNull();
   });
@@ -562,7 +562,7 @@ describe("the groups of a level under each parent", () => {
     const first = readLevel(level(["status"], "label"), parents, rows, []);
     expect(labels(first.get(A))).toEqual([
       ...named(twelve).slice(0, 10),
-      "none",
+      "<empty>",
     ]);
     expect(first.get(A)?.hasMore).toBe(true);
     const more = readLevel(
@@ -594,7 +594,7 @@ describe("the groups of a level under each parent", () => {
     const axis = axes.get(A);
     expect(visible(axis)?.slice(-2)).toEqual([
       ["group", "L10", 3],
-      ["none", "none", 10],
+      ["none", "<empty>", 10],
     ]);
     expect(axis?.hasMore).toBe(true);
   });
@@ -607,7 +607,7 @@ describe("the groups of a level under each parent", () => {
       []
     );
     expect(visible(axes.get(JSON.stringify(["Z"])))).toEqual([
-      ["none", "none", 4],
+      ["none", "<empty>", 4],
     ]);
   });
 });

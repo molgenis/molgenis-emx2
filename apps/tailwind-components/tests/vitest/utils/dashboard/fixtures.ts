@@ -2,7 +2,10 @@ import type { IColumn } from "../../../../../metadata-utils/src/types";
 import type { IDashboardDimension } from "../../../../types/dashboard";
 import type { IGroupByColumn } from "../../../../app/utils/dashboard/leaf";
 
-const column = (id: string, columnType: IColumn["columnType"]): IColumn => ({
+const column = (
+  id: string,
+  columnType: IColumn["columnType"]
+): IGroupByColumn => ({
   id,
   label: id,
   columnType,
@@ -25,6 +28,7 @@ export const columnsOf: Record<string, IColumn> = Object.fromEntries(
     column("ageGroups", "ONTOLOGY_ARRAY"),
     column("multipleEntries", "BOOL"),
     column("organisation", "REF"),
+    { ...column("participants", "NON_NEGATIVE_INT"), binned: true },
   ].map((c) => [c.id, c])
 );
 

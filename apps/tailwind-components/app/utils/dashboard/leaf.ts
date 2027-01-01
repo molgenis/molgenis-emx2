@@ -6,12 +6,31 @@ export type IGroupByColumn = IColumn & {
   keyIds?: string[];
   hasName?: boolean;
   hasOrder?: boolean;
+  binned?: boolean;
 };
 export const KEY_PREFIX = "_key_";
 
-export type LeafKind = "term" | "bool" | "enum" | "date" | "other";
+export type LeafKind = "term" | "bool" | "enum" | "date" | "number" | "other";
 
-export function leafKind(columnType: ColumnType): LeafKind {
+const BINNABLE = new Set<ColumnType>([
+  "INT",
+  "LONG",
+  "DECIMAL",
+  "NON_NEGATIVE_INT",
+]);
+
+export const isBinnable = (columnType: ColumnType): boolean =>
+  BINNABLE.has(columnType);
+
+export const isBinned = (
+  column: Pick<IGroupByColumn, "columnType" | "binned">
+) => leafKind(column) === "date" || leafKind(column) === "number";
+
+export function leafKind({
+  columnType,
+  binned,
+}: Pick<IGroupByColumn, "columnType" | "binned">): LeafKind {
+  if (binned && BINNABLE.has(columnType)) return "number";
   switch (columnType) {
     case "ONTOLOGY":
     case "ONTOLOGY_ARRAY":
@@ -100,7 +119,7 @@ export function keyValues(keyIds: string[], id: string): unknown[] {
 }
 
 export function leafTail(leaf: IGroupByColumn, order?: DashboardOrder): string {
-  switch (leafKind(leaf.columnType)) {
+  switch (leafKind(leaf)) {
     case "term":
       if (leaf.keyIds) return keyTail(leaf.keyIds, leaf.hasName);
       if (!isOntology(leaf)) return "{name}";
@@ -108,6 +127,7 @@ export function leafTail(leaf: IGroupByColumn, order?: DashboardOrder): string {
         ? "{name label order}"
         : "{name label}";
     case "date":
+    case "number":
       return "{name label}";
     case "bool":
     case "enum":
@@ -129,7 +149,7 @@ export function nestedFilter(
 }
 
 export function nullOperator(leaf: IColumn): "_is_null" | "is_null" {
-  const kind = leafKind(leaf.columnType);
+  const kind = leafKind(leaf);
   if (kind === "other") {
     throw new Error(
       `Column ${leaf.id} of type ${leaf.columnType} cannot be a dashboard dimension`

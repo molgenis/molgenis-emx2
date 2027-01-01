@@ -92,6 +92,12 @@ describe("buildGroupByQuery", () => {
       "{Collections_groupBy(filter:{multipleEntries:{is_null:false}},orderby:[{multipleEntries:ASC}],limit:11,offset:0){_count multipleEntries}}",
     ],
     [
+      "a binned number gives every bin in value order, with no limit",
+      ["participants"],
+      {},
+      "{Collections_groupBy{_count participants{name label}}}",
+    ],
+    [
       "a date gives every year in value order, with no limit",
       ["collectionStartActual"],
       {},

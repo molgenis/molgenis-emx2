@@ -29,6 +29,7 @@ interface ArcItemData {
 interface IPieChart extends PieCharts {
   labelGap?: number;
   outlinedKeys?: string[];
+  mutedKeys?: string[];
   keyLabels?: Record<string, string>;
   valueLabels?: Record<string, string>;
 }
@@ -265,6 +266,7 @@ watch(
       v-if="legendIsEnabled"
       :legend-id="id"
       :data="colorPalette"
+      :mutedKeys="mutedKeys"
       :stack-legend="legendIsStacked"
       :enable-hovering="legendHoverEventsAreEnabled"
       @legend-item-mouseover="(value:string) => onMouseOver(value)"

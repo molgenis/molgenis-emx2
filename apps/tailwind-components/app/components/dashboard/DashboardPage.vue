@@ -15,6 +15,7 @@ import type {
   IDashboardDimension,
   IDashboardPanel,
 } from "../../../types/dashboard";
+import { NONE_LABEL } from "../../utils/dashboard/dimension";
 import { countTable } from "../../utils/dashboard/count";
 import {
   asChart,
@@ -680,7 +681,7 @@ function valueLabel(
   id: string | null,
   known: Record<string, string> = {}
 ): string {
-  if (id === null) return "none";
+  if (id === null) return NONE_LABEL;
   if (known[id] !== undefined) return known[id];
   const leaf = columns[columns.length - 1];
   if (leaf?.columnType.startsWith("BOOL")) return id === "true" ? "Yes" : "No";

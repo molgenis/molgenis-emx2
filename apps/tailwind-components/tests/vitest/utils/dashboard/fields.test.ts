@@ -173,7 +173,8 @@ describe("fieldTag", () => {
         "subpopulations",
         "multipleEntries",
         "startDate",
+        "participants",
       ].map((id) => fieldTag(c.columnsOf[id]!))
-    ).toEqual(["ontology", "ontology", "ref", "boolean", "date"]);
+    ).toEqual(["ontology", "ontology", "ref", "boolean", "date", "number"]);
   });
 });

@@ -7,7 +7,7 @@ import {
   type GroupByFilter,
 } from "./filter";
 import { isListColumn } from "./dimension";
-import { leafKind, leafTail, splitLeaf, termOrder } from "./leaf";
+import { isBinned, leafTail, splitLeaf, termOrder } from "./leaf";
 
 export const GROUP_BY_PAGE_SIZE = 10;
 
@@ -35,7 +35,7 @@ export function buildGroupByQuery(
 ): string {
   const { leaf } = splitLeaf(columns);
   const tail = leafTail(leaf, options.order);
-  const years = leafKind(leaf.columnType) === "date";
+  const years = isBinned(leaf);
   const selection = newSelection();
   addPath(selection, columns, tail, (depth) => [
     years ? undefined : hasValueFilter(columns.slice(depth + 1)),

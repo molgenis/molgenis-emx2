@@ -1,6 +1,6 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import { BOOL_LABELS } from "../filterUtils";
-import { KEY_PREFIX, leafKind } from "./leaf";
+import { isBinned, KEY_PREFIX } from "./leaf";
 import type {
   DashboardOrder,
   GroupByValue,
@@ -28,7 +28,7 @@ const LIST_TYPES = new Set<string>([
   "DATE_ARRAY",
   "DATETIME_ARRAY",
 ]);
-export const NONE_LABEL = "none";
+export const NONE_LABEL = "<empty>";
 
 function isGroupByRow(value: GroupByValue | undefined): value is IGroupByRow {
   return typeof value === "object" && value !== null;
@@ -59,7 +59,7 @@ export function chooseChart(
   order: DashboardOrder
 ): ChartKind {
   const leaf = columns[columns.length - 1];
-  if (leaf && leafKind(leaf.columnType) === "date") return "valueBars";
+  if (leaf && isBinned(leaf)) return "valueBars";
   return order === "count" && classifyPath(columns) === "split"
     ? "pie"
     : "bars";
@@ -100,8 +100,21 @@ function groupOf(value: GroupByValue): { id: string | null; label: string } {
   }
   return {
     id: name,
-    label: typeof value.label === "string" ? value.label : name,
+    label:
+      numberBinLabel(name) ??
+      (typeof value.label === "string" ? value.label : name),
   };
+}
+
+const NUMBER_BIN = /^(-?\d+(?:\.\d+)?)?,(-?\d+(?:\.\d+)?)?$/;
+
+function numberBinLabel(name: string): string | null {
+  const [, from, to] = NUMBER_BIN.exec(name) ?? [];
+  if (from === undefined && to === undefined) return null;
+  const show = (end: string) => Number(end).toLocaleString("en-US");
+  if (from === undefined) return `under ${show(to!)}`;
+  if (to === undefined) return `${show(from)} and over`;
+  return `${show(from)} to ${show(to)}`;
 }
 
 export function uniqueKey(taken: Set<string>, label: string): string {

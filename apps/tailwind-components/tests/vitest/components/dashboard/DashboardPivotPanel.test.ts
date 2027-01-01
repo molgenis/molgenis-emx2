@@ -215,14 +215,14 @@ describe("top level", () => {
       "design",
       "NL",
       "DE",
-      "none",
+      "<empty>",
       "Total",
     ]);
     expect(grid(wrapper)).toEqual([
       ["A", "25", "5", "10", "40"],
       ["B", "10", "–", "8", "30"],
       ["C", "10", "10", "2", "20"],
-      ["none", "5", "5", "–", "10"],
+      ["<empty>", "5", "5", "–", "10"],
       ["Total (groups overlap)", "50", "20", "20", "100"],
     ]);
     expect(wrapper.text()).not.toContain("Rows within");
@@ -282,6 +282,16 @@ describe("top level", () => {
     ]);
   });
 
+  it("shows the row and the column with no value in italics, and no other label", async () => {
+    const wrapper = mountPanel(fakeGroupBy().query);
+    await flushPromises();
+    const italic = wrapper
+      .findAll("th button, th span")
+      .filter((node) => node.classes().includes("italic"))
+      .map((node) => node.text());
+    expect(italic).toEqual(["<empty>", "<empty>"]);
+  });
+
   it("marks the selected rows and columns, and none only when none is selected", async () => {
     const wrapper = mountPanel(fakeGroupBy().query, {
       panel: pivotPanel({ selected: { rows: ["B", null], columns: ["DE"] } }),
@@ -296,11 +306,11 @@ describe("top level", () => {
     ).toEqual([
       "NL false",
       "DE true",
-      "none false",
+      "<empty> false",
       "A false",
       "B true",
       "C false",
-      "none true",
+      "<empty> true",
     ]);
   });
 });
@@ -322,7 +332,7 @@ describe("label order", () => {
     const names = () => grid(wrapper).map((row) => row[0]);
     expect(names()).toEqual([
       ...letters.slice(0, 10),
-      "none",
+      "<empty>",
       "Total (groups overlap)",
     ]);
     expect(
@@ -333,7 +343,7 @@ describe("label order", () => {
     expect(sent.some((text) => text.includes("_count:DESC"))).toBe(false);
     await button(wrapper, "Show more rows").trigger("click");
     await flushPromises();
-    expect(names()).toEqual([...letters, "none", "Total (groups overlap)"]);
+    expect(names()).toEqual([...letters, "<empty>", "Total (groups overlap)"]);
     expect(wrapper.find("button[data-zoom]").exists()).toBe(false);
   });
 
@@ -363,7 +373,7 @@ describe("paging into the rest", () => {
     const rows = grid(wrapper);
     expect(rows.slice(-3).map((row) => [row[0], row.at(-1)])).toEqual([
       ["Other groups", "2"],
-      ["none", "5"],
+      ["<empty>", "5"],
       ["Total (groups overlap)", "105"],
     ]);
     await zoomRows(wrapper);
@@ -454,7 +464,7 @@ describe("paging into the rest", () => {
     await flushPromises();
     const marked = wrapper.findAll("tbody th.bg-hover").map((th) => th.text());
     expect(marked).toHaveLength(1);
-    expect(marked[0]).toContain("none");
+    expect(marked[0]).toContain("<empty>");
   });
 });
 
@@ -509,7 +519,7 @@ describe("show more on an axis whose groups overlap", () => {
     await button(wrapper, label).trigger("click");
     await flushPromises();
     expect(pagedTo(sent, "countries", 10)).toBe(true);
-    expect(wrapper.text()).toContain("none");
+    expect(wrapper.text()).toContain("<empty>");
     expect(wrapper.text()).not.toContain("Other groups");
   });
 });
@@ -695,7 +705,7 @@ describe("row levels", () => {
   };
   const groupsUnder = (wrapper: VueWrapper, parent: string) =>
     under(wrapper, parent)
-      .filter((row) => !row.label.startsWith("none") && !row.control)
+      .filter((row) => !row.label.startsWith("<empty>") && !row.control)
       .map((row) => row.label.replace(" Show the next 10", ""));
 
   it("shows more of a level under one parent only, in label order, with no limit in the query, and starts again on a filter change", async () => {
@@ -776,7 +786,7 @@ describe("row levels", () => {
     const none = wrapper
       .findAll("tbody tr")
       .slice(1)
-      .find((tr) => tr.find("th").text().startsWith("none"));
+      .find((tr) => tr.find("th").text().startsWith("<empty>"));
     const lacking = all - valued;
     expect(lacking).toBeGreaterThan(0);
     expect(none?.findAll("td").at(-1)?.text()).toBe(String(lacking));

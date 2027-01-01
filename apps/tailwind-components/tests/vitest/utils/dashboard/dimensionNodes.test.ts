@@ -59,6 +59,8 @@ const schemas: Record<string, ITableMetaData[]> = {
         refTableId: "Status",
       }),
       column("start", "DATE"),
+      column("people", "NON_NEGATIVE_INT"),
+      column("rank", "INT"),
       column("hidden", "ENUM"),
       ref("subpopulations", "REFBACK", "catalogue-demo", "Subpopulations"),
       ref("publisher", "REF", "other-schema", "Organisations"),
@@ -122,6 +124,8 @@ const groupByTypes: Record<string, Record<string, string>> = {
     name: "String",
     status: "Status_groupBy_linked",
     start: "GroupByDateRange",
+    people: "GroupByGroup",
+    rank: "Int",
     subpopulations: "Subpopulations_groupBy_linked",
     publisher: "otherschema_Organisations_groupBy_linked",
     secrets: "Secrets_groupBy_linked",
@@ -249,6 +253,7 @@ describe("loadDimensionPaths", () => {
   it("lists every path up to three tables deep, as breadcrumbs: own columns first, then depth two, then three, each sorted by label", async () => {
     const paths = await load("Collections");
     expect(paths.map((entry) => entry.label)).toEqual([
+      "People",
       "Start",
       "Status",
       "Publisher › Country",
@@ -257,6 +262,7 @@ describe("loadDimensionPaths", () => {
       "Subpopulations › Events › Kind",
     ]);
     expect(paths.map((entry) => entry.path)).toEqual([
+      ["people"],
       ["start"],
       ["status"],
       ["publisher", "country"],
@@ -287,6 +293,12 @@ describe("loadDimensionPaths", () => {
     }
   });
 
+  it("lists a number only when its groupBy field is binned", async () => {
+    const paths = await load("Collections");
+    expect(paths.some((entry) => entry.path.join() === "people")).toBe(true);
+    expect(paths.some((entry) => entry.path.join() === "rank")).toBe(false);
+  });
+
   it("hides a field the groupBy type does not hold", async () => {
     const paths = await load("Collections");
     expect(paths.some((entry) => entry.path.includes("hidden"))).toBe(false);
@@ -304,6 +316,8 @@ describe("loadDimensionPaths", () => {
     });
     expect(byLabel["Start"]).toMatchObject({ secondary: "date" });
     expect(byLabel["Start"]).not.toHaveProperty("description");
+    expect(byLabel["People"]).toMatchObject({ secondary: "non_negative_int" });
+    expect(byLabel["People"]!.columns.at(-1)).toMatchObject({ binned: true });
     expect(byLabel["Subpopulations › Countries"]).toMatchObject({
       value: "subpopulations/countries",
       secondary: "ontology_array",
@@ -442,6 +456,7 @@ describe("loadFields", () => {
     expect(summary(await children("Collections"))).toEqual([
       "column:Status",
       "column:Start",
+      "column:People",
       "table:Subpopulations",
       "table:Publisher",
     ]);

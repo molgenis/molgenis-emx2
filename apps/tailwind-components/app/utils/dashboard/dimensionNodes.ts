@@ -2,7 +2,7 @@ import type { ColumnType, IColumn } from "../../../../metadata-utils/src/types";
 import type { IListboxOption } from "../../../types/listbox";
 import fetchGraphql from "../../composables/fetchGraphql";
 import fetchTableMetadata from "../../composables/fetchTableMetadata";
-import { leafKind, type IGroupByColumn } from "./leaf";
+import { isBinnable, leafKind, type IGroupByColumn } from "./leaf";
 
 export interface IDimensionPath extends IListboxOption {
   value: string;
@@ -163,11 +163,15 @@ export async function loadFields(
     if (here && mirrors(here, column)) continue;
     const fieldType = groupByType[column.id];
     if (!fieldType) continue;
-    if (leafKind(column.columnType) !== "other") {
+    const leaf: IGroupByColumn =
+      isBinnable(column.columnType) && fieldType === BIN_TYPE
+        ? { ...column, binned: true }
+        : column;
+    if (leafKind(leaf) !== "other") {
       const exposed = groupByTypes[fieldType] ?? {};
       nodes.push({
         kind: "column",
-        dimension: toDimensionPath(trail, await withKeys(column, exposed)),
+        dimension: toDimensionPath(trail, await withKeys(leaf, exposed)),
       });
     } else if (
       REF_TYPES.has(column.columnType) &&
@@ -185,6 +189,8 @@ export async function loadFields(
   return nodes;
 }
 
+const BIN_TYPE = "GroupByGroup";
+
 function mirrors(before: IColumn, next: IColumn): boolean {
   return (
     (before.columnType === "REFBACK" && before.refBackId === next.id) ||
@@ -193,13 +199,10 @@ function mirrors(before: IColumn, next: IColumn): boolean {
 }
 
 async function withKeys(
-  column: IColumn,
+  column: IGroupByColumn,
   exposed: Record<string, string>
 ): Promise<IGroupByColumn> {
-  if (
-    leafKind(column.columnType) === "term" &&
-    !KEYED_TYPES.has(column.columnType)
-  ) {
+  if (leafKind(column) === "term" && !KEYED_TYPES.has(column.columnType)) {
     const { refSchemaId, refTableId } = column;
     return "order" in exposed &&
       refSchemaId &&

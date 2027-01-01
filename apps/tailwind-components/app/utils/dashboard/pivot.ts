@@ -10,7 +10,7 @@ import {
   orFilters,
   type GroupByFilter,
 } from "./filter";
-import { leafKind, leafTail, splitLeaf } from "./leaf";
+import { isBinned, leafTail, splitLeaf } from "./leaf";
 import {
   addPath,
   newSelection,
@@ -35,11 +35,13 @@ export interface IPivotColumn {
   selectable: boolean;
   selected: boolean;
   zoom: boolean;
+  empty?: boolean;
 }
 
 export interface IPivotRow {
   key: string;
   label: string;
+  empty?: boolean;
   depth: number;
   selectable: boolean;
   selected: boolean;
@@ -87,8 +89,7 @@ export function buildCellQuery(
   axes: IPivotAxis[],
   options: ICellQueryOptions = {}
 ): string {
-  const years = (axis: IPivotAxis) =>
-    leafKind(splitLeaf(axis.columns).leaf.columnType) === "date";
+  const years = (axis: IPivotAxis) => isBinned(splitLeaf(axis.columns).leaf);
   const valueTest = (axis: IPivotAxis, depth: number) =>
     years(axis) ? undefined : hasValueFilter(axis.columns.slice(depth));
   const filter = andFilters(

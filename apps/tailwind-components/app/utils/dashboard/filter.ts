@@ -78,7 +78,7 @@ export function buildRootFilter(
 }
 
 function leafFilter(leaf: IGroupByColumn, id: string) {
-  switch (leafKind(leaf.columnType)) {
+  switch (leafKind(leaf)) {
     case "term":
       return termFilter(leaf, id);
     case "bool":
@@ -86,6 +86,7 @@ function leafFilter(leaf: IGroupByColumn, id: string) {
     case "enum":
       return { equals: id };
     case "date":
+    case "number":
       return { in_bin: [id] };
     case "other":
       throw new Error(

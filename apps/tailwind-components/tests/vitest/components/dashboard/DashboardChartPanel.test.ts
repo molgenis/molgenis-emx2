@@ -173,7 +173,7 @@ describe("bar labels", () => {
     expect(barLabels(wrapper)).toEqual([
       `${long} (40)`,
       "Short (12)",
-      "none (10)",
+      "<empty> (10)",
     ]);
     const ticks = wrapper.findAll("g.x-axis g.tick").map((tick) =>
       tick
@@ -181,7 +181,7 @@ describe("bar labels", () => {
         .map((line) => line.text())
         .join(" ")
     );
-    expect(ticks).toEqual([`${long} (40)`, "Short (12)", "none (10)"]);
+    expect(ticks).toEqual([`${long} (40)`, "Short (12)", "<empty> (10)"]);
     expect(wrapper.find("svg").text()).not.toContain("%");
   });
 });
@@ -262,7 +262,7 @@ describe("chart choice", () => {
     expect(sliceNames(wrapper)).toEqual([
       ...statusGroups.slice(0, 10).map(([name]) => name),
       "Other groups",
-      "none",
+      "<empty>",
     ]);
     const values = Object.fromEntries(
       wrapper
@@ -271,7 +271,7 @@ describe("chart choice", () => {
     );
     expect(values).toMatchObject({
       "Other groups": "28",
-      none: "10",
+      "<empty>": "10",
       "Status 1": "20",
     });
     expect(barNames(wrapper)).toEqual([]);
@@ -279,6 +279,20 @@ describe("chart choice", () => {
     expect(buttons(wrapper)).not.toContain("Show next 10");
     expect(wrapper.text()).not.toContain("Within the other");
     expect(wrapper.text()).not.toContain("more than 100%");
+  });
+
+  it("shows the group with no value in italics in the legend, and a group named like a term in the normal look", async () => {
+    const wrapper = mountPanel(statusGroupBy().query);
+    await flushPromises();
+    const legend = wrapper.findAll("[data-legend-item] span.text-chart-text");
+    const empty = legend.find((item) => item.text() === "<empty>");
+    expect(empty).toBeDefined();
+    expect(empty!.classes()).toContain("italic");
+    expect(
+      legend
+        .filter((item) => item.text() !== "<empty>")
+        .some((item) => item.classes().includes("italic"))
+    ).toBe(false);
   });
 
   it("draws horizontal bars with none, and show next 10 for a dimension whose groups overlap", async () => {
@@ -290,7 +304,7 @@ describe("chart choice", () => {
     );
     await flushPromises();
     expect(barNames(wrapper)).toHaveLength(11);
-    expect(barNames(wrapper).at(-1)).toBe("none");
+    expect(barNames(wrapper).at(-1)).toBe("<empty>");
     expect(sliceNames(wrapper)).toEqual([]);
     expect(wrapper.text()).not.toContain("more than one group");
     expect(wrapper.text()).not.toContain("100%");
@@ -326,7 +340,7 @@ describe("rest and back", () => {
     await button(wrapper, "Back").trigger("click");
     await flushPromises();
     expect(wrapper.text()).not.toContain("Within the other");
-    expect(sliceNames(wrapper)).toContain("none");
+    expect(sliceNames(wrapper)).toContain("<empty>");
   });
 
   it("ignores paging clicks while the next page loads", async () => {
@@ -386,7 +400,7 @@ describe("label order", () => {
     expect(wrapper.find("g.pie-group").exists()).toBe(false);
     expect(barNames(wrapper)).toEqual([
       ...statusGroups.slice(0, 10).map(([name]) => name),
-      "none",
+      "<empty>",
     ]);
     expect(groupBy.sent.some((text) => text.includes("_count:DESC"))).toBe(
       false
@@ -400,7 +414,7 @@ describe("label order", () => {
     await flushPromises();
     expect(barNames(wrapper)).toEqual([
       ...statusGroups.slice(0, 20).map(([name]) => name),
-      "none",
+      "<empty>",
     ]);
   });
 
@@ -462,7 +476,7 @@ describe("none on a path through a list", () => {
     });
     mounted.push(wrapper);
     await flushPromises();
-    const bar = wrapper.find('g.rect-group[data-x^="none ("] rect');
+    const bar = wrapper.find('g.rect-group[data-x^="<empty> ("] rect');
     expect(bar.classes()).toContain("pointer-events-none");
     await bar.trigger("click");
     expect(wrapper.emitted("update:panel")).toBeUndefined();
@@ -483,7 +497,7 @@ describe("selection", () => {
     await flushPromises();
     await wrapper.find('g[data-group="Status 1"] path').trigger("click");
     await wrapper.find('g[data-group="Status 2"] path').trigger("click");
-    await wrapper.find('g[data-group="none"] path').trigger("click");
+    await wrapper.find('g[data-group="<empty>"] path').trigger("click");
     expect(wrapper.emitted("update:panel")).toEqual([
       [chartPanel({ selected: ["Status 2", "Status 1"] })],
       [chartPanel({ selected: [] })],
@@ -813,7 +827,7 @@ describe("dates", () => {
       "collectionStartActual"
     );
     await flushPromises();
-    expect(barNames(wrapper)).toEqual(["2001", "2002", "2003", "none"]);
+    expect(barNames(wrapper)).toEqual(["2001", "2002", "2003", "<empty>"]);
     expect(sliceNames(wrapper)).toEqual([]);
     expect(buttons(wrapper)).not.toContain("Show next 10");
     expect(buttons(wrapper)).not.toContain("Back");

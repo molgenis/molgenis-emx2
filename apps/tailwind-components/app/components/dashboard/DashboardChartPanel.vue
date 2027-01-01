@@ -251,6 +251,12 @@ const outlinedKeys = computed(() =>
   groups.value.filter(isSelected).map((group) => group.key)
 );
 
+const emptyKeys = computed(() =>
+  groups.value
+    .filter((group) => group.kind === "none")
+    .map((group) => group.key)
+);
+
 const inertIds = computed(() =>
   groups.value
     .filter((group) => group.kind === "none" && !canSelect(group))
@@ -322,6 +328,7 @@ const barData = computed(() =>
                     :data="pieData"
                     :colorPalette="pieColors"
                     :outlinedKeys="outlinedKeys"
+                    :mutedKeys="emptyKeys"
                     :showValuesAsPercentages="false"
                     :clickEventsAreEnabled="true"
                     @slice-clicked="pick(Object.keys($event)[0] ?? '')"
@@ -331,6 +338,7 @@ const barData = computed(() =>
                   v-if="legendBeside"
                   :legendId="chartId"
                   :data="pieColors"
+                  :mutedKeys="emptyKeys"
                   stackLegend
                   class="max-h-full max-w-[45%] shrink-0 overflow-y-auto"
                 />
