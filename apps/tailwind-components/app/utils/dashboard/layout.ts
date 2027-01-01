@@ -17,7 +17,7 @@ export const defaultLayout = (
   ...DEFAULT_LAYOUT[kind],
 });
 
-const PIE: IDashboardLayout = { height: 3, width: 1 };
+const PIE: IDashboardLayout = { height: 2, width: 1 };
 const BARS: IDashboardLayout = { height: 3, width: 2 };
 const TABLE: IDashboardLayout = { height: 2, width: 2 };
 

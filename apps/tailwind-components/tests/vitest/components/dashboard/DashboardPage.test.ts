@@ -473,7 +473,7 @@ describe("adding panels", () => {
     await dropOn(wrapper, "Countries", edge(wrapper, "p1", "columns"));
     expect(lastPanels(wrapper)).toEqual([
       pivot({ id: "p1", layout: { height: 2, width: 2 } }),
-      chart({ id: "p2", layout: { height: 3, width: 1 } }),
+      chart({ id: "p2", layout: { height: 2, width: 1 } }),
     ]);
     expect(totalOf(wrapper, "Count of collections grouped by Status")).toBe(60);
     expect(
@@ -2109,7 +2109,7 @@ describe("chart kind on a page", () => {
     await addFromTree(wrapper, "Design");
     expect(lastPanels(wrapper).map((panel) => panel.layout)).toEqual([
       { height: 3, width: 2 },
-      { height: 3, width: 1 },
+      { height: 2, width: 1 },
     ]);
   });
 

@@ -54,7 +54,7 @@ describe("applyField: the Add menu", () => {
       id: "p2",
       kind: "chart",
       dimension: { path: ["design"] },
-      layout: { height: 3, width: 1 },
+      layout: { height: 2, width: 1 },
       selected: [],
     });
     expect(
