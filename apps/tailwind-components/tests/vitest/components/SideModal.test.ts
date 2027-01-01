@@ -50,10 +50,10 @@ describe("SideModal", () => {
 describe("SideModal full height", () => {
   it("takes the full height of the page only with fullHeight", async () => {
     await open({ fullHeight: true });
-    expect(panel()?.className).toContain("h-[calc(100vh-4rem)]");
+    expect(panel()?.className).toContain("h-[calc(100dvh-4rem)]");
     document.body.innerHTML = "";
     await open();
-    expect(panel()?.className).not.toContain("h-[calc(100vh-4rem)]");
+    expect(panel()?.className).not.toContain("h-[calc(100dvh-4rem)]");
   });
 
   it("puts the footer bar in the flow below the content when it takes the full height, and over the content otherwise", async () => {

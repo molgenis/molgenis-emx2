@@ -48,7 +48,7 @@ describe("FieldsSideDialog", () => {
     const panel = popper()?.querySelector(".fixed");
     expect(panel?.className).toContain("lg:w-[33vw]");
     expect(panel?.className).toContain("bg-white");
-    expect(panel?.className).toContain("h-[calc(100vh-4rem)]");
+    expect(panel?.className).toContain("h-[calc(100dvh-4rem)]");
     expect(panel?.className).not.toContain("right-0");
   });
 

@@ -112,7 +112,7 @@ const bgClass = computed(() => {
       <div
         :class="[
           `fixed top-8 calc-remaining-max-height overflow-hidden ${bgClass} ${roundedClass} ${fullScreenClass}`,
-          { 'h-[calc(100vh-4rem)]': fullHeight },
+          { 'h-[calc(100dvh-4rem)]': fullHeight },
         ]"
       >
         <div :class="{ 'flex h-full flex-col': fullHeight }">
@@ -159,6 +159,7 @@ const bgClass = computed(() => {
 <style>
 .calc-remaining-max-height {
   max-height: calc(100vh - 4rem);
+  max-height: calc(100dvh - 4rem);
 }
 
 body.no-scroll {
