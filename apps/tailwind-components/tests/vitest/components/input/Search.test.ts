@@ -23,4 +23,18 @@ describe("Search", () => {
     await nextTick();
     expect(inputEl.value).toBe("");
   });
+
+  it("draws its own box by default and only a focus outline inside the row when flush", () => {
+    const box = mount(Search).get("div").classes();
+    expect(box).toContain("border");
+    expect(box).toContain("rounded-alt");
+    const flush = mount(Search, { props: { id: "s", flush: true } })
+      .get("div")
+      .classes();
+    expect(flush).not.toContain("border");
+    expect(flush).not.toContain("rounded-alt");
+    expect(flush).not.toContain("outline-none");
+    expect(flush).toContain("focus-within:outline-select");
+    expect(flush).toContain("focus-within:-outline-offset-2");
+  });
 });

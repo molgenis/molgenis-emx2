@@ -10,10 +10,12 @@ const props = withDefaults(
     IInputProps & {
       type?: string;
       size?: ButtonSize;
+      flush?: boolean;
     }
   >(),
   {
     size: "medium",
+    flush: false,
   }
 );
 
@@ -28,8 +30,11 @@ defineEmits<{
 </script>
 <template>
   <div
-    class="relative flex items-center border outline-none rounded-alt"
+    class="relative flex items-center"
     :class="{
+      'border outline-none rounded-alt': !flush,
+      'focus-within:outline focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-select':
+        flush,
       'bg-input border-valid text-valid': valid && !disabled,
       'bg-input border-invalid text-invalid': invalid && !disabled,
       'border-disabled text-disabled bg-disabled cursor-not-allowed': disabled,

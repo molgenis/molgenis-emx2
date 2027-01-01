@@ -149,6 +149,11 @@ describe("DashboardFieldsSidebar", () => {
       expect.arrayContaining(["sticky", "top-0", "bg-content"])
     );
     expect(head.find("input").exists()).toBe(true);
+    expect(head.classes()).toContain("border-b-theme");
+    expect(head.classes()).not.toContain("border-theme");
+    expect(head.classes()).not.toContain("px-2");
+    expect(head.classes()).not.toContain("py-1");
+    expect(head.get("div").classes()).not.toContain("border");
     expect(head.find("p").exists()).toBe(false);
     expect(box.attributes("placeholder")).toBe(
       "Search fields, three tables deep"

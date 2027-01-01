@@ -418,13 +418,14 @@ function startDrag(event: DragEvent, node: IFieldNode) {
     >
       <div
         data-fields-search
-        class="sticky top-0 z-10 border-b border-theme bg-content px-2 py-1"
+        class="sticky top-0 z-10 border-b border-b-theme bg-content"
       >
         <label :for="`${uid}-search`" class="sr-only">Search fields</label>
         <InputSearch
           :id="`${uid}-search`"
           v-model="term"
           size="small"
+          flush
           placeholder="Search fields, three tables deep"
         />
       </div>
