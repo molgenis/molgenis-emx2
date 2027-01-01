@@ -32,6 +32,8 @@ class GeneratorTest {
   @BeforeAll
   public static void setUp() {
     db = TestDatabaseFactory.getTestDatabase();
+    // the last run left references from this schema to the pet store schema
+    db.dropSchemaIfExists(GeneratorTest.class.getSimpleName() + "TypeTest");
   }
 
   @Test
