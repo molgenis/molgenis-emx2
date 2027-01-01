@@ -167,6 +167,22 @@ describe("mapGroups", () => {
       ],
     ],
     [
+      "a group that is empty at any depth of the path is one <empty> group with the counts summed",
+      [
+        {
+          _count: 40,
+          subpopulations: { ageMax: { name: "1,12", label: "x" } },
+        },
+        { _count: 21, subpopulations: {} },
+        { _count: 81 },
+      ],
+      ["subpopulations", "ageMax"],
+      [
+        { key: "1 to 12", label: "1 to 12", id: "1,12", count: 40 },
+        { key: "<empty>", label: "<empty>", id: null, count: 102 },
+      ],
+    ],
+    [
       "a year shows the label from the server, and its id is the bin name",
       [
         {

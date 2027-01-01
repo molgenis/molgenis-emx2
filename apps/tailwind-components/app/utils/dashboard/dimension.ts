@@ -133,9 +133,13 @@ export function mapGroups(
   path: string[]
 ): IGroupByGroup[] {
   const taken = new Set<string>();
-  return rows.map((row) => {
+  const groups: IGroupByGroup[] = [];
+  for (const row of rows) {
     const { id, label } = groupOf(readDimensionValue(row, path));
-    const key = uniqueKey(taken, label);
-    return { key, label: key, id, count: row._count ?? 0 };
-  });
+    const count = row._count ?? 0;
+    const empty = id === null && groups.find((group) => group.id === null);
+    if (empty) empty.count += count;
+    else groups.push({ key: uniqueKey(taken, label), label, id, count });
+  }
+  return groups.map((group) => ({ ...group, label: group.key }));
 }

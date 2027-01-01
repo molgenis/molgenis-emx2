@@ -110,6 +110,29 @@ const menuItems = () =>
   );
 
 describe("DashboardFieldsSidebar", () => {
+  it("wraps a long label onto more lines, beside its tag, and keeps the fields in the order the loader gives them", async () => {
+    const long = "Number of participants with samples";
+    const number = { ...col("people", long, "NON_NEGATIVE_INT"), binned: true };
+    const { wrapper } = mountSidebar(async () => [
+      node([], number),
+      node([], col("status", "Status", "ONTOLOGY")),
+      node([], col("size", "Number of participants", "INT")),
+      node([], col("when", "Start", "DATE")),
+    ]);
+    await settle();
+    expect(labels(wrapper)).toEqual([
+      "1:Collections",
+      `2:${long}`,
+      "2:Status",
+      "2:Number of participants",
+      "2:Start",
+    ]);
+    const label = rowOf(wrapper, long).get('[id*="-label-"]');
+    expect(label.classes()).not.toContain("truncate");
+    expect(label.classes()).toContain("break-words");
+    expect(rowOf(wrapper, long).text()).toContain("number");
+  });
+
   it("shows the root table opened and its columns, and loads a branch only when it opens", async () => {
     const { wrapper, loader } = mountSidebar();
     await settle();

@@ -157,10 +157,8 @@ export function readCells(
     if (unreadable) continue;
     const parent = JSON.stringify(ids.slice(0, -1));
     const cells = parents.get(parent) ?? new Map<string, number>();
-    cells.set(
-      JSON.stringify([ids[ids.length - 1] ?? null, columnId]),
-      row._count ?? 0
-    );
+    const cell = JSON.stringify([ids[ids.length - 1] ?? null, columnId]);
+    cells.set(cell, (cells.get(cell) ?? 0) + (row._count ?? 0));
     parents.set(parent, cells);
   }
   return parents;

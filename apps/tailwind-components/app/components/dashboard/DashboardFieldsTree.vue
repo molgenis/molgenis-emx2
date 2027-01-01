@@ -487,10 +487,10 @@ function startDrag(event: DragEvent, node: IFieldNode) {
             />
           </span>
           <span class="flex min-w-0 flex-1 flex-col">
-            <span class="flex items-center gap-2">
+            <span class="flex items-start gap-2">
               <span
                 :id="`${uid}-label-${row.key}`"
-                class="truncate text-heading-sm font-bold"
+                class="min-w-0 break-words text-heading-sm font-bold"
                 >{{ row.label }}</span
               >
               <span

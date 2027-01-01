@@ -173,6 +173,20 @@ describe("buildCellQuery", () => {
 });
 
 describe("cells", () => {
+  it("adds the counts of rows that are empty at different depths into one cell", () => {
+    const read = readCells(
+      [
+        { _count: 21, design: { name: "A" }, organisation: {} },
+        { _count: 81, design: { name: "A" } },
+      ],
+      [rows, cols("organisation", "status")],
+      undefined
+    );
+    expect(
+      read.get(JSON.stringify(["A"]))?.get(JSON.stringify([null, "all"]))
+    ).toBe(102);
+  });
+
   it("files the cells of every level under the parent row they belong to", () => {
     const sub = cols("subpopulations", "countries");
     const read = readCells(
