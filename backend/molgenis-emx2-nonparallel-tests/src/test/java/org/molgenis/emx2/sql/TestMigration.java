@@ -3,11 +3,15 @@ package org.molgenis.emx2.sql;
 import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.name;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Column.column;
+import static org.molgenis.emx2.ColumnType.REF_ARRAY;
 import static org.molgenis.emx2.TableMetadata.table;
 import static org.molgenis.emx2.sql.Migrations.executeMigrationFile;
 import static org.molgenis.emx2.sql.Migrations.migration5addMgTableclassUpdateTrigger;
+import static org.molgenis.emx2.sql.Migrations.rebuildRefArrayChecks;
 
 import java.util.Collections;
 import java.util.List;
@@ -31,6 +35,11 @@ public class TestMigration {
   private static final String MIGRATION38_SCHEMA = TestMigration.class.getSimpleName() + "38";
   private static final Username MIGRATION38_USER = new Username("migration38_user");
   private static final Username MIGRATION38_MANAGER = new Username("migration38_manager");
+  private static final String MIGRATION42_SCHEMA = TestMigration.class.getSimpleName() + "42";
+  private static final List<String> REF_ARRAY_CHECKS =
+      List.of(
+          "C_" + MIGRATION42_SCHEMA + "_Patient_hospitals",
+          "DEL_" + MIGRATION42_SCHEMA + "_Patient_hospitals");
 
   static Database database;
 
@@ -172,6 +181,43 @@ public class TestMigration {
     schema.addMember(MIGRATION38_USER, "Nurse");
 
     assertMigration38RevokesChangelogRead();
+  }
+
+  @Test
+  void migration42AddsTheLockToExistingRefArrayChecks() {
+    SqlDatabase sqlDatabase = (SqlDatabase) database;
+    Schema schema = sqlDatabase.dropCreateSchema(MIGRATION42_SCHEMA);
+    schema.create(table("Hospital", column("name").setPkey()));
+    schema.create(
+        table(
+            "Patient",
+            column("id").setPkey(),
+            column("hospitals").setType(REF_ARRAY).setRefTable("Hospital")));
+    for (String check : REF_ARRAY_CHECKS) {
+      sqlDatabase
+          .getJooq()
+          .execute(
+              "CREATE OR REPLACE FUNCTION {0}() RETURNS trigger AS $BODY$ BEGIN RETURN NEW; END; $BODY$ LANGUAGE plpgsql",
+              name(MIGRATION42_SCHEMA, check));
+      assertFalse(checkSource(check).contains("pg_advisory_xact_lock"), check);
+    }
+
+    rebuildRefArrayChecks(sqlDatabase);
+
+    for (String check : REF_ARRAY_CHECKS) {
+      assertTrue(checkSource(check).contains("pg_advisory_xact_lock"), check);
+    }
+  }
+
+  private static String checkSource(String functionName) {
+    return ((SqlDatabase) database)
+        .getJooq()
+        .fetchOne(
+            "SELECT p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace"
+                + " WHERE n.nspname = ? AND p.proname = ?",
+            MIGRATION42_SCHEMA,
+            functionName)
+        .get(0, String.class);
   }
 
   private static void assertMigration38RevokesChangelogRead() {

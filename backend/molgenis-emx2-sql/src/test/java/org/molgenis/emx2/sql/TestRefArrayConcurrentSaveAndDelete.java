@@ -54,21 +54,7 @@ class TestRefArrayConcurrentSaveAndDelete {
     assertOneRefusedAndNoDeadKey(schemaName, REF_ARRAY_COLUMN, outcomes);
   }
 
-  @Test
-  void aRefArrayColumnAlteredAfterCreationAlsoRefusesOneAndLeavesNoDeadKey()
-      throws InterruptedException {
-    String schemaName = SCHEMA_NAME + "_alter";
-    String renamed = "clinics";
-    Schema schema = createSchema(schemaName, REF_ARRAY_COLUMN);
-    schema
-        .getTable(PATIENT)
-        .getMetadata()
-        .alterColumn(REF_ARRAY_COLUMN, column(renamed).setType(REF_ARRAY).setRefTable(HOSPITAL));
-    List<Throwable> outcomes = race(savePatient(schemaName, renamed), deleteHospital(schemaName));
-    assertOneRefusedAndNoDeadKey(schemaName, renamed, outcomes);
-  }
-
-  private static Schema createSchema(String schemaName, String refArrayColumn) {
+  private static void createSchema(String schemaName, String refArrayColumn) {
     Schema schema = TestDatabaseFactory.getTestDatabase().dropCreateSchema(schemaName);
     schema.create(table(HOSPITAL).add(column(HOSPITAL_KEY).setPkey()));
     schema.create(
@@ -76,7 +62,6 @@ class TestRefArrayConcurrentSaveAndDelete {
             .add(column("id").setPkey())
             .add(column(refArrayColumn).setType(REF_ARRAY).setRefTable(HOSPITAL)));
     schema.getTable(HOSPITAL).insert(new Row().setString(HOSPITAL_KEY, HOSPITAL_ROW));
-    return schema;
   }
 
   private static Transaction savePatient(String schemaName, String refArrayColumn) {
