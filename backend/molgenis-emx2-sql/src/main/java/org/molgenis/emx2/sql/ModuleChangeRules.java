@@ -9,7 +9,7 @@ import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.molgenis.emx2.*;
 
-/** Schema changes that would lose module data, or leave it without a selection. */
+/** Schema changes that would lose the data of a subclass or module, or leave it without a row. */
 final class ModuleChangeRules {
 
   private ModuleChangeRules() {}
@@ -24,11 +24,26 @@ final class ModuleChangeRules {
   }
 
   static void requireDroppable(SqlTableMetadata table) {
-    if (table.getTableType() != TableType.MODULE) {
+    if (table.getInheritNames().isEmpty()) {
       return;
     }
-    String name = table.getTableName();
-    for (Column column : table.getRootTable().getModuleColumns()) {
+    boolean isModule = table.getTableType() == TableType.MODULE;
+    if (isModule) {
+      requireNotNamedInAllowedValues(table);
+    }
+    if (table.getJooq().fetchExists(table.getJooqTable())) {
+      throw new MolgenisException(
+          isModule
+              ? "Cannot drop module '" + table.getTableName() + "': there is a row that selects it"
+              : "Cannot drop table '"
+                  + table.getTableName()
+                  + "': it extends another table and still has rows, delete these rows first");
+    }
+  }
+
+  private static void requireNotNamedInAllowedValues(TableMetadata module) {
+    String name = module.getTableName();
+    for (Column column : module.getRootTable().getModuleColumns()) {
       String[] allowed = column.getAllowedValues();
       if (allowed != null && Arrays.asList(allowed).contains(name)) {
         throw new MolgenisException(
@@ -38,10 +53,6 @@ final class ModuleChangeRules {
                 + column.getName()
                 + "'");
       }
-    }
-    if (table.getJooq().fetchExists(table.getJooqTable())) {
-      throw new MolgenisException(
-          "Cannot drop module '" + name + "': there is a row that selects it");
     }
   }
 

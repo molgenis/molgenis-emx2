@@ -286,6 +286,10 @@ class TestInherits {
       System.out.println("Errored correctly: " + e.getMessage());
     }
 
+    // the subclasses can only be dropped below when they have no rows
+    employeeTable.delete(employeeTable.retrieveRows());
+    studentTable.delete(studentTable.retrieveRows());
+
     // try to rename pkey column, should also change the pkey columns of sublcasss
     person
         .getMetadata()

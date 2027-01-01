@@ -538,7 +538,7 @@ class SqlTableMetadata extends TableMetadata {
     dropUnchecked();
   }
 
-  /** For a module that goes together with its root, so nothing is left that names it. */
+  /** For a table that goes together with its root, so no rows are left behind. */
   void dropUnchecked() {
     long start = System.currentTimeMillis();
     getDatabase().tx(db -> dropTransaction(db, getSchemaName(), getTableName()));

@@ -525,6 +525,7 @@ are connected like a diamond, so this is also called 'diamond inheritance'.
 
 - Two parents cannot define a column with the same name.
 - A 'refSchema' applies to every parent in the list.
+- You cannot drop a table that extends another table while it has rows. Delete these rows first, or drop the root table and all tables that extend it in one change.
 
 ### Modules
 

@@ -361,8 +361,9 @@ public class SqlSchema implements Schema {
   private static void dropMergedTable(
       SqlSchemaMetadata targetSchema, SchemaMetadata mergeSchema, String tableName) {
     SqlTableMetadata target = targetSchema.getTableMetadata(tableName);
-    if (target.getTableType() == TableType.MODULE
-        && isDropped(mergeSchema, target.getRootTable().getTableName())) {
+    TableMetadata root = target.getRootTable();
+    if (root.getSchemaName().equals(target.getSchemaName())
+        && isDropped(mergeSchema, root.getTableName())) {
       target.dropUnchecked();
     } else {
       target.drop();
