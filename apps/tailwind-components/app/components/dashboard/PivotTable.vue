@@ -20,6 +20,7 @@ interface IPivotTable {
   totals?: IPivotTotals | null;
   overlaps?: boolean;
   hideEmpty?: boolean;
+  hideSubtotals?: boolean;
   dropEdge?: "rows" | "columns" | null;
 }
 
@@ -56,7 +57,12 @@ const visibleColumns = computed(() =>
 );
 
 const lines = computed(() =>
-  layoutRows(props.rows, props.levels.length, !!props.hideEmpty)
+  layoutRows(
+    props.rows,
+    props.levels.length,
+    !!props.hideEmpty,
+    !!props.hideSubtotals
+  )
 );
 
 const hasTotal = computed(() => props.totals?.total !== undefined);

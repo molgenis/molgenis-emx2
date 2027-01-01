@@ -273,6 +273,12 @@ function setHideEmpty(panel: IDashboardPanel, on: boolean) {
   replace(on ? { ...rest, hideEmpty: true } : rest);
 }
 
+function setSubtotals(panel: IDashboardPanel, on: boolean) {
+  if (panel.kind !== "pivot") return;
+  const { hideSubtotals: _was, ...rest } = panel;
+  replace(on ? rest : { ...rest, hideSubtotals: true });
+}
+
 function setLog(panelId: string, entries: IGroupByLogEntry[]) {
   logs.value[panelId] = entries;
 }
@@ -823,6 +829,7 @@ function hrefOf(panel: Extract<IDashboardPanel, { kind: "count" }>): string {
             @move="startMove(panel, $event)"
             @view="setView(panel, $event)"
             @hideEmpty="setHideEmpty(panel, $event)"
+            @subtotals="setSubtotals(panel, $event)"
             @showQuery="queryFor = panel.id"
             @remove="removePanel(panel.id)"
           />

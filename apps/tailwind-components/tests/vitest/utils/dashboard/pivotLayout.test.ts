@@ -24,8 +24,13 @@ const row = (
 const control = (label: string, depth: number): IPivotRow =>
   row(label, depth, { control: "more", cells: [] });
 
-const shape = (rows: IPivotRow[], levels: number, hideEmpty = false) =>
-  layoutRows(rows, levels, hideEmpty).map((line) =>
+const shape = (
+  rows: IPivotRow[],
+  levels: number,
+  hideEmpty = false,
+  hideSubtotals = false
+) =>
+  layoutRows(rows, levels, hideEmpty, hideSubtotals).map((line) =>
     line.lead.map(
       (cell) => `${cell.row.label}:${cell.kind}:${cell.rowSpan}x${cell.colSpan}`
     )
@@ -95,6 +100,55 @@ describe("layoutRows", () => {
     expect(shape(only, 2, true)).toEqual([
       ["A:label:2x1", "a1:label:1x1"],
       ["A:total:1x1"],
+    ]);
+  });
+});
+
+describe("layoutRows without subtotals", () => {
+  const rows = [
+    row("A", 0, { open: true }),
+    row("a1", 1),
+    row("a2", 1),
+    control("more", 1),
+    row("B", 0, { open: false }),
+    row("C", 0),
+  ];
+
+  it("drops the Total row of an open block and shrinks the span, and keeps a closed row and a leaf as they were", () => {
+    expect(shape(rows, 2, false, true)).toEqual([
+      ["A:label:3x1", "a1:label:1x1"],
+      ["a2:label:1x1"],
+      ["more:control:1x1"],
+      ["B:label:1x1", "B:total:1x1"],
+      ["C:label:1x2"],
+    ]);
+  });
+
+  it("keeps the spans of every outer level on three levels", () => {
+    const three = [
+      row("A", 0, { open: true }),
+      row("a1", 1, { open: true }),
+      row("a1x", 2),
+      row("a1y", 2),
+      row("a2", 1),
+    ];
+    expect(shape(three, 3, false, true)).toEqual([
+      ["A:label:3x1", "a1:label:2x1", "a1x:label:1x1"],
+      ["a1y:label:1x1"],
+      ["a2:label:1x2"],
+    ]);
+  });
+
+  it("still drops empty rows, and a block whose sub-rows are all empty goes with them", () => {
+    const empty = [
+      row("A", 0, { open: true, cells: [null] }),
+      row("a1", 1, { cells: [null] }),
+      row("B", 0, { open: true }),
+      row("b1", 1),
+      row("b2", 1, { cells: [null] }),
+    ];
+    expect(shape(empty, 2, true, true)).toEqual([
+      ["B:label:1x1", "b1:label:1x1"],
     ]);
   });
 });

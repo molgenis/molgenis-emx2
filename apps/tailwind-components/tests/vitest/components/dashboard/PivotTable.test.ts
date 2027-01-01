@@ -369,3 +369,21 @@ describe("removing a dimension from the headers", () => {
     expect(wrapper.find("#t-column-name").text()).toBe("Countries");
   });
 });
+
+describe("subtotals", () => {
+  const nestedRows = [
+    row("A", ["1", null], { open: true }),
+    row("a1", ["1", null], { depth: 1 }),
+    row("B", ["2", null]),
+  ];
+
+  it("shows the Total row that closes an open block, and leaves it out when subtotals are hidden", async () => {
+    const wrapper = mountTable({ levels: ["X", "Y"], rows: nestedRows });
+    const totals = () =>
+      wrapper.findAll("tbody th").filter((th) => th.text() === "Total");
+    expect(totals()).toHaveLength(1);
+    await wrapper.setProps({ hideSubtotals: true });
+    expect(totals()).toHaveLength(0);
+    expect(wrapper.findAll("tbody tr")).toHaveLength(2);
+  });
+});

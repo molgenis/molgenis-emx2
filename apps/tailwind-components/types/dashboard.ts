@@ -38,6 +38,7 @@ export type IDashboardPanel = { id: string; layout: IDashboardLayout } & (
       rows: IDashboardDimension[];
       columns?: IDashboardDimension;
       hideEmpty?: boolean;
+      hideSubtotals?: boolean;
       order: DashboardOrder;
       selected: { rows: (string | null)[]; columns: (string | null)[] };
     }

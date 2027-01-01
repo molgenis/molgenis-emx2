@@ -321,3 +321,23 @@ describe("withoutLevel and withoutColumn", () => {
     expect(next.selected).toEqual({ rows: ["Lost"], columns: [] });
   });
 });
+
+describe("hideSubtotals", () => {
+  it("parses as an optional boolean, and an old pivot without it keeps parsing", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(parsePanels([{ ...pivot, hideSubtotals: true }])).toEqual([
+      { ...pivot, hideSubtotals: true },
+    ]);
+    expect(parsePanels([pivot])[0]).not.toHaveProperty("hideSubtotals");
+    expect(parsePanels([{ ...pivot, hideSubtotals: "no" }])).toEqual([]);
+    expect(errors).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays on the table when a row level is removed", () => {
+    const table = { ...thePivot, hideSubtotals: true } as Pivot;
+    expect(withoutLevel(table, 1).hideSubtotals).toBe(true);
+    expect(
+      withoutLevel({ ...table, rows: [table.rows[0]!] }, 0).hideSubtotals
+    ).toBe(true);
+  });
+});

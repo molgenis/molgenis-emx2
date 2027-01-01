@@ -194,6 +194,8 @@ function isPanel(value: unknown): value is IDashboardPanel {
     value.rows.every(isDimension) &&
     (value.columns === undefined || isDimension(value.columns)) &&
     (value.hideEmpty === undefined || typeof value.hideEmpty === "boolean") &&
+    (value.hideSubtotals === undefined ||
+      typeof value.hideSubtotals === "boolean") &&
     isObject(value.selected) &&
     isIds(value.selected.rows) &&
     isIds(value.selected.columns)

@@ -275,7 +275,7 @@ describe("a dimension that cannot be shown", () => {
     expect(wrapper.text()).not.toContain("no longer in");
   });
 
-  it("keeps the move handle and Remove for a pivot whose dimensions did not load, and no view switch or menu", async () => {
+  it("keeps the move handle and Remove for a pivot whose dimensions did not load, and no menu", async () => {
     const wrapper = mountPage([
       pivot({
         rows: [{ path: ["design"] }, { path: ["status"] }],
@@ -285,7 +285,6 @@ describe("a dimension that cannot be shown", () => {
     await settle();
     const box = wrapper.get('[data-panel-id="p2"]');
     expect(box.find("[data-move-handle]").exists()).toBe(true);
-    expect(box.find("[data-view-switch]").exists()).toBe(false);
     expect(box.find("[data-panel-menu]").exists()).toBe(false);
     expect(inPanel(wrapper, "p2", "Remove").exists()).toBe(true);
   });
@@ -821,10 +820,24 @@ describe("the opened dashboard", () => {
 describe("editing a panel in place", () => {
   const headerOf = (wrapper: VueWrapper, id: string) =>
     wrapper.get(`[data-panel-id="${id}"] header`);
-  const view = (wrapper: VueWrapper, id: string, name: "chart" | "table") =>
-    wrapper.get<HTMLButtonElement>(
-      `[data-panel-id="${id}"] [data-view="${name}"]`
-    );
+  const switchTo = async (wrapper: VueWrapper, id: string, name: string) => {
+    await openMenu(wrapper, id);
+    await click(menuItem(name));
+  };
+  const viewItem = async (wrapper: VueWrapper, id: string) => {
+    await openMenu(wrapper, id);
+    return document.querySelector<HTMLElement>(
+      '[role="menu"] [data-menu="view"]'
+    )!;
+  };
+  const closeMenu = async () => {
+    document
+      .querySelector('[role="menu"] [role="menuitem"]')!
+      .dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+      );
+    await settle();
+  };
   const table = (over: Partial<PivotPanel> = {}) =>
     pivot({
       id: "p1",
@@ -847,7 +860,7 @@ describe("editing a panel in place", () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it("keeps the header to the title, the move handle, the switch and the menu", async () => {
+  it("keeps the header to the title, the move handle and the menu button, with vertical dots", async () => {
     const wrapper = mountPage([chart()]);
     await settle();
     const header = headerOf(wrapper, "p1");
@@ -855,11 +868,13 @@ describe("editing a panel in place", () => {
     expect(header.find("h3").text()).toBe(
       "Count of collections grouped by Status"
     );
-    expect(header.findAll("button").map((button) => button.text())).toEqual([
-      "Chart",
-      "Table",
-      "⋯",
-    ]);
+    const buttons = header.findAll("button");
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]!.attributes("aria-label")).toBe(
+      "Panel options for Status"
+    );
+    expect(buttons[0]!.text()).not.toContain("⋯");
+    expect(buttons[0]!.find("svg").exists()).toBe(true);
     expect(header.find("img").exists()).toBe(false);
   });
 
@@ -875,26 +890,25 @@ describe("editing a panel in place", () => {
     expect(header.find("[data-move-arrows]").exists()).toBe(false);
   });
 
-  it("gives a count tile the menu and no switch", async () => {
+  it("gives a count tile the menu and no view item", async () => {
     const wrapper = mountPage([count()]);
     await settle();
-    expect(headerOf(wrapper, "p3").find("[data-view-switch]").exists()).toBe(
-      false
-    );
     await openMenu(wrapper, "p3");
+    expect(menuItem("Show as table")).toBeUndefined();
+    expect(menuItem("Show as chart")).toBeUndefined();
     expect(menuItem("Show query")).toBeDefined();
     expect(menuItem("Remove panel")).toBeDefined();
     expect(menuItem("Hide empty rows and columns")).toBeUndefined();
   });
 
-  describe("the Chart and Table switch", () => {
+  describe("the view item in the menu", () => {
     it("turns a chart into a table with its one dimension as row level 1, keeping its selection, size and position", async () => {
       const wrapper = mountPage([
         chart({ selected: ["Active"], layout: { height: 2, width: 3 } }),
         count(),
       ]);
       await settle();
-      await click(view(wrapper, "p1", "table").element);
+      await switchTo(wrapper, "p1", "Show as table");
       expect(lastPanels(wrapper)).toEqual([
         {
           id: "p1",
@@ -909,9 +923,9 @@ describe("editing a panel in place", () => {
       expect(wrapper.get('[data-panel-id="p1"]').find("table").exists()).toBe(
         true
       );
-      expect(view(wrapper, "p1", "table").attributes("aria-pressed")).toBe(
-        "true"
-      );
+      await openMenu(wrapper, "p1");
+      expect(menuItem("Show as chart")).toBeDefined();
+      expect(menuItem("Show as table")).toBeUndefined();
     });
 
     it("turns a table of one row level and no column back into a chart, keeping its selection", async () => {
@@ -923,32 +937,42 @@ describe("editing a panel in place", () => {
         }),
       ]);
       await settle();
-      await click(view(wrapper, "p1", "chart").element);
+      await switchTo(wrapper, "p1", "Show as chart");
       expect(lastPanels(wrapper)).toEqual([
         chart({ selected: ["Lost"], layout: { height: 4, width: 1 } }),
       ]);
     });
 
-    it("disables Chart on a table with more than one dimension, says why, and changes nothing when it is pressed", async () => {
+    it("puts the view item first, with a separator after it", async () => {
       const wrapper = mountPage([pivot()]);
       await settle();
-      const chartOption = view(wrapper, "p2", "chart");
-      expect(chartOption.attributes("aria-disabled")).toBe("true");
-      const reason = wrapper.get('[data-panel-id="p2"] [data-chart-reason]');
-      expect(chartOption.attributes("aria-describedby")).toBe(
-        reason.attributes("id")
-      );
-      await click(chartOption.element);
-      expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+      await openMenu(wrapper, "p2");
+      const menu = document.querySelector('[role="menu"]')!;
+      expect(menu.children[0]!.getAttribute("data-menu")).toBe("view");
+      expect(menu.children[1]!.getAttribute("role")).toBe("separator");
     });
 
-    it("can be reached and pressed with the keyboard", async () => {
+    it("disables Show as chart on a table with more than one dimension, says why, and changes nothing when it is pressed", async () => {
+      const wrapper = mountPage([pivot()]);
+      await settle();
+      const item = await viewItem(wrapper, "p2");
+      expect(item.textContent).toContain("Show as chart");
+      expect(item.getAttribute("aria-disabled")).toBe("true");
+      const reason = item.querySelector("[data-chart-reason]")!;
+      expect(reason.textContent).toContain("Remove the other dimensions");
+      expect(item.getAttribute("aria-describedby")).toBe(reason.id);
+      await click(item);
+      expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+      expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    });
+
+    it("is a button in the menu, so the keyboard reaches and presses it", async () => {
       const wrapper = mountPage([chart()]);
       await settle();
-      const option = view(wrapper, "p1", "table");
-      expect(option.element.tagName).toBe("BUTTON");
-      expect(option.attributes("tabindex")).toBeUndefined();
-      await click(option.element);
+      const item = await viewItem(wrapper, "p1");
+      expect(item.tagName).toBe("BUTTON");
+      expect(item.hasAttribute("tabindex")).toBe(false);
+      await click(item);
       expect(lastPanels(wrapper)[0]).toMatchObject({ kind: "pivot" });
     });
   });
@@ -970,7 +994,7 @@ describe("editing a panel in place", () => {
     it("turns a chart switched to Table into a pivot when a field lands on its column header, and adds a level on its row header", async () => {
       const wrapper = mountPage([chart()]);
       await settle();
-      await click(view(wrapper, "p1", "table").element);
+      await switchTo(wrapper, "p1", "Show as table");
       await dropOn(wrapper, "Countries", edge(wrapper, "p1", "columns"));
       expect(lastPanels(wrapper)[0]).toMatchObject({
         kind: "pivot",
@@ -982,12 +1006,13 @@ describe("editing a panel in place", () => {
         rows: [{ path: ["status"] }, { path: ["design"] }],
         columns: { path: ["countries"] },
       });
-      expect(view(wrapper, "p1", "chart").attributes("aria-disabled")).toBe(
-        "true"
-      );
+      expect(
+        (await viewItem(wrapper, "p1")).getAttribute("aria-disabled")
+      ).toBe("true");
+      await closeMenu();
     });
 
-    it("adds a new chart when a field lands on a table away from its headers, and none on a chart's switch when nothing is held", async () => {
+    it("adds a new chart when a field lands on a table away from its headers, and none on a chart's menu when nothing is held", async () => {
       const wrapper = mountPage([pivot()]);
       await settle();
       await dropOn(
@@ -1051,9 +1076,10 @@ describe("editing a panel in place", () => {
       const box = wrapper.get('[data-panel-id="p1"]');
       expect(box.find("[data-empty-table]").exists()).toBe(true);
       expect(box.find("table").exists()).toBe(false);
-      expect(view(wrapper, "p1", "chart").attributes("aria-disabled")).toBe(
-        "true"
-      );
+      expect(
+        (await viewItem(wrapper, "p1")).getAttribute("aria-disabled")
+      ).toBe("true");
+      await closeMenu();
 
       await dropOn(wrapper, "Status", box.element);
       expect(lastPanels(wrapper)).toMatchObject([
@@ -1099,6 +1125,44 @@ describe("editing a panel in place", () => {
       ).toBe("true");
       await click(menuItem("Hide empty rows and columns"));
       expect(lastPanels(wrapper)[0]).not.toHaveProperty("hideEmpty");
+    });
+
+    it("shows and hides subtotals of a table with two row levels from its menu, and keeps the choice when a level goes and comes back", async () => {
+      const wrapper = mountPage([
+        pivot({ rows: [{ path: ["design"] }, { path: ["status"] }] }),
+      ]);
+      await settle();
+      const subtotals = () =>
+        wrapper
+          .findAll('[data-panel-id="p2"] tbody th')
+          .filter((th) => th.text() === "Total").length;
+      const before = subtotals();
+      expect(before).toBeGreaterThan(0);
+      await openMenu(wrapper, "p2");
+      await click(menuItem("Hide subtotals"));
+      expect(lastPanels(wrapper)[0]).toMatchObject({ hideSubtotals: true });
+      expect(subtotals()).toBe(0);
+
+      await openMenu(wrapper, "p2");
+      expect(menuItem("Hide subtotals")).toBeUndefined();
+      menuItem("Show subtotals")!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+      );
+      await settle();
+      await click(
+        wrapper
+          .findAll('[data-panel-id="p2"] thead button')
+          .find((b) => b.text() === "Remove row level Status")!.element
+      );
+      expect(lastPanels(wrapper)[0]).toMatchObject({ hideSubtotals: true });
+      await dropOn(wrapper, "Status", edge(wrapper, "p2", "rows"));
+      expect(lastPanels(wrapper)[0]).toMatchObject({ hideSubtotals: true });
+      expect(subtotals()).toBe(0);
+
+      await openMenu(wrapper, "p2");
+      await click(menuItem("Show subtotals"));
+      expect(lastPanels(wrapper)[0]).not.toHaveProperty("hideSubtotals");
+      expect(subtotals()).toBe(before);
     });
 
     it("shows the queries of the panel and their responses in one window, and closes it with Escape", async () => {
@@ -1159,12 +1223,9 @@ describe("editing a panel in place", () => {
       await settle();
       const box = wrapper.get('[data-panel-id="p1"]');
       expect(box.find("table").exists()).toBe(true);
-      expect(view(wrapper, "p1", "table").attributes("aria-pressed")).toBe(
-        "true"
-      );
-      expect(view(wrapper, "p1", "chart").attributes("aria-disabled")).toBe(
-        undefined
-      );
+      const item = await viewItem(wrapper, "p1");
+      expect(item.textContent).toContain("Show as chart");
+      expect(item.hasAttribute("aria-disabled")).toBe(false);
     });
   });
 });

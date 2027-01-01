@@ -21,6 +21,7 @@ const emit = defineEmits<{
   move: [event: PointerEvent];
   view: [view: PanelView];
   hideEmpty: [on: boolean];
+  subtotals: [on: boolean];
   showQuery: [];
   remove: [];
 }>();
@@ -34,26 +35,25 @@ const CHART_REASON =
 const toggle = useTemplateRef<HTMLButtonElement>("toggle");
 const menuElement = useTemplateRef<HTMLElement>("menuElement");
 const menu = ref<{ top: string; right: string } | null>(null);
-const dismissed = ref(false);
 
-const switchable = computed(() => props.ready && props.panel.kind !== "count");
+const viewable = computed(() => props.panel.kind !== "count");
 const table = computed(() => props.panel.kind === "pivot");
 const chartAllowed = computed(
   () => props.panel.kind !== "pivot" || canBeChart(props.panel)
+);
+const subtotalsAvailable = computed(
+  () => props.panel.kind === "pivot" && props.panel.rows.length >= 2
+);
+const subtotalsOn = computed(
+  () => props.panel.kind !== "pivot" || props.panel.hideSubtotals !== true
 );
 const hideEmptyOn = computed(
   () => props.panel.kind === "pivot" && props.panel.hideEmpty === true
 );
 
-const BUTTON =
-  "h-button-tiny px-3 text-heading-sm border border-theme first:rounded-l-base last:rounded-r-base";
-const PRESSED = "bg-button-primary text-button-primary font-bold";
-const IDLE = "bg-content text-button-text hover:bg-hover";
-const BLOCKED = "bg-content text-button-text-disabled cursor-not-allowed";
-
-function chooseChart() {
-  if (!chartAllowed.value) return;
-  emit("view", "chart");
+function chooseView() {
+  if (table.value && !chartAllowed.value) return;
+  choose(() => emit("view", table.value ? "chart" : "table"));
 }
 
 const items = () =>
@@ -123,49 +123,6 @@ useEventListener(document, "pointerdown", (event: PointerEvent) => {
     <BaseIcon name="drag" :width="16" />
   </span>
 
-  <div
-    v-if="switchable"
-    role="group"
-    data-view-switch
-    :aria-label="`View of ${title}`"
-    class="inline-flex"
-  >
-    <span class="group relative inline-flex">
-      <button
-        type="button"
-        data-view="chart"
-        :class="[BUTTON, table ? (chartAllowed ? IDLE : BLOCKED) : PRESSED]"
-        :aria-pressed="!table"
-        :aria-disabled="chartAllowed ? undefined : 'true'"
-        :aria-describedby="chartAllowed ? undefined : reasonId"
-        @pointerenter="dismissed = false"
-        @focus="dismissed = false"
-        @keydown.esc="dismissed = true"
-        @click="chooseChart"
-      >
-        Chart
-      </button>
-      <span
-        v-if="!chartAllowed"
-        :id="reasonId"
-        role="tooltip"
-        data-chart-reason
-        class="absolute left-0 top-full z-30 mt-1 hidden w-56 rounded-base border bg-dropdown p-2 text-body-sm text-dropdown shadow-md group-hover:block group-focus-within:block"
-        :class="{ '!hidden': dismissed }"
-        >{{ CHART_REASON }}</span
-      >
-    </span>
-    <button
-      type="button"
-      data-view="table"
-      :class="[BUTTON, table ? PRESSED : IDLE]"
-      :aria-pressed="table"
-      @click="emit('view', 'table')"
-    >
-      Table
-    </button>
-  </div>
-
   <button
     v-if="ready"
     ref="toggle"
@@ -179,7 +136,7 @@ useEventListener(document, "pointerdown", (event: PointerEvent) => {
     @click="toggleMenu"
     @keydown.down.prevent="!menu && openMenu()"
   >
-    <span aria-hidden="true" class="text-heading-lg leading-none">⋯</span>
+    <BaseIcon name="more-vert" :width="18" />
   </button>
 
   <Teleport to="body">
@@ -193,6 +150,41 @@ useEventListener(document, "pointerdown", (event: PointerEvent) => {
       :style="{ top: menu.top, right: menu.right }"
       @keydown="onMenuKey"
     >
+      <template v-if="viewable">
+        <button
+          type="button"
+          role="menuitem"
+          data-menu="view"
+          :aria-disabled="table && !chartAllowed ? 'true' : undefined"
+          :aria-describedby="table && !chartAllowed ? reasonId : undefined"
+          class="block w-full px-4 py-2 text-left text-heading-sm hover:bg-hover focus:bg-hover"
+          :class="{
+            'cursor-not-allowed text-button-text-disabled':
+              table && !chartAllowed,
+          }"
+          @click="chooseView"
+        >
+          {{ table ? "Show as chart" : "Show as table" }}
+          <span
+            v-if="table && !chartAllowed"
+            :id="reasonId"
+            data-chart-reason
+            class="block text-body-xs"
+            >{{ CHART_REASON }}</span
+          >
+        </button>
+        <div role="separator" class="my-1 border-t border-theme"></div>
+      </template>
+      <button
+        v-if="subtotalsAvailable"
+        type="button"
+        role="menuitem"
+        data-menu="subtotals"
+        class="block w-full px-4 py-2 text-left text-heading-sm hover:bg-hover focus:bg-hover"
+        @click="choose(() => emit('subtotals', !subtotalsOn))"
+      >
+        {{ subtotalsOn ? "Hide subtotals" : "Show subtotals" }}
+      </button>
       <button
         v-if="panel.kind === 'pivot'"
         type="button"

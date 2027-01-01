@@ -49,9 +49,6 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-const viewButton = (wrapper: VueWrapper, view: "chart" | "table") =>
-  wrapper.get<HTMLButtonElement>(`[data-view="${view}"]`);
-
 const toggle = (wrapper: VueWrapper) => wrapper.get("[data-panel-menu]");
 
 const menuItems = () => [
@@ -66,36 +63,27 @@ const key = (target: Element, name: string) =>
     new KeyboardEvent("keydown", { key: name, bubbles: true })
   );
 
-describe("the Chart and Table switch", () => {
-  it("marks Chart pressed on a chart and Table pressed on a table, as a labelled group", () => {
-    const onChart = mountControls(chart);
-    expect(onChart.get('[role="group"]').attributes("aria-label")).toBe(
-      "View of Status"
-    );
-    expect(viewButton(onChart, "chart").attributes("aria-pressed")).toBe(
-      "true"
-    );
-    expect(viewButton(onChart, "table").attributes("aria-pressed")).toBe(
-      "false"
-    );
+describe("the view item", () => {
+  const texts = () => menuItems().map((item) => item.textContent?.trim());
 
-    const onTable = mountControls(table());
-    expect(viewButton(onTable, "chart").attributes("aria-pressed")).toBe(
-      "false"
-    );
-    expect(viewButton(onTable, "table").attributes("aria-pressed")).toBe(
-      "true"
-    );
+  it("is first in the menu, a separator after it: Show as table on a chart", async () => {
+    const wrapper = mountControls(chart);
+    await toggle(wrapper).trigger("click");
+    const menu = document.querySelector('[role="menu"]')!;
+    expect(menu.children[0]!.getAttribute("data-menu")).toBe("view");
+    expect(menu.children[1]!.getAttribute("role")).toBe("separator");
+    expect(texts()[0]).toBe("Show as table");
+    itemNamed("Show as table").click();
+    expect(wrapper.emitted("view")).toEqual([["table"]]);
   });
 
-  it("asks for the other view when it is pressed", async () => {
-    const onChart = mountControls(chart);
-    await viewButton(onChart, "table").trigger("click");
-    expect(onChart.emitted("view")).toEqual([["table"]]);
-
-    const onTable = mountControls(table());
-    await viewButton(onTable, "chart").trigger("click");
-    expect(onTable.emitted("view")).toEqual([["chart"]]);
+  it("reads Show as chart on a table of one row level and asks for the chart", async () => {
+    const wrapper = mountControls(table());
+    await toggle(wrapper).trigger("click");
+    const item = itemNamed("Show as chart");
+    expect(item.hasAttribute("aria-disabled")).toBe(false);
+    item.click();
+    expect(wrapper.emitted("view")).toEqual([["chart"]]);
   });
 
   it.each([
@@ -103,53 +91,33 @@ describe("the Chart and Table switch", () => {
     ["a column", table({ columns: { path: ["countries"] } })],
     ["no fields", table({ rows: [] })],
   ])(
-    "disables Chart with a reason when the table has %s, and stays focusable",
+    "disables Show as chart when the table has %s, gives the reason, stays focusable and asks for nothing",
     async (_, panel) => {
       const wrapper = mountControls(panel);
-      const chartButton = viewButton(wrapper, "chart");
-      expect(chartButton.attributes("aria-disabled")).toBe("true");
-      expect(chartButton.attributes("disabled")).toBeUndefined();
-      const reason = wrapper.get("[data-chart-reason]");
-      expect(reason.attributes("role")).toBe("tooltip");
-      expect(chartButton.attributes("aria-describedby")).toBe(
-        reason.attributes("id")
-      );
-      expect(reason.text()).toContain("Remove the other dimensions");
-      await chartButton.trigger("click");
+      await toggle(wrapper).trigger("click");
+      const item = document.querySelector<HTMLElement>('[data-menu="view"]')!;
+      expect(item.textContent).toContain("Show as chart");
+      expect(item.getAttribute("aria-disabled")).toBe("true");
+      expect(item.hasAttribute("disabled")).toBe(false);
+      const reason = item.querySelector("[data-chart-reason]")!;
+      expect(reason.textContent).toContain("Remove the other dimensions");
+      expect(item.getAttribute("aria-describedby")).toBe(reason.id);
+      item.click();
       expect(wrapper.emitted("view")).toBeUndefined();
+      expect(document.querySelector('[role="menu"]')).not.toBeNull();
     }
   );
 
-  it("shows the reason on hover and on focus, and Escape hides it", async () => {
-    const wrapper = mountControls(
-      table({ rows: [{ path: ["a"] }, { path: ["b"] }] })
-    );
-    const reason = wrapper.get("[data-chart-reason]");
-    expect(reason.classes()).toEqual(
-      expect.arrayContaining(["group-hover:block", "group-focus-within:block"])
-    );
-    expect(reason.classes()).not.toContain("!hidden");
-    await viewButton(wrapper, "chart").trigger("keydown", { key: "Escape" });
-    expect(reason.classes()).toContain("!hidden");
-    await viewButton(wrapper, "chart").trigger("focus");
-    expect(reason.classes()).not.toContain("!hidden");
+  it("has no view item on a count tile, and no menu on a panel that did not load", () => {
+    const wrapper = mountControls(chart, false);
+    expect(wrapper.find("[data-panel-menu]").exists()).toBe(false);
+    expect(wrapper.find("[data-view-switch]").exists()).toBe(false);
   });
 
-  it("leaves Chart enabled, with no reason, on a table of one row level and no column", () => {
-    const wrapper = mountControls(table());
-    expect(
-      viewButton(wrapper, "chart").attributes("aria-disabled")
-    ).toBeUndefined();
-    expect(wrapper.find("[data-chart-reason]").exists()).toBe(false);
-  });
-
-  it("has no switch on a count tile, and none on a panel that did not load", () => {
-    expect(mountControls(count).find("[data-view-switch]").exists()).toBe(
-      false
-    );
-    expect(
-      mountControls(chart, false).find("[data-view-switch]").exists()
-    ).toBe(false);
+  it("has no view item on a count tile", async () => {
+    const wrapper = mountControls(count);
+    await toggle(wrapper).trigger("click");
+    expect(texts().some((text) => /^Show as/.test(text ?? ""))).toBe(false);
   });
 });
 
@@ -163,7 +131,7 @@ describe("the move handle", () => {
 });
 
 describe("the panel menu", () => {
-  it("is a named menu button that says it has a popup and whether it is open", async () => {
+  it("is a named menu button with the vertical-dots icon that says it has a popup and whether it is open", async () => {
     const wrapper = mountControls(chart);
     const button = toggle(wrapper);
     expect(button.attributes("aria-label")).toBe("Panel options for Status");
@@ -174,22 +142,38 @@ describe("the panel menu", () => {
     expect(document.querySelector('[role="menu"]')).not.toBeNull();
   });
 
-  it("holds Show query and Remove panel on a chart", async () => {
+  it("holds the view item, Show query and Remove panel on a chart", async () => {
     const wrapper = mountControls(chart);
     await toggle(wrapper).trigger("click");
     expect(menuItems().map((item) => item.textContent?.trim())).toEqual([
+      "Show as table",
       "Show query",
       "Remove panel",
     ]);
   });
 
-  it("holds the hide-empty choice first on a table", async () => {
+  it("holds the hide-empty choice on a table of one row level", async () => {
     const wrapper = mountControls(table());
     await toggle(wrapper).trigger("click");
     expect(menuItems().map((item) => item.textContent?.trim())).toEqual([
+      "Show as chart",
       "Hide empty rows and columns",
       "Show query",
       "Remove panel",
+    ]);
+  });
+
+  it("orders the items view, subtotals, hide-empty, query, remove on a table of two row levels", async () => {
+    const wrapper = mountControls(
+      table({ rows: [{ path: ["a"] }, { path: ["b"] }] })
+    );
+    await toggle(wrapper).trigger("click");
+    expect(menuItems().map((item) => item.getAttribute("data-menu"))).toEqual([
+      "view",
+      "subtotals",
+      "hide-empty",
+      "show-query",
+      "remove",
     ]);
   });
 
@@ -257,5 +241,40 @@ describe("the panel menu", () => {
     document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     await flushPromises();
     expect(document.querySelector('[role="menu"]')).toBeNull();
+  });
+
+  it("offers Hide subtotals as a plain menu item on a table with two or more row levels, and asks to hide them", async () => {
+    const wrapper = mountControls(
+      table({ rows: [{ path: ["a"] }, { path: ["b"] }] })
+    );
+    await toggle(wrapper).trigger("click");
+    const item = itemNamed("Hide subtotals");
+    expect(item.getAttribute("role")).toBe("menuitem");
+    expect(item.hasAttribute("aria-checked")).toBe(false);
+    item.click();
+    expect(wrapper.emitted("subtotals")).toEqual([[false]]);
+  });
+
+  it("reads Show subtotals when they are hidden, and asks to show them", async () => {
+    const wrapper = mountControls(
+      table({ rows: [{ path: ["a"] }, { path: ["b"] }], hideSubtotals: true })
+    );
+    await toggle(wrapper).trigger("click");
+    expect(
+      menuItems().some((i) => i.textContent?.trim() === "Hide subtotals")
+    ).toBe(false);
+    itemNamed("Show subtotals").click();
+    expect(wrapper.emitted("subtotals")).toEqual([[true]]);
+  });
+
+  it.each([
+    ["a table of one row level", table()],
+    ["a chart", chart],
+  ])("has no Show subtotals on %s", async (_, panel) => {
+    const wrapper = mountControls(panel);
+    await toggle(wrapper).trigger("click");
+    expect(
+      menuItems().some((item) => item.textContent?.trim() === "Show subtotals")
+    ).toBe(false);
   });
 });

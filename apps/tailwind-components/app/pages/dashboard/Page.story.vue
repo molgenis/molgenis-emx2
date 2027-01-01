@@ -77,7 +77,7 @@ const spec = `
 - The whole dashboard page with no backend. A small in-memory Collections table answers every query, so counts add up and a selection in one panel changes the others.
 - A select at the top picks the root table. Collections and Subpopulations are the two roots. The page holds one root. Changing it while panels exist asks for confirmation on the page, then clears the panels.
 - A count tile counts the root, or the distinct rows of a table reached through a link, within the other panels' selections. It makes no selection. Its number links to that table in the table explorer.
-- A panel changes in place. A chart or pivot panel has a Chart and Table switch in its header. A table with more than one dimension cannot go back to a chart, and the Chart option says why. The cross on a row level or on the column header removes that dimension. The menu (three dots) holds Hide empty rows and columns (tables only), Show query and Remove panel.
+- A panel changes in place. The menu (vertical dots) of a chart starts with Show as table, and the menu of a table with one row level and no column starts with Show as chart. A table with more dimensions cannot go back to a chart, and the disabled Show as chart says why. The cross on a row level or on the column header removes that dimension. The menu then holds Hide subtotals or Show subtotals (tables with two or more row levels), Hide empty rows and columns (tables only), Show query and Remove panel.
 - A selection shows as a removable filter in one group. The root and panels are two URL keys.
 - The panels sit in a grid of 3 columns, 2 on a medium screen and 1 on a narrow one. Drag the corner or an edge to resize a panel, and drag the handle to move it.
 
@@ -109,8 +109,9 @@ const spec = `
 - [ ] Drag a column onto a pivot row header and onto its column header
 - [ ] Collapse the sidebar with Hide fields and open it again
 - [ ] Drag a panel by its handle onto another
-- [ ] Switch a chart to Table, drag a column onto its column header, then remove a level with its cross
-- [ ] Hover or tab to the disabled Chart option of a table with two dimensions and read why
+- [ ] Show a chart as a table, drag a column onto its column header, then remove a level with its cross
+- [ ] Open the menu of a table with two dimensions: Show as chart is disabled and gives its reason
+- [ ] Hide subtotals on a table with two row levels, then Show subtotals
 - [ ] Remove a panel from its menu and check that focus moves to the next panel's menu
 `;
 </script>
