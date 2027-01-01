@@ -381,17 +381,6 @@ function startDrag(event: DragEvent, node: IFieldNode) {
 
 <template>
   <div class="flex flex-col gap-2 min-w-0">
-    <label :for="`${uid}-search`" class="sr-only">Search fields</label>
-    <InputSearch
-      :id="`${uid}-search`"
-      v-model="term"
-      size="small"
-      placeholder="Search fields"
-    />
-    <p class="text-body-sm text-input-description">
-      Searches up to three tables deep. Open a deeper level to search it. Drag a
-      field onto the page, or use Add.
-    </p>
     <p
       role="status"
       :class="searching && needle !== '' ? 'text-body-sm' : 'sr-only'"
@@ -403,132 +392,148 @@ function startDrag(event: DragEvent, node: IFieldNode) {
       }}
     </p>
     <div
-      ref="tree"
-      role="tree"
-      :aria-label="`Fields of ${rootLabel}`"
+      data-fields-frame
       class="overflow-y-auto max-h-screen border border-theme rounded-alt bg-content text-record-value"
       @scroll="menu && closeMenu(false)"
     >
-      <template v-for="row in rows" :key="row.key">
-        <div
-          v-if="row.type === 'node'"
-          role="treeitem"
-          :data-field-key="row.key"
-          :aria-level="row.depth + 1"
-          :aria-setsize="row.size"
-          :aria-posinset="row.position"
-          :aria-expanded="row.open ?? undefined"
-          :aria-labelledby="`${uid}-label-${row.key}`"
-          :aria-describedby="
-            row.description ? `${uid}-description-${row.key}` : undefined
-          "
-          :tabindex="tabKey === row.key ? 0 : -1"
-          draggable="true"
-          class="group/row flex items-start gap-1 py-1 pr-1 cursor-grab active:cursor-grabbing hover:bg-hover focus:bg-hover"
-          :style="{ paddingLeft: `${row.depth + 0.25}rem` }"
-          @click="activate(row)"
-          @keydown.self="onTreeKey($event, row)"
-          @dragstart="startDrag($event, row.node)"
-          @dragend="emit('dragEnd')"
-        >
-          <span
-            data-drag-handle
-            aria-hidden="true"
-            class="mt-1 flex w-3 shrink-0 justify-center text-input-description"
+      <div
+        data-fields-search
+        class="sticky top-0 z-10 flex flex-col gap-1 border-b border-theme bg-content p-2"
+      >
+        <label :for="`${uid}-search`" class="sr-only">Search fields</label>
+        <InputSearch
+          :id="`${uid}-search`"
+          v-model="term"
+          size="small"
+          placeholder="Search fields"
+        />
+        <p class="text-body-sm text-input-description">
+          Drag a field onto the page, or use Add. Search looks three tables
+          deep.
+        </p>
+      </div>
+      <div ref="tree" role="tree" :aria-label="`Fields of ${rootLabel}`">
+        <template v-for="row in rows" :key="row.key">
+          <div
+            v-if="row.type === 'node'"
+            role="treeitem"
+            :data-field-key="row.key"
+            :aria-level="row.depth + 1"
+            :aria-setsize="row.size"
+            :aria-posinset="row.position"
+            :aria-expanded="row.open ?? undefined"
+            :aria-labelledby="`${uid}-label-${row.key}`"
+            :aria-describedby="
+              row.description ? `${uid}-description-${row.key}` : undefined
+            "
+            :tabindex="tabKey === row.key ? 0 : -1"
+            draggable="true"
+            class="group/row flex items-start gap-1 py-1 pr-1 cursor-grab active:cursor-grabbing hover:bg-hover focus:bg-hover"
+            :style="{ paddingLeft: `${row.depth + 0.25}rem` }"
+            @click="activate(row)"
+            @keydown.self="onTreeKey($event, row)"
+            @dragstart="startDrag($event, row.node)"
+            @dragend="emit('dragEnd')"
           >
-            <BaseIcon name="drag" :width="12" />
-          </span>
-          <span
-            class="mt-1 flex w-4 shrink-0 justify-center"
-            aria-hidden="true"
-            @click.stop="row.open !== null && toggle(row)"
-          >
-            <BaseIcon
-              v-if="row.open !== null"
-              :name="row.open ? 'caret-down' : 'caret-right'"
-              :width="16"
-            />
-          </span>
-          <span class="flex min-w-0 flex-1 flex-col">
-            <span class="flex flex-wrap items-start gap-x-2">
+            <span
+              data-drag-handle
+              aria-hidden="true"
+              class="mt-1 flex w-3 shrink-0 justify-center text-input-description"
+            >
+              <BaseIcon name="drag" :width="12" />
+            </span>
+            <span
+              class="mt-1 flex w-4 shrink-0 justify-center"
+              aria-hidden="true"
+              @click.stop="row.open !== null && toggle(row)"
+            >
+              <BaseIcon
+                v-if="row.open !== null"
+                :name="row.open ? 'caret-down' : 'caret-right'"
+                :width="16"
+              />
+            </span>
+            <span class="flex min-w-0 flex-1 flex-col">
+              <span class="flex flex-wrap items-start gap-x-2">
+                <span
+                  :id="`${uid}-label-${row.key}`"
+                  class="min-w-0 break-words text-heading-sm font-bold"
+                  >{{ row.label }}</span
+                >
+                <span
+                  v-if="row.tag"
+                  aria-hidden="true"
+                  class="shrink-0 rounded-alt border border-theme px-1 text-body-xs text-input-description"
+                  >{{ row.tag }}</span
+                >
+              </span>
               <span
-                :id="`${uid}-label-${row.key}`"
-                class="min-w-0 break-words text-heading-sm font-bold"
-                >{{ row.label }}</span
-              >
-              <span
-                v-if="row.tag"
-                aria-hidden="true"
-                class="shrink-0 rounded-alt border border-theme px-1 text-body-xs text-input-description"
-                >{{ row.tag }}</span
+                v-if="row.description"
+                :id="`${uid}-description-${row.key}`"
+                :title="row.description"
+                class="truncate text-body-xs text-input-description"
+                >{{ row.description }}</span
               >
             </span>
             <span
-              v-if="row.description"
-              :id="`${uid}-description-${row.key}`"
-              :title="row.description"
-              class="truncate text-body-xs text-input-description"
-              >{{ row.description }}</span
+              class="shrink-0"
+              :class="
+                tabKey === row.key
+                  ? 'opacity-100'
+                  : 'opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100'
+              "
             >
-          </span>
-          <span
-            class="shrink-0"
-            :class="
-              tabKey === row.key
-                ? 'opacity-100'
-                : 'opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100'
-            "
+              <Button
+                type="text"
+                size="tiny"
+                icon="plus"
+                label="Add"
+                data-field-add
+                :aria-label="`Add ${row.label}`"
+                aria-haspopup="menu"
+                :aria-expanded="menu?.node.dimension.value === row.key"
+                :tabindex="tabKey === row.key ? 0 : -1"
+                @click.stop="
+                  openMenu(row.node, $event.currentTarget as HTMLElement)
+                "
+              />
+            </span>
+          </div>
+          <div
+            v-else-if="row.type === 'hidden'"
+            role="treeitem"
+            data-hidden-line
+            :aria-level="row.depth + 1"
+            class="flex items-center gap-1 py-1 pr-1"
+            :style="{ paddingLeft: `${row.depth + 1.5}rem` }"
           >
+            <span class="text-body-sm italic text-input-description"
+              >{{ row.count }} field{{ row.count !== 1 ? "s" : "" }} hidden by
+              search</span
+            >
+            <ButtonText class="text-input underline" @click.stop="reveal(row)">
+              (show)
+            </ButtonText>
+          </div>
+          <div
+            v-else
+            role="treeitem"
+            :aria-disabled="row.retry ? undefined : true"
+            :aria-level="row.depth + 1"
+            class="flex items-center gap-2 py-1 pr-1 text-body-sm text-input-description"
+            :style="{ paddingLeft: `${row.depth + 1.5}rem` }"
+          >
+            <span>{{ row.text }}</span>
             <Button
+              v-if="row.retry"
               type="text"
               size="tiny"
-              icon="plus"
-              label="Add"
-              data-field-add
-              :aria-label="`Add ${row.label}`"
-              aria-haspopup="menu"
-              :aria-expanded="menu?.node.dimension.value === row.key"
-              :tabindex="tabKey === row.key ? 0 : -1"
-              @click.stop="
-                openMenu(row.node, $event.currentTarget as HTMLElement)
-              "
+              label="Try again"
+              @click="ensure(row.retry)"
             />
-          </span>
-        </div>
-        <div
-          v-else-if="row.type === 'hidden'"
-          role="treeitem"
-          data-hidden-line
-          :aria-level="row.depth + 1"
-          class="flex items-center gap-1 py-1 pr-1"
-          :style="{ paddingLeft: `${row.depth + 1.5}rem` }"
-        >
-          <span class="text-body-sm italic text-input-description"
-            >{{ row.count }} field{{ row.count !== 1 ? "s" : "" }} hidden by
-            search</span
-          >
-          <ButtonText class="text-input underline" @click.stop="reveal(row)">
-            (show)
-          </ButtonText>
-        </div>
-        <div
-          v-else
-          role="treeitem"
-          :aria-disabled="row.retry ? undefined : true"
-          :aria-level="row.depth + 1"
-          class="flex items-center gap-2 py-1 pr-1 text-body-sm text-input-description"
-          :style="{ paddingLeft: `${row.depth + 1.5}rem` }"
-        >
-          <span>{{ row.text }}</span>
-          <Button
-            v-if="row.retry"
-            type="text"
-            size="tiny"
-            label="Try again"
-            @click="ensure(row.retry)"
-          />
-        </div>
-      </template>
+          </div>
+        </template>
+      </div>
     </div>
     <div
       v-if="menu"

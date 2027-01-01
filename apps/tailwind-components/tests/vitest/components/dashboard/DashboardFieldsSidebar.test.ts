@@ -110,6 +110,31 @@ const menuItems = () =>
   );
 
 describe("DashboardFieldsSidebar", () => {
+  it("puts the search in the tree's frame, sticky, directly above the first row, with one line of help under it", async () => {
+    const { wrapper } = mountSidebar();
+    await settle();
+    const frame = wrapper.get("[data-fields-frame]");
+    const box = frame.get('input[type="search"]');
+    const first = frame.get('[role="treeitem"]');
+    expect(
+      box.element.compareDocumentPosition(first.element) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(frame.get('[role="tree"]').find("input").exists()).toBe(false);
+    const head = frame.get("[data-fields-search]");
+    expect(head.classes()).toEqual(
+      expect.arrayContaining(["sticky", "top-0", "bg-content"])
+    );
+    expect(head.find("input").exists()).toBe(true);
+    expect(head.find("p").text()).toBe(
+      "Drag a field onto the page, or use Add. Search looks three tables deep."
+    );
+    const tabbable = document.querySelectorAll(
+      '[data-fields-frame] input, [data-fields-frame] button, [data-fields-frame] [tabindex="0"]'
+    );
+    expect(tabbable[0]).toBe(box.element);
+  });
+
   it("shows a muted grip on every draggable row, always, outside the accessible name, with the grab cursor", async () => {
     const { wrapper } = mountSidebar(async () => [
       node([], col("status", "Status", "ONTOLOGY")),
