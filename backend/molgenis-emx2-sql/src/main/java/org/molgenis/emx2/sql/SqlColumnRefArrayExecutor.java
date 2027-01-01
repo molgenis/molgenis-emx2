@@ -19,7 +19,7 @@ import org.molgenis.emx2.Reference;
  */
 final class SqlColumnRefArrayExecutor {
   // two-key advisory locks never clash with the single bigint key of the auto-id lock
-  private static final String TARGET_TABLE_LOCK_SPACE = "'pg_class'::regclass::oid::int";
+  private static final String TARGET_TABLE_LOCK_SPACE = "'pg_catalog.pg_class'::regclass::oid::int";
 
   private SqlColumnRefArrayExecutor() {
     // hide
@@ -341,6 +341,7 @@ final class SqlColumnRefArrayExecutor {
     // add the trigger
     jooq.execute(
         "CREATE CONSTRAINT TRIGGER {0} "
+            // FROM {3} sets tgconstrrelid, the save-side lock key; without it no lock is taken
             + "\n\tAFTER INSERT OR UPDATE OF {1} ON {2} FROM {3}"
             + "\n\tDEFERRABLE INITIALLY IMMEDIATE "
             + "\n\tFOR EACH ROW EXECUTE PROCEDURE {4}()",
