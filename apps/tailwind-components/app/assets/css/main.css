@@ -406,16 +406,6 @@
   transform: translateX(100%);
 }
 
-.side-modal-open .v-popper__backdrop {
-  display: none;
-}
-
-.side-modal-open,
-.side-modal-open .v-popper__wrapper,
-.side-modal-open .v-popper__inner {
-  pointer-events: none;
-}
-
 .v-popper_bottom .v-popper__popper--no-positioning {
   top: auto;
   bottom: 0;

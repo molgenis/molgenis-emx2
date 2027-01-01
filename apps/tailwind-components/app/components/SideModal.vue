@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { useEventListener } from "@vueuse/core";
-import { computed, ref, useId, useTemplateRef, watch } from "vue";
+import { computed, ref, useId, watch } from "vue";
 import type { INotificationType } from "../../types/types";
 import BaseIcon from "./BaseIcon.vue";
 
@@ -13,7 +12,6 @@ const props = withDefaults(
     buttonAlignment?: "left" | "center" | "right";
     includeFooter?: boolean;
     type?: INotificationType;
-    modal?: boolean;
     fullHeight?: boolean;
   }>(),
   {
@@ -23,13 +21,11 @@ const props = withDefaults(
     buttonAlignment: "center",
     includeFooter: true,
     type: "info",
-    modal: true,
     fullHeight: false,
   }
 );
 
 const isVisibile = ref(props.show);
-const dropdown = useTemplateRef<{ hide: () => void }>("dropdown");
 
 function showModal() {
   isVisibile.value = true;
@@ -49,12 +45,8 @@ const preAnimation = () => {
 };
 
 const onShow = () => {
-  if (props.modal) document.body.classList.add("no-scroll");
+  document.body.classList.add("no-scroll");
 };
-
-useEventListener(document, "keydown", (event: KeyboardEvent) => {
-  if (!props.modal && event.key === "Escape") dropdown.value?.hide();
-});
 
 const onHide = () => {
   document.body.classList.remove("no-scroll");
@@ -108,11 +100,8 @@ const bgClass = computed(() => {
 
 <template>
   <VDropdown
-    ref="dropdown"
     :aria-id="ariaId"
     :shown="isVisibile"
-    :autoHide="modal"
-    :popperClass="modal ? undefined : 'side-modal-open'"
     :positioning-disabled="true"
     @show="preAnimation()"
     @apply-show="onShow()"
@@ -124,9 +113,7 @@ const bgClass = computed(() => {
         :class="[
           `fixed top-8 calc-remaining-max-height overflow-hidden ${bgClass} ${roundedClass} ${fullScreenClass}`,
           { 'h-[calc(100vh-4rem)]': fullHeight },
-          { 'shadow-no-background-modal': !modal },
         ]"
-        :style="modal ? undefined : { pointerEvents: 'auto' }"
       >
         <div :class="{ 'flex h-full flex-col': fullHeight }">
           <div :class="{ 'min-h-0 flex-1': fullHeight }">

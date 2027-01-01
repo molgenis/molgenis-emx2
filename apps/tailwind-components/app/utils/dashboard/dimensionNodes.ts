@@ -1,6 +1,7 @@
 import type { ColumnType, IColumn } from "../../../../metadata-utils/src/types";
 import fetchGraphql from "../../composables/fetchGraphql";
 import fetchTableMetadata from "../../composables/fetchTableMetadata";
+import { isExcludedColumn } from "../filterUtils";
 import { isBinnable, leafKind, type IGroupByColumn } from "./leaf";
 
 export interface IDimensionPath {
@@ -154,6 +155,7 @@ export async function loadFields(
   const table = await fetchTableMetadata(tableSchemaId, tableId);
   const nodes: IFieldNode[] = [];
   for (const column of table.columns) {
+    if (isExcludedColumn(column)) continue;
     if (here && mirrors(here, column)) continue;
     const fieldType = groupByType[column.id];
     if (!fieldType) continue;

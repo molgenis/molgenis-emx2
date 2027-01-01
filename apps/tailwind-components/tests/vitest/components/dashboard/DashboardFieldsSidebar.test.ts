@@ -120,6 +120,17 @@ const rowOf = (
       (level === undefined || item.attributes("aria-level") === String(level))
   )!;
 
+const popperShown = () =>
+  document
+    .querySelector(".v-popper__popper")
+    ?.classList.contains("v-popper__popper--shown") ?? false;
+
+const afterFrame = async () => {
+  await new Promise((done) => requestAnimationFrame(() => done(null)));
+  await new Promise((done) => setTimeout(done, 250));
+  await settle();
+};
+
 const press = async (element: Element, key: string) => {
   element.dispatchEvent(
     new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })
@@ -461,24 +472,44 @@ describe("DashboardFieldsSidebar", () => {
     expect(host.emitted("add")).toBeUndefined();
   });
 
-  it("opens the field list from an Add to dashboard button, in a side dialogue that leaves the page live", async () => {
+  it("opens the field list from an Add to dashboard button, in the same modal side dialogue as the filter picker", async () => {
     const { host } = mountSidebar();
     const button = host.get("[data-fields-open]");
     expect(button.text()).toContain("Add to dashboard");
     expect(document.querySelector('[role="tree"]')).toBeNull();
-    expect(host.find("button[aria-controls]").exists()).toBe(false);
     await openDialog(host);
     expect(document.querySelector('[role="tree"]')).not.toBeNull();
     expect(
       document.querySelector("section[aria-label='Add to dashboard'] h2")
         ?.textContent
     ).toContain("Add to dashboard");
-    expect(
-      document
-        .querySelector(".v-popper__popper")
-        ?.classList.contains("side-modal-open")
-    ).toBe(true);
-    expect(document.body.classList.contains("no-scroll")).toBe(false);
+    expect(popperShown()).toBe(true);
+    expect(document.body.classList.contains("no-scroll")).toBe(true);
+  });
+
+  it("closes the dialogue when a drag starts, after the drag has begun, and keeps it closed", async () => {
+    const { wrapper, host } = await mountOpen();
+    await settle();
+    const row = rowOf(wrapper, "Subpopulations");
+    await row.trigger("dragstart");
+    expect(popperShown()).toBe(true);
+    await afterFrame();
+    expect(popperShown()).toBe(false);
+    expect(host.emitted("dragStart")).toHaveLength(1);
+    await row.trigger("dragend");
+    await settle();
+    expect(popperShown()).toBe(false);
+  });
+
+  it("closes the dialogue after Add, so the new panel is in view", async () => {
+    const { wrapper, host } = await mountOpen();
+    await settle();
+    await press(rowOf(wrapper, "Status").element, "Enter");
+    (document.activeElement as HTMLElement).click();
+    await settle();
+    expect(host.emitted("add")).toHaveLength(1);
+    await afterFrame();
+    expect(popperShown()).toBe(false);
   });
 
   it("emits the node on dragstart and a dragEnd at the end", async () => {

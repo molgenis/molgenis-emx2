@@ -52,15 +52,9 @@ describe("FieldsSideDialog", () => {
     expect(panel?.className).not.toContain("right-0");
   });
 
-  it("is modal unless told otherwise", async () => {
+  it("is modal", async () => {
     await open();
     expect(document.body.classList.contains("no-scroll")).toBe(true);
-  });
-
-  it("stays non-modal when modal is false", async () => {
-    await open({ modal: false });
-    expect(document.body.classList.contains("no-scroll")).toBe(false);
-    expect(popper()?.classList.contains("side-modal-open")).toBe(true);
   });
 
   it("draws no footer without a footer slot", async () => {

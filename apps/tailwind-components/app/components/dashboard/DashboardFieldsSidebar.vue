@@ -12,6 +12,8 @@ interface IFieldsSidebar {
 
 defineProps<IFieldsSidebar>();
 
+const closeAfterDragStarts = (hide: () => void) => requestAnimationFrame(hide);
+
 defineEmits<{
   add: [node: IFieldNode, to: "chart" | "pivot" | "count"];
   dragStart: [node: IFieldNode];
@@ -20,16 +22,28 @@ defineEmits<{
 </script>
 
 <template>
-  <FieldsSideDialog title="Add to dashboard" :modal="false">
+  <FieldsSideDialog title="Add to dashboard">
     <template #button>
       <FieldsOpenButton icon="plus" label="Add to dashboard" data-fields-open />
     </template>
-    <FieldsTree
-      :rootLabel="rootLabel"
-      :load="load"
-      @add="(node, to) => $emit('add', node, to)"
-      @dragStart="$emit('dragStart', $event)"
-      @dragEnd="$emit('dragEnd')"
-    />
+    <template #default="{ hide }">
+      <FieldsTree
+        :rootLabel="rootLabel"
+        :load="load"
+        @add="
+          (node, to) => {
+            $emit('add', node, to);
+            hide();
+          }
+        "
+        @dragStart="
+          (node) => {
+            $emit('dragStart', node);
+            closeAfterDragStarts(hide);
+          }
+        "
+        @dragEnd="$emit('dragEnd')"
+      />
+    </template>
   </FieldsSideDialog>
 </template>

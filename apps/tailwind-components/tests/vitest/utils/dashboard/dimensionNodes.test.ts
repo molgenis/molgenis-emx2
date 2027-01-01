@@ -96,6 +96,10 @@ const schemas: Record<string, ITableMetaData[]> = {
     ]),
     table("catalogue-demo", "Labs", [column("name", "STRING", { key: 1 })]),
     table("catalogue-demo", "Secrets", [column("code", "ONTOLOGY")]),
+    table("catalogue-demo", "Logged", [
+      column("start", "DATE"),
+      column("mg_insertedOn", "DATE"),
+    ]),
     table("catalogue-demo", "Resources", resourceColumns(false)),
     table("catalogue-demo", "Cohorts", [
       ...resourceColumns(true),
@@ -119,6 +123,11 @@ const schemas: Record<string, ITableMetaData[]> = {
 };
 
 const groupByTypes: Record<string, Record<string, string>> = {
+  Logged_groupBy: {
+    _count: "Int",
+    start: "GroupByDateRange",
+    mg_insertedOn: "GroupByDateRange",
+  },
   Collections_groupBy: {
     _count: "Int",
     name: "String",
@@ -453,6 +462,10 @@ describe("loadFields", () => {
       "table:Subpopulations",
       "table:Publisher",
     ]);
+  });
+
+  it("leaves out the mg_ system columns", async () => {
+    expect(summary(await children("Logged"))).toEqual(["column:Start"]);
   });
 
   it("stops a branch at a table already on its path, the root included", async () => {
