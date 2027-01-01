@@ -39,36 +39,34 @@ class TestRefArrayConcurrentSaveAndDelete {
   @Test
   void deleteFirstThenSaveRefusesOneAndLeavesNoDeadKey() throws InterruptedException {
     String schemaName = SCHEMA_NAME + "_delete";
-    createSchema(schemaName, REF_ARRAY_COLUMN);
-    List<Throwable> outcomes =
-        race(deleteHospital(schemaName), savePatient(schemaName, REF_ARRAY_COLUMN));
-    assertOneRefusedAndNoDeadKey(schemaName, REF_ARRAY_COLUMN, outcomes);
+    createSchema(schemaName);
+    List<Throwable> outcomes = race(deleteHospital(schemaName), savePatient(schemaName));
+    assertOneRefusedAndNoDeadKey(schemaName, outcomes);
   }
 
   @Test
   void saveFirstThenDeleteRefusesOneAndLeavesNoDeadKey() throws InterruptedException {
     String schemaName = SCHEMA_NAME + "_save";
-    createSchema(schemaName, REF_ARRAY_COLUMN);
-    List<Throwable> outcomes =
-        race(savePatient(schemaName, REF_ARRAY_COLUMN), deleteHospital(schemaName));
-    assertOneRefusedAndNoDeadKey(schemaName, REF_ARRAY_COLUMN, outcomes);
+    createSchema(schemaName);
+    List<Throwable> outcomes = race(savePatient(schemaName), deleteHospital(schemaName));
+    assertOneRefusedAndNoDeadKey(schemaName, outcomes);
   }
 
-  private static void createSchema(String schemaName, String refArrayColumn) {
+  private static void createSchema(String schemaName) {
     Schema schema = TestDatabaseFactory.getTestDatabase().dropCreateSchema(schemaName);
     schema.create(table(HOSPITAL).add(column(HOSPITAL_KEY).setPkey()));
     schema.create(
         table(PATIENT)
             .add(column("id").setPkey())
-            .add(column(refArrayColumn).setType(REF_ARRAY).setRefTable(HOSPITAL)));
+            .add(column(REF_ARRAY_COLUMN).setType(REF_ARRAY).setRefTable(HOSPITAL)));
     schema.getTable(HOSPITAL).insert(new Row().setString(HOSPITAL_KEY, HOSPITAL_ROW));
   }
 
-  private static Transaction savePatient(String schemaName, String refArrayColumn) {
+  private static Transaction savePatient(String schemaName) {
     return db ->
         db.getSchema(schemaName)
             .getTable(PATIENT)
-            .insert(new Row().setString("id", "p1").setStringArray(refArrayColumn, HOSPITAL_ROW));
+            .insert(new Row().setString("id", "p1").setStringArray(REF_ARRAY_COLUMN, HOSPITAL_ROW));
   }
 
   private static Transaction deleteHospital(String schemaName) {
@@ -191,8 +189,7 @@ class TestRefArrayConcurrentSaveAndDelete {
     }
   }
 
-  private static void assertOneRefusedAndNoDeadKey(
-      String schemaName, String refArrayColumn, List<Throwable> outcomes) {
+  private static void assertOneRefusedAndNoDeadKey(String schemaName, List<Throwable> outcomes) {
     List<Throwable> refusals = outcomes.stream().filter(Objects::nonNull).toList();
     assertEquals(1, refusals.size(), () -> "expected exactly one refusal, got: " + refusals);
     assertTrue(
@@ -205,9 +202,9 @@ class TestRefArrayConcurrentSaveAndDelete {
             .map(row -> row.getString(HOSPITAL_KEY))
             .collect(Collectors.toSet());
     for (Row patient : schema.getTable(PATIENT).retrieveRows()) {
-      for (String key : patient.getStringArray(refArrayColumn)) {
+      for (String key : patient.getStringArray(REF_ARRAY_COLUMN)) {
         assertTrue(
-            hospitals.contains(key), () -> "dead key left in " + refArrayColumn + ": " + key);
+            hospitals.contains(key), () -> "dead key left in " + REF_ARRAY_COLUMN + ": " + key);
       }
     }
   }

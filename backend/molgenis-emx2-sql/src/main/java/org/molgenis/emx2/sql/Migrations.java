@@ -260,8 +260,7 @@ public final class Migrations {
             executeMigrationFile(tdb, "migration40.sql", "add column_metadata.display");
           }
 
-          // stays below REF_ARRAY_LOCK_VERSION until the rebuild below is done, so a crash reruns
-          // it
+          // a crash in the rebuild below leaves 41, so later steps here rerun: keep them idempotent
           updateDatabaseVersion(
               (SqlDatabase) tdb,
               version < REF_ARRAY_LOCK_VERSION
@@ -351,10 +350,16 @@ public final class Migrations {
   private static void rebuildRefArrayChecks(SqlDatabase db) {
     List<Column> columns = refArrayColumns(db);
     int failed = 0;
-    for (Column column : columns) {
-      if (!rebuildRefArrayCheck(db, column)) {
-        failed++;
+    DSLContext jooq = db.getJooq();
+    try {
+      jooq.settings().setQueryTimeout(MAX_EXECUTION_TIME_FOR_LONG_JOBS_IN_SECONDS);
+      for (Column column : columns) {
+        if (!rebuildRefArrayCheck(db, column)) {
+          failed++;
+        }
       }
+    } finally {
+      jooq.settings().setQueryTimeout(MAX_EXECUTION_TIME_IN_SECONDS);
     }
     int rebuilt = columns.size() - failed;
     if (failed > 0) {
