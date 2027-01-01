@@ -107,7 +107,7 @@ const spec = `
 - [ ] Tab into the tree, press Enter on Countries, choose Chart in the Add menu with the keyboard
 - [ ] Drag Status onto the chart of Design: the chart changes to Status
 - [ ] Drag a column onto a pivot row header and onto its column header
-- [ ] Collapse the sidebar with Hide fields and open it again
+- [ ] Collapse the sidebar with Hide field list and open it again
 - [ ] Drag a panel by its handle onto another
 - [ ] Show a chart as a table, drag a column onto its column header, then remove a level with its cross
 - [ ] Open the menu of a table with two dimensions: Show as chart is disabled and gives its reason

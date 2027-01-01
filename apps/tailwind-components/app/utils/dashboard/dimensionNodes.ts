@@ -105,6 +105,7 @@ async function readGroupByTypes(schemaId: string): Promise<GroupByTypes> {
 export interface IFieldNode {
   kind: "column" | "table";
   dimension: IDimensionPath;
+  selectable?: boolean;
 }
 
 export async function loadDimensionPaths(
@@ -184,7 +185,7 @@ export async function loadFields(
 
 const BIN_TYPE = "GroupByGroup";
 
-function mirrors(before: IColumn, next: IColumn): boolean {
+export function mirrors(before: IColumn, next: IColumn): boolean {
   return (
     (before.columnType === "REFBACK" && before.refBackId === next.id) ||
     (next.columnType === "REFBACK" && next.refBackId === before.id)

@@ -433,10 +433,10 @@ describe("DashboardFieldsSidebar", () => {
     await settle();
     const hide = wrapper.find("button[aria-controls]");
     expect(hide.attributes("aria-expanded")).toBe("true");
-    expect(hide.text()).toContain("Hide fields");
+    expect(hide.text()).toContain("Hide field list");
     await hide.trigger("click");
     expect(hide.attributes("aria-expanded")).toBe("false");
-    expect(hide.text()).toContain("Show fields");
+    expect(hide.text()).toContain("Show field list");
     expect(wrapper.find("#dashboard-fields-panel").isVisible()).toBe(false);
   });
 

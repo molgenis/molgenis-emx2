@@ -16,6 +16,7 @@ import { fieldTag } from "../../utils/dashboard/fields";
 import BaseIcon from "../BaseIcon.vue";
 import Button from "../Button.vue";
 import ButtonText from "../button/Text.vue";
+import InputCheckboxIcon from "../input/CheckboxIcon.vue";
 import InputSearch from "../input/Search.vue";
 
 type AddKind = "chart" | "pivot" | "count";
@@ -23,6 +24,7 @@ type AddKind = "chart" | "pivot" | "count";
 interface IFieldsTree {
   rootLabel: string;
   load: (trail: IColumn[]) => Promise<IFieldNode[]>;
+  rowAction?: "add" | "select";
 }
 
 interface INodeRow {
@@ -63,7 +65,19 @@ const MENU_ITEMS: Record<IFieldNode["kind"], { to: AddKind; label: string }[]> =
     table: [{ to: "count", label: "Count tile" }],
   };
 
-const props = defineProps<IFieldsTree>();
+const props = withDefaults(defineProps<IFieldsTree>(), { rowAction: "add" });
+const selecting = computed(() => props.rowAction === "select");
+const selection = defineModel<Set<string>>({ default: () => new Set() });
+const canSelect = (row: INodeRow) =>
+  selecting.value && (row.node.selectable ?? row.node.kind === "column");
+
+function toggleSelected(row: INodeRow) {
+  const next = new Set(selection.value);
+  if (!next.delete(row.key)) next.add(row.key);
+  selection.value = next;
+}
+
+defineExpose({ loadedNodes: () => Object.values(loaded).flat() });
 
 const emit = defineEmits<{
   add: [node: IFieldNode, to: AddKind];
@@ -263,7 +277,8 @@ const tabKey = computed(() =>
 
 function activate(row: INodeRow) {
   activeKey.value = row.key;
-  if (row.open !== null) toggle(row);
+  if (canSelect(row)) toggleSelected(row);
+  else if (row.open !== null) toggle(row);
 }
 
 function toggle(row: INodeRow) {
@@ -307,9 +322,14 @@ function onTreeKey(event: KeyboardEvent, row: INodeRow) {
       if (row.open) toggle(row);
       else move(list.slice(0, at).findLast((entry) => entry.depth < row.depth));
       break;
+    case " ":
+      if (!canSelect(row)) return;
+      toggleSelected(row);
+      break;
     case "Enter":
-      if (row.open === null) openMenu(row.node, addButtonOf(row.key));
-      else toggle(row);
+      if (canSelect(row)) toggleSelected(row);
+      else if (row.open !== null) toggle(row);
+      else if (!selecting.value) openMenu(row.node, addButtonOf(row.key));
       break;
     default:
       return;
@@ -408,11 +428,19 @@ function startDrag(event: DragEvent, node: IFieldNode) {
           placeholder="Search fields"
         />
         <p class="text-body-sm text-input-description">
-          Drag a field onto the page, or use Add. Search looks three tables
-          deep.
+          {{
+            selecting
+              ? "Search looks three tables deep."
+              : "Drag a field onto the page, or use Add. Search looks three tables deep."
+          }}
         </p>
       </div>
-      <div ref="tree" role="tree" :aria-label="`Fields of ${rootLabel}`">
+      <div
+        ref="tree"
+        role="tree"
+        :aria-label="`Fields of ${rootLabel}`"
+        :aria-multiselectable="selecting ? true : undefined"
+      >
         <template v-for="row in rows" :key="row.key">
           <div
             v-if="row.type === 'node'"
@@ -423,12 +451,18 @@ function startDrag(event: DragEvent, node: IFieldNode) {
             :aria-posinset="row.position"
             :aria-expanded="row.open ?? undefined"
             :aria-labelledby="`${uid}-label-${row.key}`"
+            :aria-checked="canSelect(row) ? selection.has(row.key) : undefined"
             :aria-describedby="
               row.description ? `${uid}-description-${row.key}` : undefined
             "
             :tabindex="tabKey === row.key ? 0 : -1"
-            draggable="true"
-            class="group/row flex items-start gap-1 py-1 pr-1 cursor-grab active:cursor-grabbing hover:bg-hover focus:bg-hover"
+            :draggable="!selecting"
+            class="group/row flex items-start gap-1 py-1 pr-1 hover:bg-hover focus:bg-hover"
+            :class="
+              selecting
+                ? 'cursor-pointer'
+                : 'cursor-grab active:cursor-grabbing'
+            "
             :style="{ paddingLeft: `${row.depth + 0.25}rem` }"
             @click="activate(row)"
             @keydown.self="onTreeKey($event, row)"
@@ -436,6 +470,7 @@ function startDrag(event: DragEvent, node: IFieldNode) {
             @dragend="emit('dragEnd')"
           >
             <span
+              v-if="!selecting"
               data-drag-handle
               aria-hidden="true"
               class="mt-1 flex w-3 shrink-0 justify-center text-input-description"
@@ -451,6 +486,17 @@ function startDrag(event: DragEvent, node: IFieldNode) {
                 v-if="row.open !== null"
                 :name="row.open ? 'caret-down' : 'caret-right'"
                 :width="16"
+              />
+            </span>
+            <span
+              v-if="selecting"
+              aria-hidden="true"
+              class="mt-0.5 flex w-5 shrink-0 justify-center"
+            >
+              <InputCheckboxIcon
+                v-if="canSelect(row)"
+                class="!mr-0"
+                :checked="selection.has(row.key)"
               />
             </span>
             <span class="flex min-w-0 flex-1 flex-col">
@@ -476,6 +522,7 @@ function startDrag(event: DragEvent, node: IFieldNode) {
               >
             </span>
             <span
+              v-if="!selecting"
               class="shrink-0"
               :class="
                 tabKey === row.key
@@ -536,7 +583,7 @@ function startDrag(event: DragEvent, node: IFieldNode) {
       </div>
     </div>
     <div
-      v-if="menu"
+      v-if="menu && !selecting"
       ref="menuElement"
       role="menu"
       data-field-menu

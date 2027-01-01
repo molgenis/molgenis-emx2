@@ -108,7 +108,9 @@ describe("DashboardPage fields sidebar", () => {
   it("shows the sidebar beside the panels, open, with the columns of the root", async () => {
     const wrapper = mountPage([]);
     await settle();
-    expect(wrapper.find('aside[aria-label="Fields"]').exists()).toBe(true);
+    expect(wrapper.find('aside[aria-label="Add to dashboard"]').exists()).toBe(
+      true
+    );
     expect(rowOf(wrapper, "Status").exists()).toBe(true);
   });
 
