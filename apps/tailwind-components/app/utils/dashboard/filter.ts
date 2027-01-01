@@ -113,13 +113,15 @@ function selectionFilter(
       panel.selected.map((id) => groupFilter(columns, id))
     );
   }
-  const rows = resolve(panel.rows[0]);
+  const [first] = panel.rows;
+  const rows = first ? resolve(first) : undefined;
   const columnDimension = panel.columns;
   return andFilters(
-    combine(
-      "_or",
-      panel.selected.rows.map((id) => groupFilter(rows, id))
-    ),
+    rows &&
+      combine(
+        "_or",
+        panel.selected.rows.map((id) => groupFilter(rows, id))
+      ),
     columnDimension &&
       combine(
         "_or",

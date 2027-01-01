@@ -61,13 +61,64 @@ export function newPivot(
   };
 }
 
-export const OFFERED_ORDERS: DashboardOrder[] = ["count", "ontology", "label"];
+type ChartPanel = Extract<IDashboardPanel, { kind: "chart" }>;
+type PivotPanel = Extract<IDashboardPanel, { kind: "pivot" }>;
 
-export const ORDER_LABELS: Record<DashboardOrder, string> = {
-  count: "Count",
-  ontology: "Ontology",
-  label: "Label",
-};
+export const asTable = (panel: ChartPanel): PivotPanel => ({
+  id: panel.id,
+  layout: panel.layout,
+  kind: "pivot",
+  rows: [panel.dimension],
+  order: panel.order,
+  selected: { rows: panel.selected, columns: [] },
+});
+
+export const canBeChart = (panel: PivotPanel): boolean =>
+  panel.rows.length === 1 && !panel.columns;
+
+export function asChart(panel: PivotPanel): ChartPanel | null {
+  const [dimension] = panel.rows;
+  if (!dimension || !canBeChart(panel)) return null;
+  return {
+    id: panel.id,
+    layout: panel.layout,
+    kind: "chart",
+    dimension,
+    view: "chart",
+    order: panel.order,
+    selected: panel.selected.rows,
+  };
+}
+
+export function withoutLevel(panel: PivotPanel, index: number): PivotPanel {
+  const { hideEmpty, columns, ...rest } = panel;
+  const rows = panel.rows.filter((_, at) => at !== index);
+  if (rows.length === 0 && columns) {
+    return {
+      ...rest,
+      rows: [columns],
+      selected: { rows: panel.selected.columns, columns: [] },
+      ...(hideEmpty ? { hideEmpty } : {}),
+    };
+  }
+  return {
+    ...rest,
+    rows,
+    ...(columns ? { columns } : {}),
+    selected: {
+      rows: index === 0 ? [] : panel.selected.rows,
+      columns: panel.selected.columns,
+    },
+    ...(hideEmpty ? { hideEmpty } : {}),
+  };
+}
+
+export function withoutColumn(panel: PivotPanel): PivotPanel {
+  const { columns: _removed, ...rest } = panel;
+  return { ...rest, selected: { ...panel.selected, columns: [] } };
+}
+
+export const OFFERED_ORDERS: DashboardOrder[] = ["count", "ontology", "label"];
 
 export function orderChoices(
   panel: IDashboardPanel,
@@ -127,7 +178,7 @@ function isPanel(value: unknown): value is IDashboardPanel {
   if (value.kind === "chart") {
     return (
       isDimension(value.dimension) &&
-      (value.view === "chart" || value.view === "table") &&
+      value.view === "chart" &&
       isIds(value.selected)
     );
   }
@@ -140,7 +191,6 @@ function isPanel(value: unknown): value is IDashboardPanel {
   return (
     value.kind === "pivot" &&
     Array.isArray(value.rows) &&
-    value.rows.length > 0 &&
     value.rows.every(isDimension) &&
     (value.columns === undefined || isDimension(value.columns)) &&
     (value.hideEmpty === undefined || typeof value.hideEmpty === "boolean") &&
@@ -149,6 +199,22 @@ function isPanel(value: unknown): value is IDashboardPanel {
     isIds(value.selected.columns)
   );
 }
+
+const withTableView = (entry: unknown): unknown =>
+  isObject(entry) &&
+  entry.kind === "chart" &&
+  entry.view === "table" &&
+  isDimension(entry.dimension) &&
+  isIds(entry.selected)
+    ? {
+        id: entry.id,
+        layout: entry.layout,
+        kind: "pivot",
+        rows: [entry.dimension],
+        order: entry.order,
+        selected: { rows: entry.selected, columns: [] },
+      }
+    : entry;
 
 const withOffered = (entry: unknown): unknown =>
   isObject(entry) &&
@@ -172,6 +238,7 @@ const withoutDrill = (entry: unknown): unknown => {
 export function parsePanels(raw: unknown[]): IDashboardPanel[] {
   return raw
     .map(withoutDrill)
+    .map(withTableView)
     .map(withOffered)
     .map(withLayout)
     .filter((entry): entry is IDashboardPanel => {

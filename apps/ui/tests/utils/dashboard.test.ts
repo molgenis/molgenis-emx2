@@ -94,6 +94,53 @@ describe("the dashboard state in the URL", () => {
     });
   });
 
+  it("opens a chart stored in table view from an older URL or save as a table of its one dimension", () => {
+    const [chart] = panels;
+    const older = { ...chart, view: "table", selected: ["Active"] };
+    const table = {
+      id: chart!.id,
+      kind: "pivot",
+      rows: [(chart as { dimension: unknown }).dimension],
+      order: chart!.kind === "chart" ? chart!.order : "count",
+      selected: { rows: ["Active"], columns: [] },
+      layout: chart!.layout,
+    };
+    expect(
+      decodeState({ root: "Collections", panels: JSON.stringify([older]) })
+        .panels
+    ).toEqual([table]);
+    const [opened] = parseDashboards([
+      {
+        key: "dashboard.Old",
+        value: JSON.stringify({
+          state: { root: "Collections", panels: [older] },
+        }),
+      },
+    ]);
+    expect(opened!.state.panels).toEqual([table]);
+  });
+
+  it("opens a table without any row level, and a table after Remove of every dimension survives the URL", () => {
+    const empty: IDashboardPanel = {
+      id: "p9",
+      kind: "pivot",
+      rows: [],
+      order: "count",
+      selected: { rows: [], columns: [] },
+      layout: { height: 4, width: 2 },
+    };
+    expect(
+      decodeState(
+        asQuery(
+          encodeState(
+            {},
+            { root: "Collections", panels: [empty], dashboard: null }
+          )
+        )
+      ).panels
+    ).toEqual([empty]);
+  });
+
   it("keeps the size and the order of the panels through the URL", () => {
     const resized: IDashboardPanel[] = [
       { ...panels[1]!, layout: { height: 2, width: 3 } },

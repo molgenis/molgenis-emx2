@@ -77,11 +77,11 @@ const spec = `
 - The whole dashboard page with no backend. A small in-memory Collections table answers every query, so counts add up and a selection in one panel changes the others.
 - A select at the top picks the root table. Collections and Subpopulations are the two roots. The page holds one root. Changing it while panels exist asks for confirmation on the page, then clears the panels.
 - A count tile counts the root, or the distinct rows of a table reached through a link, within the other panels' selections. It makes no selection. Its number links to that table in the table explorer.
-- Add panel and the pencil in each panel header open one settings dialog. It holds the type (add only), the dimension as a searchable list of paths such as Subpopulations › Countries, order, view, height (full, half or quarter), width, position, and a live preview. Show query sits in the dialog. Nothing changes on the page until Apply.
+- A panel changes in place. A chart or pivot panel has a Chart and Table switch in its header. A table with more than one dimension cannot go back to a chart, and the Chart option says why. The cross on a row level or on the column header removes that dimension. The menu (three dots) holds Hide empty rows and columns (tables only), Show query and Remove panel.
 - A selection shows as a removable filter in one group. The root and panels are two URL keys.
-- The panels sit in a grid of 3 columns, 2 on a medium screen and 1 on a narrow one. The settings dialog sets the height (full, half or quarter) and the width (1 to 3 columns). Drag the handle, or set Position in the dialog, to reorder.
+- The panels sit in a grid of 3 columns, 2 on a medium screen and 1 on a narrow one. Drag the corner or an edge to resize a panel, and drag the handle to move it.
 
-- The fields sidebar shows the tree of the root table, one level per opening. Search matches label and description in the levels opened so far. Drag a column onto the page for a chart, onto a chart to replace its dimension, onto a pivot row or column header to add it there. Drag a table onto the page for a count tile. Each row has Add (on hover, focus or when it is the active row) with the same choices as a menu. Arrow keys move, Enter opens a branch.
+- The fields sidebar shows the tree of the root table, one level per opening. Search matches label and description in the levels opened so far. Drag a column onto the page for a chart, onto a chart to replace its dimension, onto a table row header to add a level and onto its column header to set the column. Drag a table onto the page for a count tile. Each row has Add (on hover, focus or when it is the active row) with the same choices as a menu. Arrow keys move, Enter opens a branch.
 
 ## Props
 | Prop | Type | Default |
@@ -90,25 +90,28 @@ const spec = `
 | query | (query, signal) => Promise | |
 | rootTables | { id, label }[] | |
 | loadPaths | (rootTableId) => Promise of dimension paths, up to three tables deep | |
-| loadFields | (rootTableId, trail) => Promise of the fields one level below the trail. Feeds the fields sidebar and the tree in the settings dialog | |
+| loadFields | (rootTableId, trail) => Promise of the fields one level below the trail. Feeds the fields sidebar | |
 | tableLink | (tableId, schemaId?) => the link that opens the table in the table explorer | |
 
 ## Test Checklist
-- [ ] Pick Collections, add a chart of Status and a pivot table of Design by Countries
+- [ ] Pick Collections, drag Status onto the page for a chart, and Design for a second one
 - [ ] Select a slice, then check the other panel and the filter bar
 - [ ] Remove the filter chip, the selection clears
-- [ ] Change the dimension of a panel, its own selection drops
+- [ ] Drag Design onto the chart of Status, its own selection drops
 - [ ] Pick Subpopulations: the page asks first, and Change root table clears the panels
-- [ ] Open the pencil of a panel and Show query in the dialog
+- [ ] Open the menu of a panel and choose Show query
 - [ ] Add a count tile on Collections and one on Subpopulations, select a slice in a chart, and see both numbers change
 - [ ] Load the linked panels: the 2-row chart fills the gap beside the first chart
-- [ ] Set a panel to 2 rows and to 3 columns, narrow the window, and see it shrink to fit
+- [ ] Drag the corner of a panel to 2 rows and 3 columns, narrow the window, and see it shrink to fit
 - [ ] Open Subpopulations in the fields sidebar and search "countr": the match shows with Subpopulations open
 - [ ] Tab into the tree, press Enter on Countries, choose Chart in the Add menu with the keyboard
 - [ ] Drag Status onto the chart of Design: the chart changes to Status
 - [ ] Drag a column onto a pivot row header and onto its column header
 - [ ] Collapse the sidebar with Hide fields and open it again
-- [ ] Drag a panel by its handle onto another, then use Position in the dialog and check that focus returns to the pencil
+- [ ] Drag a panel by its handle onto another
+- [ ] Switch a chart to Table, drag a column onto its column header, then remove a level with its cross
+- [ ] Hover or tab to the disabled Chart option of a table with two dimensions and read why
+- [ ] Remove a panel from its menu and check that focus moves to the next panel's menu
 `;
 </script>
 

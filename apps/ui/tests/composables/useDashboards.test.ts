@@ -512,8 +512,8 @@ describe("who sees Save, Save as, Rename and Delete", () => {
     ["Save", "Save as", "Rename", "Delete"].forEach((label) =>
       expect(labels.includes(label)).toBe(allowed)
     );
-    expect(labels).toContain("Add panel");
-    expect(wrapper.find("[data-panel-edit]").exists()).toBe(true);
+    expect(labels).not.toContain("Add panel");
+    expect(wrapper.find("[data-panel-menu]").exists()).toBe(true);
     wrapper.unmount();
   });
 });

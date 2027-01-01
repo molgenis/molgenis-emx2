@@ -21,7 +21,7 @@ const chart: IDashboardPanel = {
   id: "p1",
   kind: "chart",
   dimension: { path: ["design"] },
-  view: "table",
+  view: "chart",
   order: "count",
   selected: ["Cohort"],
   layout: { height: 4, width: 1 },

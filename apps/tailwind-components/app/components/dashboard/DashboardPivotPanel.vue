@@ -36,6 +36,7 @@ import {
   loadPivot,
   type IPivotData,
 } from "../../utils/dashboard/pivotLoad";
+import { withoutColumn, withoutLevel } from "../../utils/dashboard/panel";
 import { GROUP_BY_PAGE_SIZE } from "../../utils/dashboard/query";
 import Button from "../Button.vue";
 import Message from "../Message.vue";
@@ -74,6 +75,9 @@ const panelId = computed(() =>
 );
 
 const title = ref("");
+const shownTitle = computed(() =>
+  props.panel.rows.length === 0 ? "Empty table" : title.value
+);
 const pages = ref<Record<string, number>>({});
 const columnOffset = ref(0);
 const closed = ref<string[]>([]);
@@ -85,6 +89,7 @@ const levelLabels = computed(() =>
 );
 
 function load() {
+  if (props.panel.rows.length === 0) return;
   const levelLabelsAtLoad = levelLabels.value;
   const columnLabelAtLoad = props.panel.columns
     ? labelOf(props.resolve(props.panel.columns))
@@ -336,7 +341,7 @@ watch(
         :id="`${panelId}-title`"
         class="text-record-heading font-bold min-w-32 flex-1 break-words"
       >
-        {{ title }}
+        {{ shownTitle }}
       </h3>
       <slot name="actions" />
     </header>
@@ -347,9 +352,18 @@ watch(
         class="relative min-h-0 flex-1 overflow-auto"
         role="region"
         tabindex="0"
-        :aria-label="`${title}, content`"
+        :aria-label="`${shownTitle}, content`"
       >
-        <div v-if="error" role="alert">
+        <p
+          v-if="panel.rows.length === 0"
+          data-empty-table
+          class="text-body-sm text-input-description"
+        >
+          This table has no fields. Drop a field here, or pick one from the
+          fields list.
+        </p>
+
+        <div v-else-if="error" role="alert">
           <Message :id="`${panelId}-error`" invalid>{{ error }}</Message>
           <Button type="text" size="small" label="Try again" @click="load()" />
         </div>
@@ -387,6 +401,8 @@ watch(
             @zoomRow="pageRow($event, GROUP_BY_PAGE_SIZE)"
             @backRow="pageRow($event, -GROUP_BY_PAGE_SIZE)"
             @zoomColumn="step(GROUP_BY_PAGE_SIZE)"
+            @removeLevel="emit('update:panel', withoutLevel(panel, $event))"
+            @removeColumn="emit('update:panel', withoutColumn(panel))"
           />
           <div class="flex gap-4 mt-2">
             <template v-for="(axis, i) in axes" :key="i">

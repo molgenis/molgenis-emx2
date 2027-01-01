@@ -29,13 +29,13 @@ export type IDashboardPanel = { id: string; layout: IDashboardLayout } & (
   | {
       kind: "chart";
       dimension: IDashboardDimension;
-      view: "chart" | "table";
+      view: "chart";
       order: DashboardOrder;
       selected: (string | null)[];
     }
   | {
       kind: "pivot";
-      rows: [IDashboardDimension, ...IDashboardDimension[]];
+      rows: IDashboardDimension[];
       columns?: IDashboardDimension;
       hideEmpty?: boolean;
       order: DashboardOrder;

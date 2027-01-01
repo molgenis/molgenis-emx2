@@ -187,7 +187,7 @@ describe("bar labels", () => {
 });
 
 describe("total and title", () => {
-  it("puts the logo behind the chart, and behind the table view, but not in the footer", async () => {
+  it("puts the logo behind the chart, but not in the footer", async () => {
     const wrapper = mountPanel(statusGroupBy().query);
     await flushPromises();
     const mark = wrapper.get("[data-watermark]");
@@ -200,17 +200,10 @@ describe("total and title", () => {
       mark.classes().filter((name) => /^w-\d+\/\d+$|max-w/.test(name))
     ).toEqual([]);
     expect(wrapper.get(".chart").find("[data-watermark]").exists()).toBe(true);
-    await wrapper.setProps({ panel: chartPanel({ view: "table" }) });
-    await flushPromises();
     expect(wrapper.findAll("[data-watermark]")).toHaveLength(1);
-    expect(
-      wrapper
-        .get("[data-watermark]")
-        .element.nextElementSibling?.getAttribute("role")
-    ).toBe("region");
   });
 
-  it("shows the root total below the title, in either view", async () => {
+  it("shows the root total below the title", async () => {
     const wrapper = mountPanel(statusGroupBy().query);
     await flushPromises();
     const order = () => {
@@ -221,9 +214,6 @@ describe("total and title", () => {
       return heading.compareDocumentPosition(total);
     };
     expect(wrapper.text()).toContain("Total: 100");
-    expect(order() & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    await wrapper.setProps({ panel: chartPanel({ view: "table" }) });
-    expect(wrapper.findAll("h3")).toHaveLength(1);
     expect(order() & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -460,28 +450,6 @@ describe("none on a path through a list", () => {
       ...over,
     });
 
-  it("is shown in the table with no hint, no checkbox and no button", async () => {
-    const wrapper = mount(DashboardChartPanel, {
-      props: {
-        root: "Collections",
-        panel: nestedPanel({ view: "table" }),
-        query,
-        columns: nested(),
-      },
-      attachTo: document.body,
-    });
-    mounted.push(wrapper);
-    await flushPromises();
-    const row = wrapper
-      .findAll("tbody tr")
-      .find((tr) => tr.find("td").text().startsWith("none"))!;
-    expect(row.findAll("td")[1]!.text()).toBe("30");
-    expect(row.find("button").exists()).toBe(false);
-    expect(row.find("input").exists()).toBe(false);
-    expect(row.find("td").text()).toBe("none");
-    expect(wrapper.text()).not.toContain("Cannot be selected");
-  });
-
   it("does not select when its bar is clicked", async () => {
     const wrapper = mount(DashboardChartPanel, {
       props: {
@@ -504,56 +472,6 @@ describe("none on a path through a list", () => {
     others.forEach((rect) =>
       expect(rect.classes()).not.toContain("pointer-events-none")
     );
-  });
-});
-
-describe("table view", () => {
-  it("has no toggle of its own: the view comes from the panel and is set in the panel settings", async () => {
-    const wrapper = mountPanel(statusGroupBy().query);
-    await flushPromises();
-    expect(buttons(wrapper)).not.toContain("Show table");
-    expect(wrapper.find("table").exists()).toBe(false);
-    await wrapper.setProps({ panel: chartPanel({ view: "table" }) });
-    await flushPromises();
-    expect(buttons(wrapper)).not.toContain("Show chart");
-    expect(wrapper.find("table").exists()).toBe(true);
-  });
-
-  it("lists the same groups and counts instead of the chart, with no Share column and no percentage", async () => {
-    const wrapper = mountPanel(statusGroupBy().query, {
-      panel: chartPanel({ view: "table" }),
-    });
-    await flushPromises();
-    const cells = wrapper
-      .findAll("tbody tr")
-      .map((tr) => tr.findAll("td").map((td) => td.text()));
-    expect(cells).toHaveLength(12);
-    expect(cells[0]).toEqual(["Status 1", "20"]);
-    expect(cells.slice(-2)).toEqual([
-      ["Other groups", "28"],
-      ["none", "10"],
-    ]);
-    expect(wrapper.findAll("thead th").map((th) => th.text())).toEqual([
-      "Group",
-      "Count",
-    ]);
-    expect(wrapper.find("table").text()).not.toContain("Share");
-    expect(wrapper.find("table").text()).not.toContain("%");
-    expect(wrapper.find(".chart").exists()).toBe(false);
-  });
-
-  it("on a rest page the table lists the groups of the rest", async () => {
-    const wrapper = mountPanel(statusGroupBy().query, {
-      panel: chartPanel({ view: "table" }),
-    });
-    await flushPromises();
-    await button(wrapper, "Other groups").trigger("click");
-    await flushPromises();
-    const cells = wrapper
-      .findAll("tbody tr")
-      .map((tr) => tr.findAll("td").map((td) => td.text()));
-    expect(cells[0]).toEqual(["More 1", "2"]);
-    expect(cells.at(-1)).toEqual(["Other groups", "14"]);
   });
 });
 
@@ -756,58 +674,6 @@ describe("selection", () => {
     await flushPromises();
     expect(fillOf()).toBe(before);
   });
-
-  it("shows each group's selection as a checkbox named by the group label, and toggles it", async () => {
-    const wrapper = mountPanel(statusGroupBy().query, {
-      panel: chartPanel({ view: "table", selected: ["Status 2"] }),
-    });
-    await flushPromises();
-    const boxes = wrapper.findAll<HTMLInputElement>(
-      'tbody input[type="checkbox"]'
-    );
-    const named = boxes.map((box) => [
-      box.element.closest("label")?.textContent?.trim(),
-      box.element.checked,
-    ]);
-    expect(named.slice(0, 3)).toEqual([
-      ["Status 1", false],
-      ["Status 2", true],
-      ["Status 3", false],
-    ]);
-    await boxes[0]!.setValue(true);
-    await boxes[1]!.setValue(false);
-    expect(wrapper.emitted("update:panel")).toEqual([
-      [chartPanel({ view: "table", selected: ["Status 2", "Status 1"] })],
-      [chartPanel({ view: "table", selected: [] })],
-    ]);
-  });
-
-  it("the rest row in the table has no checkbox and pages, and a group with the rest's name keeps its own checkbox", async () => {
-    const clash = fakeGroupBy({
-      total: 100,
-      withValue: 100,
-      field: "status",
-      groups: [["Other groups", 30], ...statusGroups.slice(0, 9), ["Last", 2]],
-    });
-    const wrapper = mountPanel(clash.query, {
-      panel: chartPanel({ view: "table" }),
-    });
-    await flushPromises();
-    const rest = wrapper
-      .findAll("tbody tr")
-      .find((tr) => tr.text().startsWith("Other groups (2)"))!;
-    expect(rest.find("input").exists()).toBe(false);
-    const own = wrapper
-      .findAll("tbody tr")
-      .find((tr) => tr.find("label").text() === "Other groups")!;
-    await own.get('input[type="checkbox"]').setValue(true);
-    expect(wrapper.emitted("update:panel")).toEqual([
-      [chartPanel({ view: "table", selected: ["Other groups"] })],
-    ]);
-    await button(wrapper, "Other groups (2)").trigger("click");
-    await flushPromises();
-    expect(pagedTo(clash.sent, 10)).toBe(true);
-  });
 });
 
 describe("query log", () => {
@@ -842,20 +708,6 @@ describe("query log", () => {
     expect(footer.textContent).toContain("Total: 100");
     expect(footer.textContent).not.toContain("Show");
     expect(footer.nextElementSibling).toBeNull();
-  });
-
-  it("puts show next 10 in the table view as its last row", async () => {
-    const wrapper = mountPanel(
-      countriesGroupBy().query,
-      { panel: { ...countriesPanel(), view: "table" } },
-      "countries"
-    );
-    await flushPromises();
-    const rows = wrapper.findAll("tbody tr");
-    const last = rows.at(-1)!;
-    expect(last.text()).toBe("Show next 10");
-    expect(last.get("button").text()).toBe("Show next 10");
-    expect(rows).toHaveLength(12);
   });
 });
 
@@ -900,7 +752,6 @@ describe("errors and cancelling", () => {
         calls.push({ query: text, resolve });
       });
     const wrapper = mountPanel(query, {
-      panel: chartPanel({ view: "table" }),
       filter: { design: { name: { equals: "Cohort" } } },
     });
     await flushPromises();

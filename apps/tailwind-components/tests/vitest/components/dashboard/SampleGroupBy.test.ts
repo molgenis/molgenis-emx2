@@ -185,17 +185,6 @@ describe("sample page components", () => {
     expect(wrapper.text()).toContain("Total: 60");
   });
 
-  it("toggles to the table, and keeps the query out of the panel", async () => {
-    const wrapper = mountChart(["status"], { view: "table" });
-    await flushPromises();
-    const rows = wrapper.findAll("tbody tr").map((tr) => tr.text());
-    expect(rows[0]).toContain("Active");
-    expect(rows[0]).toContain("12");
-    expect(
-      wrapper.findAll("button").map((button) => button.text())
-    ).not.toContain("Show query");
-  });
-
   it("shows a pivot table of design by countries, with a second row level through subpopulations", async () => {
     const paths = await loadSamplePaths("Collections");
     const panel: PivotPanel = {

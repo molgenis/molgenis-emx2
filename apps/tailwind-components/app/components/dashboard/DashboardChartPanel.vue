@@ -34,13 +34,7 @@ import {
 import { countTitle } from "../../utils/dashboard/pivot";
 import { categoricalColors, mutedColor } from "../../utils/viz";
 import Button from "../Button.vue";
-import InputCheckbox from "../input/Checkbox.vue";
 import Message from "../Message.vue";
-import Table from "../Table.vue";
-import TableCell from "../TableCell.vue";
-import TableHead from "../TableHead.vue";
-import TableHeadRow from "../TableHeadRow.vue";
-import TableRow from "../TableRow.vue";
 import DashboardWatermark from "./DashboardWatermark.vue";
 import PieChart from "../viz/PieChart/PieChart.vue";
 import ColumnChart from "../viz/ColumnChart/ColumnChart.vue";
@@ -288,7 +282,6 @@ const barData = computed(() =>
     </header>
 
     <div class="relative isolate min-h-0 flex-1 flex flex-col">
-      <DashboardWatermark v-if="data && panel.view === 'table'" />
       <div
         class="relative min-h-0 flex-1 flex flex-col overflow-auto"
         role="region"
@@ -301,55 +294,7 @@ const barData = computed(() =>
         </div>
 
         <template v-else-if="data">
-          <Table v-if="panel.view === 'table'">
-            <template #head>
-              <TableHeadRow>
-                <TableHead scope="col">Group</TableHead>
-                <TableHead scope="col">Count</TableHead>
-              </TableHeadRow>
-            </template>
-            <template #body>
-              <TableRow v-for="group in groups" :key="group.key" disabled>
-                <TableCell>
-                  <Button
-                    v-if="group.kind === 'rest'"
-                    type="text"
-                    size="tiny"
-                    :label="group.label"
-                    @click="pick(group.key)"
-                  />
-                  <label
-                    v-else-if="canSelect(group)"
-                    class="flex items-center gap-2 font-normal text-table-row hover:cursor-pointer"
-                  >
-                    <InputCheckbox
-                      :modelValue="isSelected(group)"
-                      @update:modelValue="pick(group.key)"
-                    />
-                    {{ group.label }}
-                  </label>
-                  <span v-else class="font-normal text-table-row">
-                    {{ group.label }}
-                  </span>
-                </TableCell>
-                <TableCell>{{ group.count }}</TableCell>
-              </TableRow>
-              <TableRow v-if="data.axis.hasMore" disabled>
-                <TableCell :colspan="2">
-                  <Button
-                    type="text"
-                    size="tiny"
-                    :label="moreLabel"
-                    :disabled="loading"
-                    @click="page(GROUP_BY_PAGE_SIZE)"
-                  />
-                </TableCell>
-              </TableRow>
-            </template>
-          </Table>
-
           <div
-            v-else
             ref="chartArea"
             class="chart relative isolate flex-[1_1_20rem] min-h-24"
           >

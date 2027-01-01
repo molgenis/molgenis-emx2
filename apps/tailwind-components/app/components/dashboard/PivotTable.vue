@@ -35,6 +35,8 @@ const emit = defineEmits<{
   zoomRow: [key: string];
   backRow: [key: string];
   zoomColumn: [key: string];
+  removeLevel: [index: number];
+  removeColumn: [];
 }>();
 
 const root = useTemplateRef<HTMLElement>("root");
@@ -122,12 +124,19 @@ const fade = computed(() => {
               class="p-0 border border-theme font-normal align-top"
               :class="{ 'bg-hover': dropEdge === 'columns' }"
             >
-              <span
-                v-if="columnLabel !== null"
-                :id="`${id}-column-name`"
-                :class="LABEL"
-                >{{ columnLabel }}</span
-              >
+              <div v-if="columnLabel !== null" class="flex items-start gap-1">
+                <span :id="`${id}-column-name`" :class="LABEL">{{
+                  columnLabel
+                }}</span>
+                <Button
+                  type="text"
+                  size="tiny"
+                  iconOnly
+                  icon="cross"
+                  :label="`Remove column ${columnLabel}`"
+                  @click="emit('removeColumn')"
+                />
+              </div>
             </th>
             <td v-if="hasTotal" class="border border-theme"></td>
           </tr>
@@ -141,9 +150,19 @@ const fade = computed(() => {
               class="p-0 border border-theme font-normal align-top"
               :class="{ 'bg-hover': dropEdge === 'rows' }"
             >
-              <span :id="`${id}-level-${index}-name`" :class="LABEL">{{
-                level
-              }}</span>
+              <div class="flex items-start gap-1">
+                <span :id="`${id}-level-${index}-name`" :class="LABEL">{{
+                  level
+                }}</span>
+                <Button
+                  type="text"
+                  size="tiny"
+                  iconOnly
+                  icon="cross"
+                  :label="`Remove row level ${level}`"
+                  @click="emit('removeLevel', index)"
+                />
+              </div>
             </th>
             <th
               v-for="{ column } in visibleColumns"

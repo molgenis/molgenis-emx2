@@ -21,7 +21,7 @@ const chart = (over: Partial<ChartPanel> = {}): ChartPanel => ({
   id: "p1",
   kind: "chart",
   dimension: { path: ["status"] },
-  view: "table",
+  view: "chart",
   order: "count",
   selected: [],
   layout: { height: 4, width: 1 },
@@ -127,29 +127,6 @@ const click = async (element: Element | undefined | null) => {
   await settle();
 };
 
-const editButton = (wrapper: VueWrapper, id: string) =>
-  wrapper.find<HTMLElement>(`[data-panel-id="${id}"] [data-panel-edit]`);
-
-const openEdit = (wrapper: VueWrapper, id: string) =>
-  click(editButton(wrapper, id).element);
-
-const fieldIn = (name: string) =>
-  dialog().querySelector<HTMLSelectElement>(`#dashboard-panel-${name}`);
-
-const setting = async (name: string, label: string) => {
-  const select = fieldIn(name)!;
-  select.value = label;
-  select.dispatchEvent(new Event("change", { bubbles: true }));
-  await settle();
-};
-
-const applySettings = () => click(inDialog("Apply"));
-
-const optionLabels = (name: string) =>
-  [...(fieldIn(name)?.querySelectorAll("option") ?? [])]
-    .filter((option) => !option.disabled)
-    .map((option) => option.textContent?.trim());
-
 const pageButton = (wrapper: VueWrapper, label: string) =>
   wrapper.findAll("button").find((button) => button.text() === label)!;
 
@@ -159,11 +136,6 @@ const inDialog = (label: string) =>
   [...dialog().querySelectorAll("button")]
     .filter((button) => button.textContent?.trim() === label)
     .at(-1);
-
-const radio = (label: string) =>
-  [...dialog().querySelectorAll("label")]
-    .find((entry) => entry.textContent?.trim() === label)
-    ?.querySelector("input");
 
 const chooseRoot = async (wrapper: VueWrapper, table: string) => {
   [
@@ -178,58 +150,81 @@ const chooseRoot = async (wrapper: VueWrapper, table: string) => {
 
 const lastRoot = (wrapper: VueWrapper) => lastState(wrapper).root;
 
-const treeRow = (label: string, level: number) =>
-  [
-    ...dialog().querySelectorAll<HTMLElement>(
-      '[role="treeitem"][data-field-key]'
-    ),
-  ].find(
-    (entry) =>
-      entry.getAttribute("aria-level") === String(level) &&
-      entry.querySelector('[id*="-label-"]')?.textContent === label
-  );
+const within = (wrapper: VueWrapper, selector: string) =>
+  wrapper.find(selector).element;
 
-const pickDimension = async (label: string, slot?: string) => {
-  if (slot) await click(dialog().querySelector(`button#${slot}`));
-  const parts = label.split(" › ");
-  for (const [index, part] of parts.entries()) {
-    const row = treeRow(part, index + 2) ?? treeRow(part, 1);
-    if (!row) throw new Error(`No tree row ${part}`);
-    if (
-      index < parts.length - 1 &&
-      row.getAttribute("aria-expanded") === "false"
-    ) {
-      await click(row);
-    } else if (index === parts.length - 1) {
-      await click(row);
-    }
-  }
-};
+const treeItem = (wrapper: VueWrapper, label: string, level = 2) =>
+  wrapper
+    .findAll('aside [role="treeitem"][data-field-key]')
+    .find(
+      (entry) =>
+        entry.attributes("aria-level") === String(level) &&
+        entry.find('[id*="-label-"]').text() === label
+    )!;
 
-async function addPanel(
+async function addFromTree(
   wrapper: VueWrapper,
-  kind: string,
-  dimensions: string[]
+  label: string,
+  item: "Chart" | "Pivot table" | "Count tile",
+  level = 2
 ) {
-  await pageButton(wrapper, "Add panel").trigger("click");
-  await settle();
-  await click(radio(kind));
-  const [first, second] = dimensions;
-  if (kind === "Pivot table") {
-    await pickDimension(first!, "dashboard-panel-row-0");
-    if (second) await pickDimension(second, "dashboard-panel-column");
-  } else {
-    for (const dimension of dimensions) await pickDimension(dimension);
-  }
-  await click(inDialog("Add panel"));
+  await click(treeItem(wrapper, label, level).get("[data-field-add]").element);
+  const entry = [
+    ...document.querySelectorAll<HTMLElement>(
+      '[data-field-menu] [role="menuitem"]'
+    ),
+  ].find((option) => option.textContent?.trim() === item);
+  await click(entry);
 }
 
+function fire(element: Element, type: string): Event {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, "dataTransfer", {
+    value: { setData: () => undefined, dropEffect: "", effectAllowed: "" },
+  });
+  element.dispatchEvent(event);
+  return event;
+}
+
+async function dropOn(wrapper: VueWrapper, label: string, target: Element) {
+  const row = treeItem(wrapper, label).element;
+  fire(row, "dragstart");
+  fire(target, "dragover");
+  await settle();
+  fire(target, "drop");
+  fire(row, "dragend");
+  await settle();
+}
+
+const edge = (wrapper: VueWrapper, id: string, name: "rows" | "columns") =>
+  wrapper.get(`[data-panel-id="${id}"] [data-drop-edge="${name}"]`).element;
+
+const inPanel = (wrapper: VueWrapper, id: string, label: string) =>
+  wrapper
+    .findAll(`[data-panel-id="${id}"] button`)
+    .find((button) => button.text() === label)!;
+
+const menuOf = (wrapper: VueWrapper, id: string) =>
+  wrapper.get<HTMLElement>(`[data-panel-id="${id}"] [data-panel-menu]`);
+
+const openMenu = (wrapper: VueWrapper, id: string) =>
+  click(menuOf(wrapper, id).element);
+
+const menuItem = (name: string) =>
+  [
+    ...document.querySelectorAll<HTMLElement>(
+      '[role="menu"] [role^="menuitem"]'
+    ),
+  ].find((entry) => entry.textContent?.trim() === name);
+
 describe("adding panels", () => {
-  it("adds a chart and a pivot table on one root through the dialog", async () => {
+  it("adds a chart and a pivot table on one root through the fields list", async () => {
     const wrapper = mountPage([]);
-    await addPanel(wrapper, "Chart", ["Status"]);
-    await addPanel(wrapper, "Pivot table", ["Design", "Countries"]);
-    expect(lastPanels(wrapper)).toEqual([chart({ view: "chart" }), pivot()]);
+    await settle();
+    await addFromTree(wrapper, "Status", "Chart");
+    await addFromTree(wrapper, "Design", "Pivot table");
+    await dropOn(wrapper, "Countries", edge(wrapper, "p2", "columns"));
+    expect(lastPanels(wrapper)).toEqual([chart(), pivot()]);
     expect(totalOf(wrapper, "Count of collections grouped by Status")).toBe(60);
     expect(
       totalOf(wrapper, "Count of collections grouped by Design, Countries")
@@ -280,7 +275,7 @@ describe("a dimension that cannot be shown", () => {
     expect(wrapper.text()).not.toContain("no longer in");
   });
 
-  it("keeps the size, the position and Remove for a pivot whose dimensions did not load, and no way to change them", async () => {
+  it("keeps the move handle and Remove for a pivot whose dimensions did not load, and no view switch or menu", async () => {
     const wrapper = mountPage([
       pivot({
         rows: [{ path: ["design"] }, { path: ["status"] }],
@@ -288,11 +283,11 @@ describe("a dimension that cannot be shown", () => {
       }),
     ]);
     await settle();
-    await openEdit(wrapper, "p2");
-    expect(inDialog("Change")).toBeUndefined();
-    expect(inDialog("Remove panel")).toBeDefined();
-    expect(fieldIn("width")).not.toBeNull();
-    expect(fieldIn("order")).toBeNull();
+    const box = wrapper.get('[data-panel-id="p2"]');
+    expect(box.find("[data-move-handle]").exists()).toBe(true);
+    expect(box.find("[data-view-switch]").exists()).toBe(false);
+    expect(box.find("[data-panel-menu]").exists()).toBe(false);
+    expect(inPanel(wrapper, "p2", "Remove").exists()).toBe(true);
   });
 });
 
@@ -384,12 +379,7 @@ describe("linked panels", () => {
       totalOf(wrapper, "Count of collections grouped by Design, Countries")
     ).toBe(60);
 
-    await click(
-      wrapper
-        .findAll("table label")
-        .find((label) => label.text() === "Active")!
-        .get("input").element
-    );
+    await click(wrapper.get('g[data-group="Active"] path').element);
     expect(
       totalOf(wrapper, "Count of collections grouped by Design, Countries")
     ).toBe(12);
@@ -533,15 +523,10 @@ describe("changing and removing panels", () => {
       totalOf(wrapper, "Count of collections grouped by Design, Countries")
     ).toBe(12);
 
-    await openEdit(wrapper, "p1");
-    await pickDimension("Design");
-    await applySettings();
+    await dropOn(wrapper, "Design", within(wrapper, '[data-panel-id="p1"]'));
 
     expect(lastPanels(wrapper)).toEqual([
-      chart({
-        dimension: { path: ["design"] },
-        view: "chart",
-      }),
+      chart({ dimension: { path: ["design"] } }),
       pivot(),
     ]);
     expect(
@@ -549,14 +534,13 @@ describe("changing and removing panels", () => {
     ).toBe(60);
   });
 
-  it("removes a panel from its settings", async () => {
+  it("removes a panel from its menu", async () => {
     const wrapper = mountPage([chart(), pivot()]);
     await settle();
-    await openEdit(wrapper, "p1");
-    await click(inDialog("Remove panel"));
+    await openMenu(wrapper, "p1");
+    await click(menuItem("Remove panel"));
     expect(lastPanels(wrapper)).toEqual([pivot()]);
     expect(wrapper.findAll("section[aria-label='Status']")).toHaveLength(0);
-    expect(dialog()).toBeNull();
   });
 });
 
@@ -581,27 +565,25 @@ describe("loading the paths of the root", () => {
     expect(loaded).toEqual(["Collections", "Subpopulations"]);
   });
 
-  it("shows the failure on the page and loads again on try again", async () => {
+  it("shows the failure in the panels that wait for the root, and loads again on try again", async () => {
     let count = 0;
-    const wrapper = mountPage([], {
+    const wrapper = mountPage([chart()], {
       loadPaths: async (root) => {
         if (++count === 1) throw new Error("Table is busy");
         return loadSamplePaths(root);
       },
     });
     await settle();
-    await pageButton(wrapper, "Add panel").trigger("click");
-    await settle();
-    await click(radio("Chart"));
-    expect(dialog().querySelector("[role=alert]")?.textContent).toContain(
+    expect(wrapper.get('[data-panel-id="p1"]').text()).toContain(
       "Table is busy"
     );
-    await click(inDialog("Try again"));
+    await click(inPanel(wrapper, "p1", "Try again").element);
+    await settle();
     expect(count).toBe(2);
-    expect(dialog().querySelector("[role=alert]")).toBeNull();
-    expect(
-      dialog().querySelector('[role="tree"]#dashboard-panel-dimension')
-    ).not.toBeNull();
+    expect(wrapper.get('[data-panel-id="p1"]').text()).not.toContain(
+      "Table is busy"
+    );
+    expect(totalOf(wrapper, "Count of collections grouped by Status")).toBe(60);
   });
 });
 
@@ -609,7 +591,7 @@ const inPage = (wrapper: VueWrapper, label: string) =>
   wrapper.findAll("button").find((button) => button.text() === label)?.element;
 
 const panelCount = (wrapper: VueWrapper) =>
-  wrapper.findAll("[data-panel-edit]").length;
+  wrapper.findAll("[data-panel-id]").length;
 
 const rootSelect = (wrapper: VueWrapper) =>
   wrapper.find<HTMLElement>("#dashboard-page-root");
@@ -755,32 +737,22 @@ describe("the root table", () => {
     expect(chips(wrapper)).toEqual(["Status NL"]);
   });
 
-  it("says when the root is not a table, and cannot add a panel", async () => {
+  it("says when the root is not a table, and shows no fields list to add from", async () => {
     const wrapper = mountPage([], {}, "Bogus");
     await settle();
     expect(wrapper.text()).toContain(
       "Table Bogus does not exist or has no counts. Pick another root table."
     );
-    expect(
-      wrapper.findAll("button").find((b) => b.text() === "Add panel")!.element
-        .disabled
-    ).toBe(true);
+    expect(wrapper.find("aside").exists()).toBe(false);
   });
 
-  it("opens empty without a root, and cannot add a panel until one is picked", async () => {
+  it("opens empty without a root, and has no fields list to add from until one is picked", async () => {
     const wrapper = mountPage([], {}, null);
     await settle();
-    expect(
-      wrapper.findAll("button").find((b) => b.text() === "Add panel")!.element
-        .disabled
-    ).toBe(true);
+    expect(wrapper.find("aside").exists()).toBe(false);
     expect(wrapper.text()).toContain("Pick a root table");
     await chooseRoot(wrapper, "Collections");
     expect(lastRoot(wrapper)).toBe("Collections");
-    expect(
-      wrapper.findAll("button").find((b) => b.text() === "Add panel")!.element
-        .disabled
-    ).toBe(false);
   });
 });
 
@@ -846,161 +818,354 @@ describe("the opened dashboard", () => {
   });
 });
 
-describe("the pencil and the settings dialog", () => {
-  it("keeps the drag icon as the move handle, with no logo and no arrows", async () => {
-    const wrapper = mountPage([chart({ view: "chart" })]);
+describe("editing a panel in place", () => {
+  const headerOf = (wrapper: VueWrapper, id: string) =>
+    wrapper.get(`[data-panel-id="${id}"] header`);
+  const view = (wrapper: VueWrapper, id: string, name: "chart" | "table") =>
+    wrapper.get<HTMLButtonElement>(
+      `[data-panel-id="${id}"] [data-view="${name}"]`
+    );
+  const table = (over: Partial<PivotPanel> = {}) =>
+    pivot({
+      id: "p1",
+      columns: undefined,
+      layout: { height: 4, width: 1 },
+      ...over,
+    });
+
+  it("has no Add panel button, no pencil and no dialog, and says how to add instead", async () => {
+    const wrapper = mountPage([]);
     await settle();
-    const header = wrapper.get("section[aria-label^='Count of'] header");
+    expect(
+      wrapper.findAll("button").some((button) => button.text() === "Add panel")
+    ).toBe(false);
+    expect(wrapper.text()).toContain("Drag a field from the fields list");
+    expect(wrapper.text()).toContain("Add menu");
+    const filled = mountPage([chart(), pivot(), count()]);
+    await settle();
+    expect(filled.find("[data-panel-edit]").exists()).toBe(false);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("keeps the header to the title, the move handle, the switch and the menu", async () => {
+    const wrapper = mountPage([chart()]);
+    await settle();
+    const header = headerOf(wrapper, "p1");
+    expect(header.find("[data-move-handle]").exists()).toBe(true);
+    expect(header.find("h3").text()).toBe(
+      "Count of collections grouped by Status"
+    );
+    expect(header.findAll("button").map((button) => button.text())).toEqual([
+      "Chart",
+      "Table",
+      "⋯",
+    ]);
+    expect(header.find("img").exists()).toBe(false);
+  });
+
+  it("keeps the drag icon as the move handle, with no logo and no arrows", async () => {
+    const wrapper = mountPage([chart()]);
+    await settle();
+    const header = headerOf(wrapper, "p1");
     const handle = header.get("[data-move-handle]");
     expect(handle.attributes("title")).toBe("Drag to move");
     expect(handle.classes()).toContain("cursor-grab");
     expect(handle.attributes("aria-hidden")).toBe("true");
     expect(handle.find("svg, [class*=icon]").exists()).toBe(true);
-    expect(header.find("img").exists()).toBe(false);
     expect(header.find("[data-move-arrows]").exists()).toBe(false);
   });
 
-  it("keeps the header to the title, the move handle and the pencil", async () => {
-    const wrapper = mountPage([chart({ view: "chart" })]);
-    await settle();
-    const header = wrapper.get("section[aria-label^='Count of'] header");
-    const buttons = header.findAll("button");
-    expect(buttons).toHaveLength(1);
-    expect(buttons[0]!.attributes("aria-label")).toBe("Edit panel Status");
-    expect(header.find("[data-move-handle]").exists()).toBe(true);
-    expect(header.find("h3").text()).toBe(
-      "Count of collections grouped by Status"
-    );
-    expect(header.find("select, [role=combobox], [role=menu]").exists()).toBe(
-      false
-    );
-  });
-
-  it("opens the same dialog in edit mode, with the settings of the panel", async () => {
-    const wrapper = mountPage([chart({ view: "chart" })]);
-    await settle();
-    await openEdit(wrapper, "p1");
-    expect(
-      dialog().querySelector("#dashboard-panel-kind-radio-group")
-    ).toBeNull();
-    expect(optionLabels("order")).toEqual(["Count", "Label"]);
-    expect(fieldIn("view")!.value).toBe("Chart");
-    expect(fieldIn("position")!.value).toBe("1 of 1");
-    expect(inDialog("Apply")).toBeDefined();
-  });
-
-  it("changes nothing on the page, and nothing in the state, until Apply", async () => {
-    const wrapper = mountPage([chart({ view: "chart" })]);
-    await settle();
-    await openEdit(wrapper, "p1");
-    await setting("order", "Label");
-    await setting("view", "Table");
-    await setting("width", "3 columns");
-    expect(wrapper.emitted("update:modelValue")).toBeUndefined();
-    expect(wrapper.find('[data-panel-id="p1"]').classes()).not.toContain(
-      "md:col-span-2"
-    );
-    expect(wrapper.find('[data-panel-id="p1"] table').exists()).toBe(false);
-    expect(
-      dialog().querySelector("[aria-label='Preview'] table")
-    ).not.toBeNull();
-
-    await applySettings();
-    expect(wrapper.emitted("update:modelValue")).toHaveLength(1);
-    expect(lastPanels(wrapper)).toEqual([
-      chart({
-        view: "table",
-        order: "label",
-        layout: { height: 4, width: 3 },
-      }),
-    ]);
-    expect(wrapper.find('[data-panel-id="p1"]').classes()).toContain(
-      "md:col-span-2"
-    );
-    expect(dialog()).toBeNull();
-  });
-
-  it("discards the draft on Cancel", async () => {
-    const wrapper = mountPage([chart({ view: "chart" })]);
-    await settle();
-    await openEdit(wrapper, "p1");
-    await setting("width", "3 columns");
-    await click(inDialog("Cancel"));
-    expect(wrapper.emitted("update:modelValue")).toBeUndefined();
-    expect(dialog()).toBeNull();
-    await openEdit(wrapper, "p1");
-    expect(fieldIn("width")!.value).toBe("1 column");
-  });
-
-  it("sets the order of a pivot table, and offers none when every axis is a year", async () => {
-    const wrapper = mountPage([pivot()]);
-    await settle();
-    await openEdit(wrapper, "p2");
-    await setting("order", "Label");
-    await applySettings();
-    expect(lastPanels(wrapper)).toEqual([pivot({ order: "label" })]);
-  });
-
-  it("gives a count tile no view and no order, and the same size, position and Remove", async () => {
+  it("gives a count tile the menu and no switch", async () => {
     const wrapper = mountPage([count()]);
     await settle();
-    await openEdit(wrapper, "p3");
-    expect(fieldIn("view")).toBeNull();
-    expect(fieldIn("order")).toBeNull();
-    expect(fieldIn("position")).not.toBeNull();
-    expect(inDialog("Remove panel")).toBeDefined();
-  });
-
-  it("returns focus to the pencil of the panel after Apply and after Cancel", async () => {
-    const wrapper = mountPage([chart({ view: "chart" })]);
-    await settle();
-    await openEdit(wrapper, "p1");
-    await applySettings();
-    await afterFocusReturn();
-    expect(document.activeElement).toBe(editButton(wrapper, "p1").element);
-    await openEdit(wrapper, "p1");
-    await click(inDialog("Cancel"));
-    await afterFocusReturn();
-    expect(document.activeElement).toBe(editButton(wrapper, "p1").element);
-  });
-
-  it("after Remove panel, puts focus on the pencil of the panel that took its place, or on Add panel when none is left", async () => {
-    const wrapper = mountPage([
-      chart({ id: "p1" }),
-      chart({ id: "p2", dimension: { path: ["design"] } }),
-    ]);
-    await settle();
-    await openEdit(wrapper, "p1");
-    await click(inDialog("Remove panel"));
-    await afterFocusReturn();
-    expect(document.activeElement).toBe(editButton(wrapper, "p2").element);
-    await openEdit(wrapper, "p2");
-    await click(inDialog("Remove panel"));
-    await afterFocusReturn();
-    expect(document.activeElement).toBe(
-      pageButton(wrapper, "Add panel").element
+    expect(headerOf(wrapper, "p3").find("[data-view-switch]").exists()).toBe(
+      false
     );
+    await openMenu(wrapper, "p3");
+    expect(menuItem("Show query")).toBeDefined();
+    expect(menuItem("Remove panel")).toBeDefined();
+    expect(menuItem("Hide empty rows and columns")).toBeUndefined();
   });
 
-  it("returns focus to the Add panel button after adding", async () => {
-    const wrapper = mountPage([]);
-    await addPanel(wrapper, "Chart", ["Status"]);
-    expect(document.activeElement).toBe(
-      pageButton(wrapper, "Add panel").element
-    );
+  describe("the Chart and Table switch", () => {
+    it("turns a chart into a table with its one dimension as row level 1, keeping its selection, size and position", async () => {
+      const wrapper = mountPage([
+        chart({ selected: ["Active"], layout: { height: 2, width: 3 } }),
+        count(),
+      ]);
+      await settle();
+      await click(view(wrapper, "p1", "table").element);
+      expect(lastPanels(wrapper)).toEqual([
+        {
+          id: "p1",
+          kind: "pivot",
+          rows: [{ path: ["status"] }],
+          order: "count",
+          selected: { rows: ["Active"], columns: [] },
+          layout: { height: 2, width: 3 },
+        },
+        count(),
+      ]);
+      expect(wrapper.get('[data-panel-id="p1"]').find("table").exists()).toBe(
+        true
+      );
+      expect(view(wrapper, "p1", "table").attributes("aria-pressed")).toBe(
+        "true"
+      );
+    });
+
+    it("turns a table of one row level and no column back into a chart, keeping its selection", async () => {
+      const wrapper = mountPage([
+        table({
+          rows: [{ path: ["status"] }],
+          selected: { rows: ["Lost"], columns: [] },
+          hideEmpty: true,
+        }),
+      ]);
+      await settle();
+      await click(view(wrapper, "p1", "chart").element);
+      expect(lastPanels(wrapper)).toEqual([
+        chart({ selected: ["Lost"], layout: { height: 4, width: 1 } }),
+      ]);
+    });
+
+    it("disables Chart on a table with more than one dimension, says why, and changes nothing when it is pressed", async () => {
+      const wrapper = mountPage([pivot()]);
+      await settle();
+      const chartOption = view(wrapper, "p2", "chart");
+      expect(chartOption.attributes("aria-disabled")).toBe("true");
+      const reason = wrapper.get('[data-panel-id="p2"] [data-chart-reason]');
+      expect(chartOption.attributes("aria-describedby")).toBe(
+        reason.attributes("id")
+      );
+      await click(chartOption.element);
+      expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+    });
+
+    it("can be reached and pressed with the keyboard", async () => {
+      const wrapper = mountPage([chart()]);
+      await settle();
+      const option = view(wrapper, "p1", "table");
+      expect(option.element.tagName).toBe("BUTTON");
+      expect(option.attributes("tabindex")).toBeUndefined();
+      await click(option.element);
+      expect(lastPanels(wrapper)[0]).toMatchObject({ kind: "pivot" });
+    });
   });
 
-  it("previews the panel with the cohort of the other panels' selections", async () => {
-    const wrapper = mountPage([
-      chart({ id: "p1", selected: ["Active"] }),
-      chart({ id: "p4", dimension: { path: ["design"] }, view: "chart" }),
-    ]);
-    await settle();
-    await openEdit(wrapper, "p4");
-    const total = /Total: (\d+)/.exec(
-      dialog().querySelector("[aria-label='Preview']")!.textContent ?? ""
-    );
-    expect(Number(total?.[1])).toBe(12);
+  describe("a drop follows the view", () => {
+    it("replaces the dimension of a chart, wherever on the chart it lands", async () => {
+      const wrapper = mountPage([chart()]);
+      await settle();
+      await dropOn(
+        wrapper,
+        "Design",
+        within(wrapper, '[data-panel-id="p1"] h3')
+      );
+      expect(lastPanels(wrapper)).toEqual([
+        chart({ dimension: { path: ["design"] } }),
+      ]);
+    });
+
+    it("turns a chart switched to Table into a pivot when a field lands on its column header, and adds a level on its row header", async () => {
+      const wrapper = mountPage([chart()]);
+      await settle();
+      await click(view(wrapper, "p1", "table").element);
+      await dropOn(wrapper, "Countries", edge(wrapper, "p1", "columns"));
+      expect(lastPanels(wrapper)[0]).toMatchObject({
+        kind: "pivot",
+        rows: [{ path: ["status"] }],
+        columns: { path: ["countries"] },
+      });
+      await dropOn(wrapper, "Design", edge(wrapper, "p1", "rows"));
+      expect(lastPanels(wrapper)[0]).toMatchObject({
+        rows: [{ path: ["status"] }, { path: ["design"] }],
+        columns: { path: ["countries"] },
+      });
+      expect(view(wrapper, "p1", "chart").attributes("aria-disabled")).toBe(
+        "true"
+      );
+    });
+
+    it("adds a new chart when a field lands on a table away from its headers, and none on a chart's switch when nothing is held", async () => {
+      const wrapper = mountPage([pivot()]);
+      await settle();
+      await dropOn(
+        wrapper,
+        "Status",
+        within(wrapper, '[data-panel-id="p2"] h3')
+      );
+      expect(lastPanels(wrapper)).toMatchObject([
+        { id: "p2", kind: "pivot" },
+        { id: "p3", kind: "chart", dimension: { path: ["status"] } },
+      ]);
+    });
+  });
+
+  describe("the cross on a dimension", () => {
+    const cross = (wrapper: VueWrapper, id: string, name: string) =>
+      wrapper
+        .findAll(`[data-panel-id="${id}"] thead button`)
+        .find((button) => button.text() === name)!;
+
+    it("removes a row level, keeps the others and clears the selection when it was level 1", async () => {
+      const wrapper = mountPage([
+        pivot({
+          rows: [{ path: ["design"] }, { path: ["status"] }],
+          selected: { rows: ["Cohort"], columns: ["NL"] },
+        }),
+      ]);
+      await settle();
+      await click(cross(wrapper, "p2", "Remove row level Status").element);
+      expect(lastPanels(wrapper)[0]).toMatchObject({
+        rows: [{ path: ["design"] }],
+        selected: { rows: ["Cohort"], columns: ["NL"] },
+      });
+      await click(cross(wrapper, "p2", "Remove row level Design").element);
+      expect(lastPanels(wrapper)[0]).toMatchObject({
+        rows: [{ path: ["countries"] }],
+        selected: { rows: ["NL"], columns: [] },
+      });
+      expect(lastPanels(wrapper)[0]).not.toHaveProperty("columns");
+    });
+
+    it("removes the column and its selection", async () => {
+      const wrapper = mountPage([
+        pivot({ selected: { rows: [], columns: ["NL"] } }),
+      ]);
+      await settle();
+      await click(cross(wrapper, "p2", "Remove column Countries").element);
+      expect(lastPanels(wrapper)[0]).not.toHaveProperty("columns");
+      expect(lastPanels(wrapper)[0]).toMatchObject({
+        selected: { rows: [], columns: [] },
+      });
+    });
+
+    it("leaves an empty table with its place and size when nothing is left, and takes a field dropped on it", async () => {
+      const wrapper = mountPage([table({ rows: [{ path: ["design"] }] })]);
+      await settle();
+      await click(cross(wrapper, "p1", "Remove row level Design").element);
+      expect(lastPanels(wrapper)).toEqual([
+        table({ rows: [], selected: { rows: [], columns: [] } }),
+      ]);
+      const box = wrapper.get('[data-panel-id="p1"]');
+      expect(box.find("[data-empty-table]").exists()).toBe(true);
+      expect(box.find("table").exists()).toBe(false);
+      expect(view(wrapper, "p1", "chart").attributes("aria-disabled")).toBe(
+        "true"
+      );
+
+      await dropOn(wrapper, "Status", box.element);
+      expect(lastPanels(wrapper)).toMatchObject([
+        { id: "p1", kind: "pivot", rows: [{ path: ["status"] }] },
+      ]);
+      expect(wrapper.get('[data-panel-id="p1"]').find("table").exists()).toBe(
+        true
+      );
+    });
+
+    it("drops the selection chip of a dimension that was removed", async () => {
+      const wrapper = mountPage([
+        pivot({ selected: { rows: [], columns: ["NL"] } }),
+      ]);
+      await settle();
+      expect(chipButtons(wrapper)).toHaveLength(1);
+      await click(cross(wrapper, "p2", "Remove column Countries").element);
+      expect(chipButtons(wrapper)).toHaveLength(0);
+    });
+  });
+
+  describe("the panel menu", () => {
+    it("offers no hide-empty choice on a chart", async () => {
+      const wrapper = mountPage([chart()]);
+      await settle();
+      await openMenu(wrapper, "p1");
+      expect(menuItem("Hide empty rows and columns")).toBeUndefined();
+    });
+
+    it("sets and clears hide-empty on a table, and shows its state", async () => {
+      const wrapper = mountPage([pivot()]);
+      await settle();
+      await openMenu(wrapper, "p2");
+      expect(
+        menuItem("Hide empty rows and columns")!.getAttribute("aria-checked")
+      ).toBe("false");
+      await click(menuItem("Hide empty rows and columns"));
+      expect(lastPanels(wrapper)[0]).toMatchObject({ hideEmpty: true });
+
+      await openMenu(wrapper, "p2");
+      expect(
+        menuItem("Hide empty rows and columns")!.getAttribute("aria-checked")
+      ).toBe("true");
+      await click(menuItem("Hide empty rows and columns"));
+      expect(lastPanels(wrapper)[0]).not.toHaveProperty("hideEmpty");
+    });
+
+    it("shows the queries of the panel and their responses in one window, and closes it with Escape", async () => {
+      const wrapper = mountPage([chart()]);
+      await settle();
+      await openMenu(wrapper, "p1");
+      await click(menuItem("Show query"));
+      const shown = document.querySelector("#dashboard-panel-query")!;
+      expect(shown.getAttribute("role")).toBe("dialog");
+      expect(shown.textContent).toContain("Query of Status");
+      expect(shown.querySelectorAll("[data-query]").length).toBeGreaterThan(0);
+      expect(shown.querySelector("[data-query]")!.textContent).toContain(
+        "Collections_groupBy"
+      );
+      expect(shown.querySelectorAll("[data-response]").length).toBe(
+        shown.querySelectorAll("[data-query]").length
+      );
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      await settle();
+      expect(document.querySelector("#dashboard-panel-query")).toBeNull();
+    });
+
+    it("shows the queries of a count tile as well", async () => {
+      const wrapper = mountPage([count()]);
+      await settle();
+      await openMenu(wrapper, "p3");
+      await click(menuItem("Show query"));
+      expect(
+        document.querySelectorAll("#dashboard-panel-query [data-query]").length
+      ).toBeGreaterThan(0);
+    });
+
+    it("removes the panel and puts focus on the menu of the panel that took its place, or on the root table when none is left", async () => {
+      const wrapper = mountPage([
+        chart({ id: "p1" }),
+        chart({ id: "p2", dimension: { path: ["design"] } }),
+      ]);
+      await settle();
+      await openMenu(wrapper, "p1");
+      await click(menuItem("Remove panel"));
+      await afterFocusReturn();
+      expect(lastPanels(wrapper).map((panel) => panel.id)).toEqual(["p2"]);
+      expect(document.activeElement).toBe(menuOf(wrapper, "p2").element);
+      await openMenu(wrapper, "p2");
+      await click(menuItem("Remove panel"));
+      await afterFocusReturn();
+      expect(lastPanels(wrapper)).toEqual([]);
+      expect(document.activeElement).toBe(rootSelect(wrapper).element);
+    });
+  });
+
+  describe("an older saved shape", () => {
+    it("shows a chart that was stored in table view as a table", async () => {
+      const { parsePanels } = await import(
+        "../../../../app/utils/dashboard/panel"
+      );
+      const wrapper = mountPage(parsePanels([{ ...chart(), view: "table" }]));
+      await settle();
+      const box = wrapper.get('[data-panel-id="p1"]');
+      expect(box.find("table").exists()).toBe(true);
+      expect(view(wrapper, "p1", "table").attributes("aria-pressed")).toBe(
+        "true"
+      );
+      expect(view(wrapper, "p1", "chart").attributes("aria-disabled")).toBe(
+        undefined
+      );
+    });
   });
 });
 
@@ -1189,38 +1354,6 @@ describe("the panel grid", () => {
     expect(order(wrapper)).toEqual(["p1", "p2", "p3"]);
   });
 
-  it("sets the height and the width of a panel in its settings, and marks the current ones", async () => {
-    const wrapper = mountPage([chart()]);
-    await settle();
-    await openEdit(wrapper, "p1");
-    expect(fieldIn("height")!.value).toBe("4 rows");
-    expect(fieldIn("width")!.value).toBe("1 column");
-
-    await setting("height", "2 rows");
-    await setting("width", "3 columns");
-    await applySettings();
-    expect(lastPanels(wrapper)).toEqual([
-      chart({ layout: { height: 2, width: 3 } }),
-    ]);
-  });
-
-  it("moves a panel with the Position select, one change in the state", async () => {
-    const wrapper = mountPage(three());
-    await settle();
-    await openEdit(wrapper, "p1");
-    expect(optionLabels("position")).toEqual(["1 of 3", "2 of 3", "3 of 3"]);
-    await setting("position", "2 of 3");
-    await applySettings();
-    expect(stateIds(wrapper)).toEqual(["p2", "p1", "p3"]);
-    expect(order(wrapper)).toEqual(["p2", "p1", "p3"]);
-
-    await openEdit(wrapper, "p3");
-    await setting("position", "1 of 3");
-    await applySettings();
-    expect(stateIds(wrapper)).toEqual(["p3", "p2", "p1"]);
-    expect(wrapper.emitted("update:modelValue")).toHaveLength(2);
-  });
-
   const spec = {
     gridTemplateColumns: "300px 300px 300px",
     columnGap: "16px",
@@ -1386,25 +1519,22 @@ describe("the panel grid", () => {
     const layout = { height: 2, width: 3 } as const;
     const wrapper = mountPage([chart({ layout })]);
     await settle();
-    await openEdit(wrapper, "p1");
-    await pickDimension("Design");
-    await applySettings();
+    await dropOn(wrapper, "Design", within(wrapper, '[data-panel-id="p1"]'));
     expect(lastPanels(wrapper)).toEqual([
-      chart({ layout, dimension: { path: ["design"] }, view: "chart" }),
+      chart({ layout, dimension: { path: ["design"] } }),
     ]);
   });
 
-  it("gives a panel that did not load the same settings, to move or remove it", async () => {
+  it("lets a panel that did not load be moved by its handle, and removed", async () => {
     const wrapper = mountPage([
       chart({ id: "p1" }),
       chart({ id: "p2", dimension: { path: ["status", "extra"] } }),
     ]);
     await settle();
     expect(box(wrapper, "p2").find("section").classes()).toContain("h-full");
-    await openEdit(wrapper, "p2");
-    await setting("position", "1 of 2");
-    await applySettings();
-    expect(stateIds(wrapper)).toEqual(["p2", "p1"]);
+    expect(box(wrapper, "p2").find("[data-move-handle]").exists()).toBe(true);
+    await click(inPanel(wrapper, "p2", "Remove").element);
+    expect(stateIds(wrapper)).toEqual(["p1"]);
   });
 });
 
@@ -1412,19 +1542,12 @@ describe("count tiles", () => {
   const tile = (wrapper: VueWrapper, id: string) =>
     wrapper.get(`[data-panel-id="${id}"]`);
 
-  it("adds a count tile on the root or on a reached table through the dialog, 1 row and 1 column", async () => {
+  it("adds a count tile on a reached table, or on the root table, from the fields list, 1 row and 1 column", async () => {
     const wrapper = mountPage([]);
-    await pageButton(wrapper, "Add panel").trigger("click");
     await settle();
-    await click(radio("Count tile"));
-    await pickDimension("Subpopulations");
-    await click(inDialog("Add panel"));
+    await addFromTree(wrapper, "Subpopulations", "Count tile");
     expect(lastPanels(wrapper)).toEqual([count({ id: "p1" })]);
-    await pageButton(wrapper, "Add panel").trigger("click");
-    await settle();
-    await click(radio("Count tile"));
-    await pickDimension("Collections");
-    await click(inDialog("Add panel"));
+    await addFromTree(wrapper, "Collections", "Count tile", 1);
     expect(lastPanels(wrapper).at(-1)).toEqual(count({ id: "p2", path: [] }));
   });
 
@@ -1443,12 +1566,7 @@ describe("count tiles", () => {
   it("follows a selection in a chart, and a tile on the root equals the filtered total", async () => {
     const wrapper = mountPage([chart(), count({ id: "a", path: [] }), count()]);
     await settle();
-    await click(
-      wrapper
-        .findAll("table label")
-        .find((label) => label.text() === "Active")!
-        .get("input").element
-    );
+    await click(wrapper.get('g[data-group="Active"] path').element);
     const root = Number(/\d+/.exec(tile(wrapper, "a").get("a").text())![0]);
     const reached = Number(/\d+/.exec(tile(wrapper, "p3").get("a").text())![0]);
     expect(root).toBe(12);
@@ -1499,25 +1617,12 @@ describe("count tiles", () => {
     expect(text).toContain("all rows");
   });
 
-  it("says so when its table cannot be reached, and still offers its settings to remove it", async () => {
+  it("says so when its table cannot be reached, and still offers Remove", async () => {
     const wrapper = mountPage([count({ path: ["nothing"] })]);
     await settle();
     expect(wrapper.text()).toContain("Column nothing cannot be found");
-    await openEdit(wrapper, "p3");
-    expect(inDialog("Remove panel")).toBeDefined();
-  });
-
-  it("changes its table in the same dialog, and moves through Position", async () => {
-    const wrapper = mountPage([count(), chart()]);
-    await settle();
-    await openEdit(wrapper, "p3");
-    await setting("position", "2 of 2");
-    await applySettings();
-    expect(lastPanels(wrapper).map((panel) => panel.id)).toEqual(["p1", "p3"]);
-    await openEdit(wrapper, "p3");
-    await pickDimension("Collections");
-    await applySettings();
-    expect(lastPanels(wrapper).at(-1)).toEqual(count({ path: [] }));
+    await click(inPanel(wrapper, "p3", "Remove").element);
+    expect(lastPanels(wrapper)).toEqual([]);
   });
 
   describe("count tiles while the root loads", () => {
@@ -1578,8 +1683,9 @@ describe("ontology order on a page", () => {
 
   it("opens a new chart on an ontology that carries order in ontology order, and any other in count order", async () => {
     const wrapper = mountPage([], { loadPaths: withOrder });
-    await addPanel(wrapper, "Chart", ["Status"]);
-    await addPanel(wrapper, "Chart", ["Countries"]);
+    await settle();
+    await addFromTree(wrapper, "Status", "Chart");
+    await addFromTree(wrapper, "Countries", "Chart");
     expect(
       lastPanels(wrapper).map((panel) => panel.kind === "chart" && panel.order)
     ).toEqual(["ontology", "count"]);
@@ -1587,29 +1693,11 @@ describe("ontology order on a page", () => {
 
   it("opens a new pivot table by the order its first row offers", async () => {
     const wrapper = mountPage([], { loadPaths: withOrder });
-    await addPanel(wrapper, "Pivot table", ["Status", "Countries"]);
+    await settle();
+    await addFromTree(wrapper, "Status", "Pivot table");
     expect(lastPanels(wrapper)[0]).toMatchObject({
       kind: "pivot",
       order: "ontology",
     });
-  });
-
-  it("offers Count, Ontology and Label in the settings for such a dimension, and Count and Label for another", async () => {
-    const wrapper = mountPage(
-      [
-        chart({ id: "a", view: "chart", dimension: { path: ["status"] } }),
-        chart({ id: "b", view: "chart", dimension: { path: ["countries"] } }),
-      ],
-      { loadPaths: withOrder }
-    );
-    await settle();
-    const offered = async (id: string) => {
-      await openEdit(wrapper, id);
-      const found = optionLabels("order");
-      await click(inDialog("Cancel"));
-      return found;
-    };
-    expect(await offered("a")).toEqual(["Count", "Ontology", "Label"]);
-    expect(await offered("b")).toEqual(["Count", "Label"]);
   });
 });

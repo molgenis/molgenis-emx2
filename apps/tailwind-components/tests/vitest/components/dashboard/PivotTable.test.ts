@@ -178,12 +178,16 @@ describe("selecting by the label", () => {
     const wrapper = mountTable({
       columns: [column("NL", { selected: true }), column("DE")],
     });
-    const [nl, de] = wrapper.findAll("thead tr:last-child th button");
+    const [nl, de] = wrapper.findAll(
+      "thead tr:last-child th button[aria-pressed]"
+    );
     expect(nl!.attributes("aria-pressed")).toBe("true");
     expect(de!.attributes("aria-pressed")).toBe("false");
     await de!.trigger("click");
     expect(wrapper.emitted("selectColumn")).toEqual([["DE"]]);
-    expect(wrapper.findAll("thead tr:last-child th button")).toHaveLength(2);
+    expect(
+      wrapper.findAll("thead tr:last-child th button[aria-pressed]")
+    ).toHaveLength(2);
   });
 });
 
@@ -317,5 +321,51 @@ describe("rows without a menu", () => {
     expect(wrapper.find("thead tr:last-child th:nth-child(2)").text()).toBe(
       "none"
     );
+  });
+});
+
+describe("removing a dimension from the headers", () => {
+  const removeButtons = (wrapper: ReturnType<typeof mountTable>) =>
+    wrapper.findAll("thead button").filter((button) => {
+      return button.text()?.startsWith("Remove ");
+    });
+
+  it("puts a named cross on each row level, and reports the index of the one pressed", async () => {
+    const wrapper = mountTable({ levels: ["Design", "Status"] });
+    const names = removeButtons(wrapper).map((button) => button.text());
+    expect(names).toEqual([
+      "Remove row level Design",
+      "Remove row level Status",
+    ]);
+    await removeButtons(wrapper)[1]!.trigger("click");
+    expect(wrapper.emitted("removeLevel")).toEqual([[1]]);
+    expect(wrapper.emitted("removeColumn")).toBeUndefined();
+  });
+
+  it("puts a cross on the column header when there is a column dimension, and none when there is not", async () => {
+    const bare = mountTable();
+    expect(
+      removeButtons(bare).some((button) =>
+        button.text()?.startsWith("Remove column")
+      )
+    ).toBe(false);
+
+    const wrapper = mountTable({ columnLabel: "Countries" });
+    const cross = removeButtons(wrapper).find(
+      (button) => button.text() === "Remove column Countries"
+    )!;
+    await cross.trigger("click");
+    expect(wrapper.emitted("removeColumn")).toEqual([[]]);
+    expect(wrapper.emitted("removeLevel")).toBeUndefined();
+  });
+
+  it("keeps the header names free of the crosses", () => {
+    const wrapper = mountTable({
+      levels: ["Design"],
+      columnLabel: "Countries",
+    });
+    const name = wrapper.find("#t-level-0-name");
+    expect(name.text()).toBe("Design");
+    expect(wrapper.find("#t-column-name").text()).toBe("Countries");
   });
 });

@@ -16,16 +16,17 @@ import type {
   IDashboardPanel,
 } from "../../../types/dashboard";
 import { countTable } from "../../utils/dashboard/count";
-import { panelDimensions, validOrder } from "../../utils/dashboard/panel";
+import {
+  asChart,
+  asTable,
+  panelDimensions,
+  validOrder,
+} from "../../utils/dashboard/panel";
 import type {
   IDimensionPath,
   IFieldNode,
 } from "../../utils/dashboard/dimensionNodes";
-import {
-  applyField,
-  nextPanelId,
-  type FieldAction,
-} from "../../utils/dashboard/fields";
+import { applyField, type FieldAction } from "../../utils/dashboard/fields";
 import {
   buildRootFilter,
   type ResolveDimension,
@@ -33,6 +34,7 @@ import {
 import {
   describeError,
   type GroupByQuery,
+  type IGroupByLogEntry,
 } from "../../composables/useDashboardLoad";
 import { movePanel } from "../../utils/dashboard/layout";
 import { dropTarget, type IDropTarget } from "../../utils/dashboard/drag";
@@ -48,8 +50,10 @@ import { formatFilterValue } from "../../utils/formatFilterValue";
 import DashboardCountPanel from "./DashboardCountPanel.vue";
 import DashboardChartPanel from "./DashboardChartPanel.vue";
 import { explorerLink } from "../../utils/dashboard/explorer";
-import PanelSettingsDialog from "./PanelSettingsDialog.vue";
-import BaseIcon from "../BaseIcon.vue";
+import DashboardPanelControls, {
+  type PanelView,
+} from "./DashboardPanelControls.vue";
+import DashboardQueryLog from "./DashboardQueryLog.vue";
 import DashboardPivotPanel from "./DashboardPivotPanel.vue";
 import DashboardFieldsSidebar from "./DashboardFieldsSidebar.vue";
 
@@ -63,8 +67,6 @@ interface IDashboardPage {
   loadFields: (rootTableId: string, trail: IColumn[]) => Promise<IFieldNode[]>;
   tableLink: (tableId: string, schemaId?: string) => string;
 }
-
-type DialogState = { open: false } | { open: true; panelId: string | null };
 
 const BOX_CLASSES = {
   height: { 1: "", 2: "row-span-2", 3: "row-span-3", 4: "row-span-4" },
@@ -88,13 +90,12 @@ const confirmButton = useTemplateRef<{ $el: HTMLElement }>("confirmButton");
 const pathsByRoot = ref<Record<string, IDimensionPath[]>>({});
 const rootErrors = ref<Record<string, string>>({});
 const pendingRoot = ref<string | null>(null);
-const dialog = ref<DialogState>({ open: false });
 const dragging = ref<string | null>(null);
-const returnFocusTo = ref<string | null>(null);
-const gridSpec = ref<GridSpec | undefined>();
-const addButton = useTemplateRef<{ $el: HTMLElement }>("addButton");
+const queryFor = ref<string | null>(null);
+const logs = ref<Record<string, IGroupByLogEntry[]>>({});
 const [DefineActions, ReuseActions] = createReusableTemplate<{
   panel: IDashboardPanel;
+  ready: boolean;
 }>();
 
 const started = new Map<string, Promise<void>>();
@@ -243,43 +244,38 @@ function remove(id: string) {
   panels.value = panels.value.filter((panel) => panel.id !== id);
 }
 
-function apply(panel: IDashboardPanel, position: number) {
-  const known = panels.value.some((entry) => entry.id === panel.id);
-  panels.value = movePanel(
-    known
-      ? panels.value.map((entry) => (entry.id === panel.id ? panel : entry))
-      : [...panels.value, panel],
-    panel.id,
-    position
+function removePanel(id: string) {
+  const at = panels.value.findIndex((panel) => panel.id === id);
+  const next = panels.value[at + 1]?.id ?? panels.value[at - 1]?.id ?? null;
+  remove(id);
+  focusLater(
+    () =>
+      (next === null
+        ? null
+        : grid.value?.querySelector<HTMLElement>(
+            `[data-panel-id="${CSS.escape(next)}"] [data-panel-menu]`
+          )) ??
+      rootField.value?.querySelector<HTMLElement>("#dashboard-page-root")
   );
 }
 
-function removeEditing() {
-  const id = editing.value?.id;
-  if (id === undefined) return;
-  const at = panels.value.findIndex((panel) => panel.id === id);
-  returnFocusTo.value =
-    panels.value[at + 1]?.id ?? panels.value[at - 1]?.id ?? null;
-  remove(id);
+function setView(panel: IDashboardPanel, view: PanelView) {
+  if (panel.kind === "chart" && view === "table") replace(asTable(panel));
+  else if (panel.kind === "pivot" && view === "chart") {
+    const chart = asChart(panel);
+    if (chart) replace(chart);
+  }
 }
 
-watch(
-  () => dialog.value.open,
-  async (open, wasOpen) => {
-    if (open || !wasOpen) return;
-    const id = returnFocusTo.value;
-    await nextTick();
-    setTimeout(() => {
-      const pencil =
-        id === null
-          ? null
-          : grid.value?.querySelector<HTMLElement>(
-              `[data-panel-id="${CSS.escape(id)}"] [data-panel-edit]`
-            );
-      (pencil ?? addButton.value?.$el)?.focus();
-    });
-  }
-);
+function setHideEmpty(panel: IDashboardPanel, on: boolean) {
+  if (panel.kind !== "pivot") return;
+  const { hideEmpty: _was, ...rest } = panel;
+  replace(on ? { ...rest, hideEmpty: true } : rest);
+}
+
+function setLog(panelId: string, entries: IGroupByLogEntry[]) {
+  logs.value[panelId] = entries;
+}
 
 function measureGrid(): GridSpec | undefined {
   const element = grid.value;
@@ -418,12 +414,6 @@ onBeforeUnmount(() => {
   stopResize?.();
   stopMove?.();
 });
-
-function openDialog(panelId: string | null = null) {
-  gridSpec.value = measureGrid();
-  returnFocusTo.value = panelId;
-  dialog.value = { open: true, panelId };
-}
 
 function focusLater(target: () => HTMLElement | null | undefined) {
   nextTick(() => setTimeout(() => target()?.focus()));
@@ -572,6 +562,9 @@ function actionAt(element: Element | null): FieldAction | null {
   const edge =
     element?.closest<HTMLElement>("[data-drop-edge]")?.dataset.dropEdge;
   if (panel?.kind === "chart") return { to: "replace", panelId: panel.id };
+  if (panel?.kind === "pivot" && panel.rows.length === 0) {
+    return { to: "level", panelId: panel.id, edge: "rows" };
+  }
   if (panel?.kind === "pivot" && (edge === "rows" || edge === "columns")) {
     return { to: "level", panelId: panel.id, edge };
   }
@@ -622,26 +615,9 @@ function retry() {
   if (root.value) ensureRoot(root.value);
 }
 
-const dialogVisible = computed({
-  get: () => dialog.value.open,
-  set: (open) => {
-    if (!open) dialog.value = { open: false };
-  },
-});
-
-const editing = computed(() => {
-  const state = dialog.value;
-  return state.open
-    ? panels.value.find((panel) => panel.id === state.panelId)
-    : undefined;
-});
-
-function cohortFor(draft: IDashboardPanel) {
-  const others = panels.value.filter(
-    (panel) => panel.id !== draft.id && isReady(panel)
-  );
-  return buildRootFilter([...others, draft], draft.id, resolve);
-}
+const queryPanel = computed(() =>
+  panels.value.find((panel) => panel.id === queryFor.value)
+);
 
 function selectionsOf(
   panel: IDashboardPanel
@@ -652,12 +628,17 @@ function selectionsOf(
       { part: "chart", dimension: panel.dimension, selected: panel.selected },
     ];
   }
+  const [first] = panel.rows;
   return [
-    {
-      part: "rows",
-      dimension: panel.rows[0],
-      selected: panel.selected.rows,
-    },
+    ...(first
+      ? [
+          {
+            part: "rows" as const,
+            dimension: first,
+            selected: panel.selected.rows,
+          },
+        ]
+      : []),
     ...(panel.columns
       ? [
           {
@@ -766,13 +747,6 @@ function hrefOf(panel: Extract<IDashboardPanel, { kind: "count" }>): string {
           @update:modelValue="requestRoot"
         />
       </div>
-      <Button
-        ref="addButton"
-        label="Add panel"
-        icon="plus"
-        :disabled="root === null || unknownRoot"
-        @click="openDialog()"
-      />
     </div>
 
     <Message v-if="unknownRoot" id="dashboard-root-unknown" invalid>
@@ -837,29 +811,21 @@ function hrefOf(panel: Extract<IDashboardPanel, { kind: "count" }>): string {
           :label="
             root === null
               ? 'Pick a root table to start.'
-              : 'No panels yet. Add a chart, a pivot table or a count tile to start.'
+              : 'No panels yet. Drag a field from the fields list onto this page, or open a field\'s Add menu to add a chart, a pivot table or a count tile.'
           "
         />
 
-        <DefineActions v-slot="{ panel }">
-          <span
-            data-move-handle
-            title="Drag to move"
-            class="cursor-grab touch-none p-1"
-            aria-hidden="true"
-            @pointerdown.prevent="startMove(panel, $event)"
-          >
-            <BaseIcon name="drag" :width="16" />
-          </span>
-          <button
-            type="button"
-            data-panel-edit
-            class="flex h-button-small aspect-square items-center justify-center text-button-text hover:bg-hover"
-            :aria-label="`Edit panel ${titleOf(panel)}`"
-            @click="openDialog(panel.id)"
-          >
-            <BaseIcon name="edit" :width="18" />
-          </button>
+        <DefineActions v-slot="{ panel, ready }">
+          <DashboardPanelControls
+            :panel="panel"
+            :title="titleOf(panel)"
+            :ready="ready"
+            @move="startMove(panel, $event)"
+            @view="setView(panel, $event)"
+            @hideEmpty="setHideEmpty(panel, $event)"
+            @showQuery="queryFor = panel.id"
+            @remove="removePanel(panel.id)"
+          />
         </DefineActions>
 
         <div
@@ -944,9 +910,10 @@ function hrefOf(panel: Extract<IDashboardPanel, { kind: "count" }>): string {
                 :columns="resolve(panel.dimension)"
                 @update:panel="replace"
                 @labels="setLabels(panel.id, 'chart', $event)"
+                @log="setLog(panel.id, $event)"
               >
                 <template #actions>
-                  <ReuseActions :panel="panel" />
+                  <ReuseActions :panel="panel" :ready="true" />
                 </template>
               </DashboardChartPanel>
               <DashboardCountPanel
@@ -958,9 +925,10 @@ function hrefOf(panel: Extract<IDashboardPanel, { kind: "count" }>): string {
                 :label="titleOf(panel)"
                 :href="hrefOf(panel)"
                 :explorer="explorer"
+                @log="setLog(panel.id, $event)"
               >
                 <template #actions>
-                  <ReuseActions :panel="panel" />
+                  <ReuseActions :panel="panel" :ready="true" />
                 </template>
               </DashboardCountPanel>
               <DashboardPivotPanel
@@ -974,9 +942,10 @@ function hrefOf(panel: Extract<IDashboardPanel, { kind: "count" }>): string {
                 :dropEdge="edgeOf(panel)"
                 @update:panel="replace"
                 @labels="(part, found) => setLabels(panel.id, part, found)"
+                @log="setLog(panel.id, $event)"
               >
                 <template #actions>
-                  <ReuseActions :panel="panel" />
+                  <ReuseActions :panel="panel" :ready="true" />
                 </template>
               </DashboardPivotPanel>
             </template>
@@ -997,6 +966,13 @@ function hrefOf(panel: Extract<IDashboardPanel, { kind: "count" }>): string {
                 {{ problemOf(panel) }}
               </Message>
               <Button
+                v-if="rootError"
+                type="text"
+                size="small"
+                label="Try again"
+                @click="retry"
+              />
+              <Button
                 v-if="!loading && !rootError"
                 type="secondary"
                 size="small"
@@ -1004,7 +980,7 @@ function hrefOf(panel: Extract<IDashboardPanel, { kind: "count" }>): string {
                 :aria-label="`Remove ${titleOf(panel)}`"
                 @click="remove(panel.id)"
               />
-              <ReuseActions :panel="panel" />
+              <ReuseActions :panel="panel" :ready="false" />
             </section>
           </div>
         </div>
@@ -1013,26 +989,20 @@ function hrefOf(panel: Extract<IDashboardPanel, { kind: "count" }>): string {
 
     <p role="status" class="sr-only">{{ announcement }}</p>
 
-    <PanelSettingsDialog
-      v-if="root !== null"
-      v-model:visible="dialogVisible"
-      :root="root"
-      :paths="knownPaths"
-      :loadFields="loadTrail"
-      :rootLabel="rootLabel"
-      :error="rootError"
-      :query="query"
-      :cohort="cohortFor"
-      :grid="gridSpec"
-      :panel="editing"
-      :panelId="editing?.id ?? nextPanelId(panels)"
-      :total="panels.length"
-      :position="
-        editing ? panels.findIndex((panel) => panel.id === editing?.id) : 0
-      "
-      @retry="retry"
-      @apply="apply"
-      @remove="removeEditing"
-    />
+    <Modal
+      v-if="queryPanel"
+      id="dashboard-panel-query"
+      :title="`Query of ${titleOf(queryPanel)}`"
+      size="large"
+      :visible="true"
+      @update:visible="!$event && (queryFor = null)"
+    >
+      <div class="p-8 text-record-value">
+        <DashboardQueryLog
+          id="dashboard-panel-query-log"
+          :log="logs[queryPanel.id] ?? []"
+        />
+      </div>
+    </Modal>
   </div>
 </template>

@@ -591,17 +591,26 @@ describe("row levels", () => {
     expect(wrapper.emitted("update:panel")).toBeUndefined();
   });
 
-  it("names each level and the column in the headers, with no control to change them", async () => {
+  it("names each level in the headers, and offers a cross for each level and no other control", async () => {
     const { wrapper } = await mountSample({
       rows: [dimension("design"), dimension("status")],
     });
-    const heads = wrapper.findAll("thead th").map((th) => th.text());
-    expect(heads).toEqual(expect.arrayContaining(["design", "status"]));
+    expect(
+      wrapper.findAll('thead [id*="-level-"]').map((name) => name.text())
+    ).toEqual(["design", "status"]);
+    expect(
+      wrapper.findAll("thead button").map((control) => control.text())
+    ).toEqual(
+      expect.arrayContaining([
+        "Remove row level design",
+        "Remove row level status",
+      ])
+    );
     expect(
       wrapper
         .findAll("thead button")
-        .map((control) => control.attributes("aria-label") ?? control.text())
-        .filter((name) => /^(Change|Remove|Add) /.test(name))
+        .map((control) => control.text())
+        .filter((name) => /^(Change|Add) /.test(name))
     ).toEqual([]);
   });
 
@@ -790,5 +799,63 @@ describe("row levels", () => {
     });
     await flushPromises();
     expect(toggle().attributes("aria-expanded")).toBe("true");
+  });
+});
+
+describe("removing a dimension in place", () => {
+  const cross = (wrapper: VueWrapper, name: string) =>
+    wrapper.findAll("thead button").find((b) => b.text() === name)!;
+
+  const twoLevels = () =>
+    pivotPanel({
+      rows: [dimension("design"), dimension("status")],
+      selected: { rows: ["A"], columns: ["NL"] },
+    });
+
+  it("removes the row level whose cross is pressed and keeps the rest", async () => {
+    const wrapper = mountPanel(fakeGroupBy().query, { panel: twoLevels() });
+    await flushPromises();
+    await cross(wrapper, "Remove row level design").trigger("click");
+    const next = wrapper.emitted<[PivotPanel]>("update:panel")![0]![0];
+    expect(next!.rows).toEqual([dimension("status")]);
+    expect(next!.columns).toEqual(dimension("countries"));
+    expect(next!.selected).toEqual({ rows: [], columns: ["NL"] });
+  });
+
+  it("removes the column dimension and its selection", async () => {
+    const wrapper = mountPanel(fakeGroupBy().query, { panel: twoLevels() });
+    await flushPromises();
+    await cross(wrapper, "Remove column countries").trigger("click");
+    const next = wrapper.emitted<[PivotPanel]>("update:panel")![0]![0];
+    expect(next).not.toHaveProperty("columns");
+    expect(next!.rows).toEqual(twoLevels().rows);
+    expect(next!.selected).toEqual({ rows: ["A"], columns: [] });
+  });
+
+  it("shows an empty state with no query when a table has no fields", async () => {
+    const fake = fakeGroupBy();
+    const wrapper = mountPanel(fake.query, {
+      panel: pivotPanel({ rows: [], columns: undefined }),
+    });
+    await flushPromises();
+    expect(wrapper.get("h3").text()).toBe("Empty table");
+    expect(wrapper.get("[data-empty-table]").text()).toContain("no fields");
+    expect(wrapper.find("table").exists()).toBe(false);
+    expect(fake.sent).toEqual([]);
+  });
+
+  it("loads the table once a field is added to an empty one", async () => {
+    const fake = fakeGroupBy();
+    const wrapper = mountPanel(fake.query, {
+      panel: pivotPanel({ rows: [], columns: undefined }),
+    });
+    await flushPromises();
+    await wrapper.setProps({
+      panel: pivotPanel({ rows: [dimension("design")], columns: undefined }),
+    });
+    await flushPromises();
+    expect(wrapper.find("table").exists()).toBe(true);
+    expect(wrapper.find("[data-empty-table]").exists()).toBe(false);
+    expect(fake.sent.length).toBeGreaterThan(0);
   });
 });

@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { IColumn } from "../../../../../metadata-utils/src/types";
-import {
-  countTargets,
-  countTable,
-  readCount,
-} from "../../../../app/utils/dashboard/count";
+import { countTable, readCount } from "../../../../app/utils/dashboard/count";
 import {
   toDimensionPath,
   type IDimensionPath,
@@ -71,28 +67,6 @@ describe("readCount", () => {
     expect(() => readCount({ errors: [] }, "Collections", [])).toThrow(
       /Collections_groupBy/
     );
-  });
-});
-
-describe("countTargets", () => {
-  it("offers the root first, then every table the dimension paths pass through, once, shortest first and then by label", () => {
-    expect(
-      countTargets(paths, "Collections").map((t) => [t.label, t.path])
-    ).toEqual([
-      ["Collections", []],
-      ["COLLECTIONEVENTS", ["collectionEvents"]],
-      ["SUBPOPULATIONS", ["subpopulations"]],
-      [
-        "COLLECTIONEVENTS › SUBPOPULATIONS",
-        ["collectionEvents", "subpopulations"],
-      ],
-    ]);
-  });
-
-  it("offers only the root when no dimension path passes through a link", () => {
-    expect(
-      countTargets([toDimensionPath([], leaf("status"))], "Subpopulations")
-    ).toHaveLength(1);
   });
 });
 
