@@ -1,5 +1,6 @@
 import { groupByRows } from "./axis";
 import { readDimensionValue } from "./dimension";
+import { leafKind } from "./leaf";
 import {
   sortPaths,
   toDimensionPath,
@@ -51,11 +52,11 @@ export function countTable(
   if (path.length === 0) return { tableId: root };
   const through = paths.find(
     (entry) =>
-      entry.path.length > path.length &&
+      entry.path.length >= path.length &&
       path.every((id, depth) => entry.path[depth] === id)
   );
   const link = through?.columns[path.length - 1];
-  return link?.refTableId
+  return link?.refTableId && leafKind(link.columnType) === "other"
     ? { tableId: link.refTableId, schemaId: link.refSchemaId }
     : null;
 }

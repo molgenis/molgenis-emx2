@@ -5,6 +5,7 @@ import type {
 } from "../../../../../metadata-utils/src/types";
 import {
   loadDimensionPaths,
+  loadFields,
   resetGroupByTypes,
 } from "../../../../app/utils/dashboard/dimensionNodes";
 
@@ -420,5 +421,69 @@ describe("loadDimensionPaths", () => {
     expect(
       collections.find((entry) => entry.value === "start")!.columns.at(-1)
     ).not.toHaveProperty("hasOrder");
+  });
+});
+
+describe("loadFields", () => {
+  const children = async (root: string, ...through: string[]) => {
+    let trail: IColumn[] = [];
+    for (const id of through) {
+      const nodes = await loadFields("catalogue-demo", root, trail);
+      const next = nodes.find((node) => node.dimension.path.at(-1) === id);
+      if (!next) throw new Error(`No ${id} under ${trail.length} steps`);
+      trail = next.dimension.columns;
+    }
+    return loadFields("catalogue-demo", root, trail);
+  };
+  const summary = (nodes: Awaited<ReturnType<typeof children>>) =>
+    nodes.map((node) => `${node.kind}:${node.dimension.label}`);
+
+  it("lists one level: columns the groupBy type exposes and the refs behind which more lies", async () => {
+    expect(summary(await children("Collections"))).toEqual([
+      "column:Status",
+      "column:Start",
+      "table:Subpopulations",
+      "table:Publisher",
+    ]);
+  });
+
+  it("stops a branch at a table already on its path, the root included", async () => {
+    expect(summary(await children("Collections", "subpopulations"))).toEqual([
+      "column:Subpopulations › Countries",
+      "column:Subpopulations › Design",
+      "table:Subpopulations › Events",
+    ]);
+  });
+
+  it("skips the mirror of the link it came through", async () => {
+    expect(summary(await children("Cohorts", "funder"))).toEqual([
+      "column:Funder › Country",
+    ]);
+  });
+
+  it("follows a ref into another schema and reads its columns from there", async () => {
+    const [country] = await children("Collections", "publisher");
+    expect(country!.dimension.columns[0]).toMatchObject({
+      refSchemaId: "other-schema",
+    });
+    expect(country!.dimension.value).toBe("publisher/country");
+  });
+
+  it("has no depth limit, where loadDimensionPaths stops at three tables", async () => {
+    const deep = await children(
+      "Collections",
+      "subpopulations",
+      "events",
+      "visits"
+    );
+    expect(deep.map((node) => node.dimension.path.at(-1))).toEqual([
+      "site",
+      "lab",
+      "room",
+      "shelf",
+      "part",
+    ]);
+    const paths = await load("Collections");
+    expect(paths.some((entry) => entry.path.includes("visits"))).toBe(false);
   });
 });

@@ -10,6 +10,7 @@ import {
   sortPaths,
   toDimensionPath,
   type IDimensionPath,
+  type IFieldNode,
 } from "./dimensionNodes";
 
 type Term = string | null;
@@ -144,6 +145,25 @@ export async function loadSamplePaths(
           ...own.map((leaf) => toDimensionPath([subpopulations], leaf)),
         ];
   return sortPaths(paths);
+}
+
+export async function loadSampleFields(
+  rootTableId: string,
+  trail: IColumn[]
+): Promise<IFieldNode[]> {
+  const parent = trail.map((column) => column.id).join("/");
+  const columns = (await loadSamplePaths(rootTableId))
+    .filter(
+      (entry) =>
+        entry.path.length === trail.length + 1 &&
+        entry.path.slice(0, -1).join("/") === parent
+    )
+    .map((dimension): IFieldNode => ({ kind: "column", dimension }));
+  const tables: IFieldNode[] =
+    rootTableId === "Collections" && trail.length === 0
+      ? [{ kind: "table", dimension: toDimensionPath([], subpopulations) }]
+      : [];
+  return [...columns, ...tables];
 }
 
 export async function sampleQuery(text: string): Promise<unknown> {

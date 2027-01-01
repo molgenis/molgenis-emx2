@@ -20,6 +20,7 @@ interface IPivotTable {
   totals?: IPivotTotals | null;
   overlaps?: boolean;
   hideEmpty?: boolean;
+  dropEdge?: "rows" | "columns" | null;
 }
 
 const props = withDefaults(defineProps<IPivotTable>(), {
@@ -117,7 +118,9 @@ const fade = computed(() => {
               :aria-labelledby="
                 columnLabel !== null ? `${id}-column-name` : undefined
               "
+              data-drop-edge="columns"
               class="p-0 border border-theme font-normal align-top"
+              :class="{ 'bg-hover': dropEdge === 'columns' }"
             >
               <span
                 v-if="columnLabel !== null"
@@ -134,7 +137,9 @@ const fade = computed(() => {
               :key="level"
               scope="col"
               :aria-labelledby="`${id}-level-${index}-name`"
+              data-drop-edge="rows"
               class="p-0 border border-theme font-normal align-top"
+              :class="{ 'bg-hover': dropEdge === 'rows' }"
             >
               <span :id="`${id}-level-${index}-name`" :class="LABEL">{{
                 level
@@ -144,8 +149,9 @@ const fade = computed(() => {
               v-for="{ column } in visibleColumns"
               :key="column.key"
               scope="col"
+              data-drop-edge="columns"
               class="p-0 border border-theme font-normal align-top whitespace-nowrap"
-              :class="{ 'bg-hover': column.selected }"
+              :class="{ 'bg-hover': column.selected || dropEdge === 'columns' }"
             >
               <Button
                 v-if="column.selectable"
@@ -197,8 +203,11 @@ const fade = computed(() => {
                 scope="row"
                 :rowspan="cell.rowSpan"
                 :colspan="cell.colSpan"
+                data-drop-edge="rows"
                 class="p-0 border border-theme align-top font-normal"
-                :class="{ 'bg-hover': cell.row.selected }"
+                :class="{
+                  'bg-hover': cell.row.selected || dropEdge === 'rows',
+                }"
               >
                 <div class="flex items-start gap-1">
                   <Button

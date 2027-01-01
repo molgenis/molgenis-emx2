@@ -51,6 +51,7 @@ interface IDashboardPivotPanel {
   filter?: GroupByFilter;
   query: GroupByQuery;
   resolve: ResolveDimension;
+  dropEdge?: "rows" | "columns" | null;
 }
 
 const props = defineProps<IDashboardPivotPanel>();
@@ -379,6 +380,7 @@ watch(
             :totals="totals"
             :overlaps="data.overlaps"
             :hideEmpty="panel.hideEmpty"
+            :dropEdge="dropEdge"
             @selectRow="selectRow"
             @selectColumn="selectColumn"
             @toggleRow="toggleRow"

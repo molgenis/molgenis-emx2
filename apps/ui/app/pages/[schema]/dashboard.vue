@@ -10,7 +10,11 @@ import PageHeader from "../../../../tailwind-components/app/components/PageHeade
 import fetchGraphql from "../../../../tailwind-components/app/composables/fetchGraphql";
 import fetchMetadata from "../../../../tailwind-components/app/composables/fetchMetadata";
 import { useSchemaPermissions } from "../../../../tailwind-components/app/composables/useSchemaPermissions";
-import { loadDimensionPaths } from "../../../../tailwind-components/app/utils/dashboard/dimensionNodes";
+import {
+  loadDimensionPaths,
+  loadFields,
+} from "../../../../tailwind-components/app/utils/dashboard/dimensionNodes";
+import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { DashboardState } from "../../../../tailwind-components/types/dashboard";
 import { useDashboards } from "../../composables/useDashboards";
 import {
@@ -59,6 +63,8 @@ const query = (text: string, signal: AbortSignal) =>
   fetchGraphql(schema, text, {}, { signal });
 const loadPaths = (rootTableId: string) =>
   loadDimensionPaths(schema, rootTableId);
+const fieldsOf = (rootTableId: string, trail: IColumn[]) =>
+  loadFields(schema, rootTableId, trail);
 const tableLink = (tableId: string, schemaId?: string) =>
   dashboardTableLink(schema, tableId, schemaId);
 </script>
@@ -75,6 +81,7 @@ const tableLink = (tableId: string, schemaId?: string) =>
         :query="query"
         :rootTables="rootTables"
         :loadPaths="loadPaths"
+        :loadFields="bar.canManage ? fieldsOf : undefined"
         :tableLink="tableLink"
       >
         <template #dashboards>

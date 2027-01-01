@@ -17,7 +17,15 @@ import type {
 } from "../../../types/dashboard";
 import { countTable } from "../../utils/dashboard/count";
 import { panelDimensions, validOrder } from "../../utils/dashboard/panel";
-import type { IDimensionPath } from "../../utils/dashboard/dimensionNodes";
+import type {
+  IDimensionPath,
+  IFieldNode,
+} from "../../utils/dashboard/dimensionNodes";
+import {
+  applyField,
+  nextPanelId,
+  type FieldAction,
+} from "../../utils/dashboard/fields";
 import {
   buildRootFilter,
   type ResolveDimension,
@@ -43,6 +51,7 @@ import { explorerLink } from "../../utils/dashboard/explorer";
 import PanelSettingsDialog from "./PanelSettingsDialog.vue";
 import BaseIcon from "../BaseIcon.vue";
 import DashboardPivotPanel from "./DashboardPivotPanel.vue";
+import DashboardFieldsSidebar from "./DashboardFieldsSidebar.vue";
 
 type Part = "chart" | "rows" | "columns";
 type Selected = (string | null)[];
@@ -51,6 +60,7 @@ interface IDashboardPage {
   query: GroupByQuery;
   rootTables: { id: string; label: string }[];
   loadPaths: (rootTableId: string) => Promise<IDimensionPath[]>;
+  loadFields?: (rootTableId: string, trail: IColumn[]) => Promise<IFieldNode[]>;
   tableLink: (tableId: string, schemaId?: string) => string;
 }
 
@@ -111,6 +121,17 @@ function ensureRoot(rootTableId: string): Promise<void> {
 const rootPaths = computed(() =>
   root.value ? pathsByRoot.value[root.value] ?? null : null
 );
+const addedPaths = ref<IDimensionPath[]>([]);
+const knownPaths = computed(() =>
+  rootPaths.value ? [...rootPaths.value, ...addedPaths.value] : null
+);
+const loadTrail = computed(() => {
+  const load = props.loadFields;
+  const rootId = root.value;
+  return load && rootId !== null && !unknownRoot.value
+    ? (trail: IColumn[]) => load(rootId, trail)
+    : null;
+});
 const rootError = computed(() =>
   root.value ? rootErrors.value[root.value] : undefined
 );
@@ -145,6 +166,7 @@ watch(
 
 watch(root, () => {
   labels.value = {};
+  addedPaths.value = [];
 });
 
 watch([root, () => panels.value.length === 0], () => {
@@ -154,7 +176,7 @@ watch([root, () => panels.value.length === 0], () => {
 function resolveColumns(dimension: IDashboardDimension): IColumn[] | null {
   const value = dimension.path.join("/");
   return (
-    rootPaths.value?.find((entry) => entry.value === value)?.columns ?? null
+    knownPaths.value?.find((entry) => entry.value === value)?.columns ?? null
   );
 }
 
@@ -167,7 +189,7 @@ const resolve: ResolveDimension = (dimension) => {
 };
 
 const countTarget = (panel: Extract<IDashboardPanel, { kind: "count" }>) =>
-  countTable(rootPaths.value, panel.path, root.value);
+  countTable(knownPaths.value, panel.path, root.value);
 
 const isReady = (panel: IDashboardPanel) =>
   panel.kind === "count"
@@ -188,7 +210,7 @@ const explorer = computed(() =>
 );
 
 function labelOf({ path }: IDashboardDimension): string {
-  const known = rootPaths.value ?? [];
+  const known = knownPaths.value ?? [];
   return path
     .map((id, depth) => {
       const prefix = path.slice(0, depth + 1).join("/");
@@ -212,11 +234,6 @@ function problemOf(panel: IDashboardPanel): string {
   );
   const name = missing ? labelOf(missing) : titleOf(panel);
   return `Column ${name} cannot be found. It may be removed, lie more than three tables deep, or be hidden from you.`;
-}
-
-function nextId(): string {
-  const used = panels.value.map((panel) => Number(panel.id.slice(1)) || 0);
-  return `p${Math.max(0, ...used) + 1}`;
 }
 
 function replace(panel: IDashboardPanel) {
@@ -456,6 +473,98 @@ const pendingMessage = computed(() => {
   } and their selections.`;
 });
 
+const dragField = ref<IFieldNode | null>(null);
+const dropAction = ref<FieldAction | null>(null);
+const announcement = ref("");
+
+function describeAdded(node: IFieldNode, action: FieldAction): string {
+  const label = node.dimension.label;
+  switch (action.to) {
+    case "chart":
+      return `Added a chart of ${label}`;
+    case "pivot":
+      return `Added a pivot table of ${label}`;
+    case "count":
+      return `Added a count tile of ${label}`;
+    case "replace":
+      return `Changed the chart to ${label}`;
+    case "level":
+      return `Added ${label} to the pivot table`;
+  }
+}
+
+function addField(node: IFieldNode, action: FieldAction) {
+  const { value } = node.dimension;
+  if (!knownPaths.value?.some((entry) => entry.value === value)) {
+    addedPaths.value = [...addedPaths.value, node.dimension];
+  }
+  const next = applyField(panels.value, node, action, resolve);
+  if (next === panels.value) {
+    announcement.value = `${node.dimension.label} cannot be added there`;
+    return;
+  }
+  panels.value = next;
+  announcement.value = describeAdded(node, action);
+}
+
+function actionAt(element: Element | null): FieldAction | null {
+  const node = dragField.value;
+  if (!node) return null;
+  const onPage: FieldAction = { to: node.kind === "table" ? "count" : "chart" };
+  const panelElement = element?.closest<HTMLElement>("[data-panel-id]");
+  if (!panelElement || node.kind !== "column") return onPage;
+  const panel = panels.value.find(
+    (entry) => entry.id === panelElement.dataset.panelId
+  );
+  const edge =
+    element?.closest<HTMLElement>("[data-drop-edge]")?.dataset.dropEdge;
+  if (panel?.kind === "chart") return { to: "replace", panelId: panel.id };
+  if (panel?.kind === "pivot" && (edge === "rows" || edge === "columns")) {
+    return { to: "level", panelId: panel.id, edge };
+  }
+  return onPage;
+}
+
+function endDrag() {
+  dragField.value = null;
+  dropAction.value = null;
+}
+
+function onDragOver(event: DragEvent) {
+  const action = actionAt(event.target as Element | null);
+  dropAction.value = action;
+  if (!action) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+}
+
+function onDragLeave(event: DragEvent) {
+  const inside = (event.currentTarget as Element).contains(
+    event.relatedTarget as Node | null
+  );
+  if (!inside) dropAction.value = null;
+}
+
+function onDrop(event: DragEvent) {
+  const node = dragField.value;
+  const action = actionAt(event.target as Element | null);
+  endDrag();
+  if (!node || !action) return;
+  event.preventDefault();
+  addField(node, action);
+}
+
+const dropsOnPage = computed(
+  () => dropAction.value?.to === "chart" || dropAction.value?.to === "count"
+);
+
+function edgeOf(panel: IDashboardPanel) {
+  const action = dropAction.value;
+  return action?.to === "level" && action.panelId === panel.id
+    ? action.edge
+    : null;
+}
+
 function retry() {
   if (root.value) ensureRoot(root.value);
 }
@@ -639,192 +748,230 @@ function hrefOf(panel: Extract<IDashboardPanel, { kind: "count" }>): string {
       </template>
     </Modal>
 
-    <ActiveFilters
-      :filters="activeFilters"
-      @remove="removeFilter"
-      @clearAll="clearFilters"
-    />
-
-    <TextNoResultsMessage
-      v-if="panels.length === 0"
-      :label="
-        root === null
-          ? 'Pick a root table to start.'
-          : 'No panels yet. Add a chart, a pivot table or a count tile to start.'
-      "
-    />
-
-    <DefineActions v-slot="{ panel }">
-      <span
-        data-move-handle
-        title="Drag to move"
-        class="cursor-grab touch-none p-1"
-        aria-hidden="true"
-        @pointerdown.prevent="startMove(panel, $event)"
-      >
-        <BaseIcon name="drag" :width="16" />
-      </span>
-      <button
-        type="button"
-        data-panel-edit
-        class="flex h-button-small aspect-square items-center justify-center text-button-text hover:bg-hover"
-        :aria-label="`Edit panel ${titleOf(panel)}`"
-        @click="openDialog(panel.id)"
-      >
-        <BaseIcon name="edit" :width="18" />
-      </button>
-    </DefineActions>
-
-    <div
-      v-if="root !== null"
-      ref="grid"
-      data-panel-grid
-      class="relative grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 grid-flow-dense auto-rows-[11rem] gap-4"
-    >
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-start">
+      <DashboardFieldsSidebar
+        v-if="loadTrail"
+        :key="root ?? ''"
+        :load="loadTrail"
+        :rootLabel="rootLabel"
+        @add="(node, to) => addField(node, { to })"
+        @dragStart="dragField = $event"
+        @dragEnd="endDrag"
+      />
       <div
-        v-if="landing"
-        data-drop-outline
-        aria-hidden="true"
-        class="pointer-events-none absolute z-20 rounded-alt border-2 border-dashed border-current bg-hover"
-        :style="{
-          left: `${landing.left}px`,
-          top: `${landing.top}px`,
-          width: `${landing.width}px`,
-          height: `${landing.height}px`,
-        }"
-      ></div>
-      <div
-        v-for="panel in panels"
-        :key="panel.id"
-        :data-panel-id="panel.id"
-        class="relative min-w-0 min-h-0"
-        :class="[
-          BOX_CLASSES.height[panel.layout.height],
-          BOX_CLASSES.width[panel.layout.width],
-          dragging === panel.id ? 'opacity-50' : '',
-        ]"
+        data-drop-zone
+        class="flex min-w-0 flex-1 flex-col gap-4"
+        :class="
+          loadTrail
+            ? [
+                'min-h-64 rounded-alt border-2 border-dashed',
+                dropsOnPage ? 'border-current bg-hover' : 'border-transparent',
+              ]
+            : ''
+        "
+        @dragover="onDragOver"
+        @dragleave="onDragLeave"
+        @drop="onDrop"
       >
-        <span
-          aria-hidden="true"
-          data-resize-handle
-          title="Drag to resize"
-          class="absolute bottom-0 right-0 z-10 flex h-6 w-6 cursor-nwse-resize touch-none items-end justify-end p-1"
-          @pointerdown.prevent="startResize(panel, $event)"
-        >
+        <ActiveFilters
+          :filters="activeFilters"
+          @remove="removeFilter"
+          @clearAll="clearFilters"
+        />
+
+        <TextNoResultsMessage
+          v-if="panels.length === 0"
+          :label="
+            root === null
+              ? 'Pick a root table to start.'
+              : 'No panels yet. Add a chart, a pivot table or a count tile to start.'
+          "
+        />
+
+        <DefineActions v-slot="{ panel }">
           <span
+            data-move-handle
+            title="Drag to move"
+            class="cursor-grab touch-none p-1"
             aria-hidden="true"
-            class="block h-3 w-3 border-b-2 border-r-2 border-current text-link"
-          ></span>
-        </span>
-        <span
-          data-resize-edge="right"
-          aria-hidden="true"
-          class="absolute right-0 top-0 bottom-6 z-10 w-2 cursor-ew-resize touch-none"
-          @pointerdown.prevent="startResize(panel, $event, 'width')"
-        ></span>
-        <span
-          data-resize-edge="bottom"
-          aria-hidden="true"
-          class="absolute bottom-0 left-0 right-6 z-10 h-2 cursor-ns-resize touch-none"
-          @pointerdown.prevent="startResize(panel, $event, 'height')"
-        ></span>
+            @pointerdown.prevent="startMove(panel, $event)"
+          >
+            <BaseIcon name="drag" :width="16" />
+          </span>
+          <button
+            type="button"
+            data-panel-edit
+            class="flex h-button-small aspect-square items-center justify-center text-button-text hover:bg-hover"
+            :aria-label="`Edit panel ${titleOf(panel)}`"
+            @click="openDialog(panel.id)"
+          >
+            <BaseIcon name="edit" :width="18" />
+          </button>
+        </DefineActions>
+
         <div
-          v-if="resizing?.id === panel.id"
-          data-resize-outline
-          aria-hidden="true"
-          class="pointer-events-none absolute left-0 top-0 z-20 rounded-alt border-2 border-dashed border-current bg-hover"
-          :style="{
-            width: `${resizing.size.width}px`,
-            height: `${resizing.size.height}px`,
-          }"
-        ></div>
-        <template v-if="isReady(panel)">
-          <DashboardChartPanel
-            v-if="panel.kind === 'chart'"
-            :root="root"
-            :rootLabel="rootLabel"
-            :panel="panel"
-            :filter="filters[panel.id]"
-            :query="query"
-            :columns="resolve(panel.dimension)"
-            @update:panel="replace"
-            @labels="setLabels(panel.id, 'chart', $event)"
-          >
-            <template #actions>
-              <ReuseActions :panel="panel" />
-            </template>
-          </DashboardChartPanel>
-          <DashboardCountPanel
-            v-else-if="panel.kind === 'count'"
-            :root="root"
-            :panel="panel"
-            :filter="filters[panel.id]"
-            :query="query"
-            :label="titleOf(panel)"
-            :href="hrefOf(panel)"
-            :explorer="explorer"
-          >
-            <template #actions>
-              <ReuseActions :panel="panel" />
-            </template>
-          </DashboardCountPanel>
-          <DashboardPivotPanel
-            v-else
-            :root="root"
-            :rootLabel="rootLabel"
-            :panel="panel"
-            :filter="filters[panel.id]"
-            :query="query"
-            :resolve="resolve"
-            @update:panel="replace"
-            @labels="(part, found) => setLabels(panel.id, part, found)"
-          >
-            <template #actions>
-              <ReuseActions :panel="panel" />
-            </template>
-          </DashboardPivotPanel>
-        </template>
-        <section
-          v-else
-          class="flex h-full flex-wrap content-start items-start gap-x-4 gap-y-1 border border-theme rounded-alt p-4 bg-content text-record-value"
-          :aria-label="titleOf(panel)"
+          v-if="root !== null"
+          ref="grid"
+          data-panel-grid
+          class="relative grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 grid-flow-dense auto-rows-[11rem] gap-4"
         >
-          <p v-if="loading" role="status" class="mr-auto">
-            Loading {{ titleOf(panel) }}
-          </p>
-          <Message
-            v-else
-            :id="`dashboard-panel-${panel.id}-problem`"
-            class="mr-auto"
-            invalid
+          <div
+            v-if="landing"
+            data-drop-outline
+            aria-hidden="true"
+            class="pointer-events-none absolute z-20 rounded-alt border-2 border-dashed border-current bg-hover"
+            :style="{
+              left: `${landing.left}px`,
+              top: `${landing.top}px`,
+              width: `${landing.width}px`,
+              height: `${landing.height}px`,
+            }"
+          ></div>
+          <div
+            v-for="panel in panels"
+            :key="panel.id"
+            :data-panel-id="panel.id"
+            class="relative min-w-0 min-h-0"
+            :class="[
+              BOX_CLASSES.height[panel.layout.height],
+              BOX_CLASSES.width[panel.layout.width],
+              dragging === panel.id ? 'opacity-50' : '',
+            ]"
           >
-            {{ problemOf(panel) }}
-          </Message>
-          <Button
-            v-if="!loading && !rootError"
-            type="secondary"
-            size="small"
-            label="Remove"
-            :aria-label="`Remove ${titleOf(panel)}`"
-            @click="remove(panel.id)"
-          />
-          <ReuseActions :panel="panel" />
-        </section>
+            <span
+              aria-hidden="true"
+              data-resize-handle
+              title="Drag to resize"
+              class="absolute bottom-0 right-0 z-10 flex h-6 w-6 cursor-nwse-resize touch-none items-end justify-end p-1"
+              @pointerdown.prevent="startResize(panel, $event)"
+            >
+              <span
+                aria-hidden="true"
+                class="block h-3 w-3 border-b-2 border-r-2 border-current text-link"
+              ></span>
+            </span>
+            <span
+              data-resize-edge="right"
+              aria-hidden="true"
+              class="absolute right-0 top-0 bottom-6 z-10 w-2 cursor-ew-resize touch-none"
+              @pointerdown.prevent="startResize(panel, $event, 'width')"
+            ></span>
+            <span
+              data-resize-edge="bottom"
+              aria-hidden="true"
+              class="absolute bottom-0 left-0 right-6 z-10 h-2 cursor-ns-resize touch-none"
+              @pointerdown.prevent="startResize(panel, $event, 'height')"
+            ></span>
+            <div
+              v-if="
+                dropAction?.to === 'replace' && dropAction.panelId === panel.id
+              "
+              data-drop-replace
+              aria-hidden="true"
+              class="pointer-events-none absolute inset-0 z-20 rounded-alt border-2 border-dashed border-current bg-hover"
+            ></div>
+            <div
+              v-if="resizing?.id === panel.id"
+              data-resize-outline
+              aria-hidden="true"
+              class="pointer-events-none absolute left-0 top-0 z-20 rounded-alt border-2 border-dashed border-current bg-hover"
+              :style="{
+                width: `${resizing.size.width}px`,
+                height: `${resizing.size.height}px`,
+              }"
+            ></div>
+            <template v-if="isReady(panel)">
+              <DashboardChartPanel
+                v-if="panel.kind === 'chart'"
+                :root="root"
+                :rootLabel="rootLabel"
+                :panel="panel"
+                :filter="filters[panel.id]"
+                :query="query"
+                :columns="resolve(panel.dimension)"
+                @update:panel="replace"
+                @labels="setLabels(panel.id, 'chart', $event)"
+              >
+                <template #actions>
+                  <ReuseActions :panel="panel" />
+                </template>
+              </DashboardChartPanel>
+              <DashboardCountPanel
+                v-else-if="panel.kind === 'count'"
+                :root="root"
+                :panel="panel"
+                :filter="filters[panel.id]"
+                :query="query"
+                :label="titleOf(panel)"
+                :href="hrefOf(panel)"
+                :explorer="explorer"
+              >
+                <template #actions>
+                  <ReuseActions :panel="panel" />
+                </template>
+              </DashboardCountPanel>
+              <DashboardPivotPanel
+                v-else
+                :root="root"
+                :rootLabel="rootLabel"
+                :panel="panel"
+                :filter="filters[panel.id]"
+                :query="query"
+                :resolve="resolve"
+                :dropEdge="edgeOf(panel)"
+                @update:panel="replace"
+                @labels="(part, found) => setLabels(panel.id, part, found)"
+              >
+                <template #actions>
+                  <ReuseActions :panel="panel" />
+                </template>
+              </DashboardPivotPanel>
+            </template>
+            <section
+              v-else
+              class="flex h-full flex-wrap content-start items-start gap-x-4 gap-y-1 border border-theme rounded-alt p-4 bg-content text-record-value"
+              :aria-label="titleOf(panel)"
+            >
+              <p v-if="loading" role="status" class="mr-auto">
+                Loading {{ titleOf(panel) }}
+              </p>
+              <Message
+                v-else
+                :id="`dashboard-panel-${panel.id}-problem`"
+                class="mr-auto"
+                invalid
+              >
+                {{ problemOf(panel) }}
+              </Message>
+              <Button
+                v-if="!loading && !rootError"
+                type="secondary"
+                size="small"
+                label="Remove"
+                :aria-label="`Remove ${titleOf(panel)}`"
+                @click="remove(panel.id)"
+              />
+              <ReuseActions :panel="panel" />
+            </section>
+          </div>
+        </div>
       </div>
     </div>
+
+    <p role="status" class="sr-only">{{ announcement }}</p>
 
     <PanelSettingsDialog
       v-if="root !== null"
       v-model:visible="dialogVisible"
       :root="root"
-      :paths="rootPaths"
+      :paths="knownPaths"
       :rootLabel="rootLabel"
       :error="rootError"
       :query="query"
       :cohort="cohortFor"
       :grid="gridSpec"
       :panel="editing"
-      :panelId="editing?.id ?? nextId()"
+      :panelId="editing?.id ?? nextPanelId(panels)"
       :total="panels.length"
       :position="
         editing ? panels.findIndex((panel) => panel.id === editing?.id) : 0

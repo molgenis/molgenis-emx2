@@ -4,6 +4,7 @@ import type { DashboardState, IDashboardPanel } from "../../../types/dashboard";
 import Button from "../../components/Button.vue";
 import DashboardPage from "../../components/dashboard/DashboardPage.vue";
 import {
+  loadSampleFields,
   loadSamplePaths,
   sampleQuery,
   SAMPLE_ROOTS,
@@ -80,6 +81,8 @@ const spec = `
 - A selection shows as a removable filter in one group. The root and panels are two URL keys.
 - The panels sit in a grid of 3 columns, 2 on a medium screen and 1 on a narrow one. The settings dialog sets the height (full, half or quarter) and the width (1 to 3 columns). Drag the handle, or set Position in the dialog, to reorder.
 
+- The fields sidebar shows the tree of the root table, one level per opening. Search matches label and description in the levels opened so far. Drag a column onto the page for a chart, onto a chart to replace its dimension, onto a pivot row or column header to add it there. Drag a table onto the page for a count tile. Each row has Add (on hover, focus or when it is the active row) with the same choices as a menu. Arrow keys move, Enter opens a branch.
+
 ## Props
 | Prop | Type | Default |
 |------|------|---------|
@@ -87,6 +90,7 @@ const spec = `
 | query | (query, signal) => Promise | |
 | rootTables | { id, label }[] | |
 | loadPaths | (rootTableId) => Promise of dimension paths, up to three tables deep | |
+| loadFields | (rootTableId, trail) => Promise of the fields one level below the trail. Leave it out for a read-only page: no fields sidebar | |
 | tableLink | (tableId, schemaId?) => the link that opens the table in the table explorer | |
 
 ## Test Checklist
@@ -99,6 +103,11 @@ const spec = `
 - [ ] Add a count tile on Collections and one on Subpopulations, select a slice in a chart, and see both numbers change
 - [ ] Load the linked panels: the 2-row chart fills the gap beside the first chart
 - [ ] Set a panel to 2 rows and to 3 columns, narrow the window, and see it shrink to fit
+- [ ] Open Subpopulations in the fields sidebar and search "countr": the match shows with Subpopulations open
+- [ ] Tab into the tree, press Enter on Countries, choose Chart in the Add menu with the keyboard
+- [ ] Drag Status onto the chart of Design: the chart changes to Status
+- [ ] Drag a column onto a pivot row header and onto its column header
+- [ ] Collapse the sidebar with Hide fields and open it again
 - [ ] Drag a panel by its handle onto another, then use Position in the dialog and check that focus returns to the pencil
 `;
 </script>
@@ -124,6 +133,7 @@ const spec = `
       :query="sampleQuery"
       :rootTables="SAMPLE_ROOTS"
       :loadPaths="loadSamplePaths"
+      :loadFields="loadSampleFields"
       :tableLink="tableLink"
     />
     <details>

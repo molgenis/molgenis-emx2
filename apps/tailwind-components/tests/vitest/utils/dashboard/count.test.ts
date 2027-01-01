@@ -122,6 +122,28 @@ describe("countTable", () => {
     expect(countTable(paths, ["nothing"], "Collections")).toBeNull();
   });
 
+  it("is the target of a table entry itself, as the fields sidebar adds for a table below the loaded depth", () => {
+    const deep = ref("visits", "Visits", "REFBACK");
+    expect(
+      countTable(
+        [toDimensionPath([events], deep)],
+        ["collectionEvents", "visits"],
+        "Collections"
+      )
+    ).toEqual({ tableId: "Visits", schemaId: "demo" });
+  });
+
+  it("is null for a path that ends in an ontology leaf, though the leaf names a table", () => {
+    const status: IColumn = {
+      ...leaf("status"),
+      refSchemaId: "demo",
+      refTableId: "Status",
+    };
+    expect(
+      countTable([toDimensionPath([], status)], ["status"], "Collections")
+    ).toBeNull();
+  });
+
   it("is null for a link that names no table", () => {
     const loose: IColumn = { id: "x", label: "x", columnType: "REF" };
     expect(

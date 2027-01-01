@@ -117,66 +117,80 @@ export function sortPaths(paths: IDimensionPath[]): IDimensionPath[] {
   );
 }
 
+export interface IFieldNode {
+  kind: "column" | "table";
+  dimension: IDimensionPath;
+}
+
 export async function loadDimensionPaths(
   schemaId: string,
   rootTableId: string
 ): Promise<IDimensionPath[]> {
-  const groupByTypes = await fetchGroupByTypes(schemaId);
-  const rootType = groupByTypes[`${rootTableId}_groupBy`];
-  if (!rootType) return [];
-  const root = await fetchTableMetadata(schemaId, rootTableId);
-  const found = await pathsIn(
-    groupByTypes,
-    root.columns,
-    rootType,
-    [],
-    [`${schemaId}/${rootTableId}`]
-  );
-  return sortPaths(found);
+  return sortPaths(await pathsIn(schemaId, rootTableId, []));
 }
 
 async function pathsIn(
-  groupByTypes: GroupByTypes,
-  columns: IColumn[],
-  groupByType: Record<string, string>,
-  trail: IColumn[],
-  seen: string[]
+  schemaId: string,
+  rootTableId: string,
+  trail: IColumn[]
 ): Promise<IDimensionPath[]> {
   const found: IDimensionPath[] = [];
-  const before = trail.at(-1);
-  for (const column of columns) {
-    if (before && mirrors(before, column)) continue;
+  for (const { kind, dimension } of await loadFields(
+    schemaId,
+    rootTableId,
+    trail
+  )) {
+    if (kind === "column") found.push(dimension);
+    else if (trail.length + 1 < MAX_TABLES) {
+      found.push(...(await pathsIn(schemaId, rootTableId, dimension.columns)));
+    }
+  }
+  return found;
+}
+
+export async function loadFields(
+  schemaId: string,
+  rootTableId: string,
+  trail: IColumn[] = []
+): Promise<IFieldNode[]> {
+  const groupByTypes = await fetchGroupByTypes(schemaId);
+  let groupByType: Record<string, string> | undefined =
+    groupByTypes[`${rootTableId}_groupBy`];
+  const seen = [`${schemaId}/${rootTableId}`];
+  for (const column of trail) {
+    groupByType = groupByTypes[groupByType?.[column.id] ?? ""];
+    seen.push(`${column.refSchemaId}/${column.refTableId}`);
+  }
+  const here = trail.at(-1);
+  const tableSchemaId = here ? here.refSchemaId : schemaId;
+  const tableId = here ? here.refTableId : rootTableId;
+  if (!groupByType || !tableSchemaId || !tableId) return [];
+  const table = await fetchTableMetadata(tableSchemaId, tableId);
+  const nodes: IFieldNode[] = [];
+  for (const column of table.columns) {
+    if (here && mirrors(here, column)) continue;
     const fieldType = groupByType[column.id];
     if (!fieldType) continue;
     if (leafKind(column.columnType) !== "other") {
       const exposed = groupByTypes[fieldType] ?? {};
-      found.push(toDimensionPath(trail, await withKeys(column, exposed)));
-      continue;
-    }
-    const { refSchemaId, refTableId } = column;
-    const refType = groupByTypes[fieldType];
-    const target = `${refSchemaId}/${refTableId}`;
-    if (
+      nodes.push({
+        kind: "column",
+        dimension: toDimensionPath(trail, await withKeys(column, exposed)),
+      });
+    } else if (
       REF_TYPES.has(column.columnType) &&
-      refSchemaId &&
-      refTableId &&
-      refType &&
-      trail.length + 1 < MAX_TABLES &&
-      !seen.includes(target)
+      column.refSchemaId &&
+      column.refTableId &&
+      groupByTypes[fieldType] &&
+      !seen.includes(`${column.refSchemaId}/${column.refTableId}`)
     ) {
-      const table = await fetchTableMetadata(refSchemaId, refTableId);
-      found.push(
-        ...(await pathsIn(
-          groupByTypes,
-          table.columns,
-          refType,
-          [...trail, column],
-          [...seen, target]
-        ))
-      );
+      nodes.push({
+        kind: "table",
+        dimension: toDimensionPath(trail, column),
+      });
     }
   }
-  return found;
+  return nodes;
 }
 
 function mirrors(before: IColumn, next: IColumn): boolean {

@@ -1,0 +1,291 @@
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { IColumn } from "../../../../../metadata-utils/src/types";
+import DashboardFieldsSidebar from "../../../../app/components/dashboard/DashboardFieldsSidebar.vue";
+import {
+  toDimensionPath,
+  type IFieldNode,
+} from "../../../../app/utils/dashboard/dimensionNodes";
+
+const col = (
+  id: string,
+  label: string,
+  columnType: IColumn["columnType"],
+  description?: string
+): IColumn => ({ id, label, columnType, description });
+
+const subpopulations = col("subpopulations", "Subpopulations", "REFBACK");
+const events = col("events", "Events", "REF_ARRAY", "Visits and follow-ups");
+
+const tree: Record<string, IFieldNode[]> = {
+  "": [
+    col("status", "Status", "ONTOLOGY", "Where the study stands"),
+    col(
+      "countries",
+      "Countries",
+      "ONTOLOGY_ARRAY",
+      "Where the data comes from"
+    ),
+    col("withdrawn", "Withdrawn", "BOOL"),
+    subpopulations,
+    events,
+  ].map((column) => node([], column)),
+  subpopulations: [
+    node([subpopulations], col("countries", "Countries", "ONTOLOGY_ARRAY")),
+    node([subpopulations], col("design", "Design", "ONTOLOGY")),
+  ],
+  events: [node([events], col("kind", "Kind", "ENUM"))],
+};
+
+function node(trail: IColumn[], column: IColumn): IFieldNode {
+  const table = ["REFBACK", "REF_ARRAY"].includes(column.columnType);
+  return {
+    kind: table ? "table" : "column",
+    dimension: toDimensionPath(trail, column),
+  };
+}
+
+const mounted: VueWrapper[] = [];
+
+function mountSidebar(
+  load: (trail: IColumn[]) => Promise<IFieldNode[]> = async (trail) =>
+    tree[trail.map((column) => column.id).join("/")] ?? []
+) {
+  const loader = vi.fn(load);
+  const wrapper = mount(DashboardFieldsSidebar, {
+    props: { rootLabel: "Collections", load: loader },
+    attachTo: document.body,
+  });
+  mounted.push(wrapper);
+  return { wrapper, loader };
+}
+
+afterEach(() => {
+  mounted.splice(0).forEach((wrapper) => wrapper.unmount());
+  document.body.innerHTML = "";
+});
+
+const settle = async () => {
+  for (let i = 0; i < 3; i++) await flushPromises();
+};
+
+const items = (wrapper: VueWrapper) =>
+  wrapper
+    .findAll('[role="treeitem"]')
+    .filter((item) => item.attributes("data-field-key"));
+
+const labels = (wrapper: VueWrapper) =>
+  items(wrapper).map(
+    (item) =>
+      `${item.attributes("aria-level")}:${item.find('[id*="-label-"]').text()}`
+  );
+
+const rowOf = (wrapper: VueWrapper, label: string, level?: number) =>
+  items(wrapper).find(
+    (item) =>
+      item.find('[id*="-label-"]').text() === label &&
+      (level === undefined || item.attributes("aria-level") === String(level))
+  )!;
+
+const press = async (element: Element, key: string) => {
+  element.dispatchEvent(
+    new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })
+  );
+  await settle();
+};
+
+const menuItems = () =>
+  [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map(
+    (entry) => entry.textContent?.trim()
+  );
+
+describe("DashboardFieldsSidebar", () => {
+  it("shows the root table opened and its columns, and loads a branch only when it opens", async () => {
+    const { wrapper, loader } = mountSidebar();
+    await settle();
+    expect(wrapper.find('[role="tree"]').exists()).toBe(true);
+    expect(labels(wrapper)).toEqual([
+      "1:Collections",
+      "2:Status",
+      "2:Countries",
+      "2:Withdrawn",
+      "2:Subpopulations",
+      "2:Events",
+    ]);
+    expect(rowOf(wrapper, "Collections").attributes("aria-expanded")).toBe(
+      "true"
+    );
+    expect(rowOf(wrapper, "Subpopulations").attributes("aria-expanded")).toBe(
+      "false"
+    );
+    expect(
+      rowOf(wrapper, "Status").attributes("aria-expanded")
+    ).toBeUndefined();
+    expect(loader.mock.calls).toEqual([[[]]]);
+
+    await rowOf(wrapper, "Subpopulations").trigger("click");
+    await settle();
+    expect(loader).toHaveBeenCalledTimes(2);
+    expect(loader.mock.calls[1]![0].map((column) => column.id)).toEqual([
+      "subpopulations",
+    ]);
+    expect(rowOf(wrapper, "Subpopulations").attributes("aria-expanded")).toBe(
+      "true"
+    );
+    expect(labels(wrapper).slice(5)).toEqual([
+      "3:Countries",
+      "3:Design",
+      "2:Events",
+    ]);
+  });
+
+  it("names a row by its label, describes it by its description and tags its type", async () => {
+    const { wrapper } = mountSidebar();
+    await settle();
+    const status = rowOf(wrapper, "Status");
+    const description = wrapper.find(
+      `#${CSS.escape(status.attributes("aria-describedby")!)}`
+    );
+    expect(description.text()).toBe("Where the study stands");
+    expect(status.text()).toContain("ontology");
+    expect(rowOf(wrapper, "Withdrawn").text()).toContain("boolean");
+    expect(rowOf(wrapper, "Events").text()).toContain("ref");
+  });
+
+  it("moves with the arrow keys and opens a branch with Enter or the right arrow", async () => {
+    const { wrapper } = mountSidebar();
+    await settle();
+    expect(rowOf(wrapper, "Collections").attributes("tabindex")).toBe("0");
+    expect(rowOf(wrapper, "Status").attributes("tabindex")).toBe("-1");
+    await press(rowOf(wrapper, "Collections").element, "ArrowDown");
+    expect(document.activeElement).toBe(rowOf(wrapper, "Status").element);
+    expect(rowOf(wrapper, "Status").attributes("tabindex")).toBe("0");
+
+    await press(rowOf(wrapper, "Subpopulations").element, "Enter");
+    expect(rowOf(wrapper, "Subpopulations").attributes("aria-expanded")).toBe(
+      "true"
+    );
+    await press(rowOf(wrapper, "Subpopulations").element, "ArrowRight");
+    expect(document.activeElement).toBe(rowOf(wrapper, "Countries", 3).element);
+    await press(rowOf(wrapper, "Countries", 3).element, "ArrowLeft");
+    expect(document.activeElement).toBe(
+      rowOf(wrapper, "Subpopulations").element
+    );
+    await press(rowOf(wrapper, "Subpopulations").element, "ArrowLeft");
+    expect(rowOf(wrapper, "Subpopulations").attributes("aria-expanded")).toBe(
+      "false"
+    );
+  });
+
+  it("searches label and description in the levels loaded, opening the ancestors of a match", async () => {
+    const { wrapper } = mountSidebar();
+    await settle();
+    await rowOf(wrapper, "Subpopulations").trigger("click");
+    await settle();
+    await wrapper.find('input[type="search"]').setValue("countr");
+    expect(labels(wrapper)).toEqual([
+      "1:Collections",
+      "2:Countries",
+      "2:Subpopulations",
+      "3:Countries",
+    ]);
+    await wrapper.find('input[type="search"]').setValue("");
+    await rowOf(wrapper, "Subpopulations").trigger("click");
+    expect(rowOf(wrapper, "Subpopulations").attributes("aria-expanded")).toBe(
+      "false"
+    );
+    await wrapper.find('input[type="search"]').setValue("design");
+    expect(labels(wrapper)).toEqual([
+      "1:Collections",
+      "2:Subpopulations",
+      "3:Design",
+    ]);
+    expect(rowOf(wrapper, "Subpopulations").attributes("aria-expanded")).toBe(
+      "true"
+    );
+    await wrapper.find('input[type="search"]').setValue("follow-ups");
+    expect(labels(wrapper)).toEqual(["1:Collections", "2:Events"]);
+    await wrapper.find('input[type="search"]').setValue("kind");
+    expect(labels(wrapper)).toEqual(["1:Collections"]);
+    expect(wrapper.text()).toContain("No field matches");
+  });
+
+  it("opens the Add menu from Enter on a column, takes the choice with the keyboard and returns focus", async () => {
+    const { wrapper } = mountSidebar();
+    await settle();
+    await press(rowOf(wrapper, "Status").element, "Enter");
+    expect(menuItems()).toEqual(["Chart", "Pivot table"]);
+    expect(document.activeElement?.textContent?.trim()).toBe("Chart");
+    await press(document.activeElement!, "ArrowDown");
+    (document.activeElement as HTMLElement).click();
+    await settle();
+    const [added] = wrapper.emitted("add")!;
+    expect((added![0] as IFieldNode).dimension.value).toBe("status");
+    expect(added![1]).toBe("pivot");
+    expect(menuItems()).toEqual([]);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      "Add Status"
+    );
+  });
+
+  it("offers a count tile for a table, and closes the menu on Escape", async () => {
+    const { wrapper } = mountSidebar();
+    await settle();
+    const add = rowOf(wrapper, "Subpopulations").find("[data-field-add]");
+    expect(add.attributes("aria-haspopup")).toBe("menu");
+    expect(add.attributes("aria-expanded")).toBe("false");
+    await add.trigger("click");
+    await settle();
+    expect(menuItems()).toEqual(["Count tile"]);
+    expect(add.attributes("aria-expanded")).toBe("true");
+    await press(document.activeElement!, "Escape");
+    expect(menuItems()).toEqual([]);
+    expect(document.activeElement).toBe(add.element);
+    expect(wrapper.emitted("add")).toBeUndefined();
+  });
+
+  it("collapses with a button that says so, and opens again", async () => {
+    const { wrapper } = mountSidebar();
+    await settle();
+    const hide = wrapper.find("button[aria-controls]");
+    expect(hide.attributes("aria-expanded")).toBe("true");
+    expect(hide.text()).toContain("Hide fields");
+    await hide.trigger("click");
+    expect(hide.attributes("aria-expanded")).toBe("false");
+    expect(hide.text()).toContain("Show fields");
+    expect(wrapper.find("#dashboard-fields-panel").isVisible()).toBe(false);
+  });
+
+  it("emits the node on dragstart and a dragEnd at the end", async () => {
+    const { wrapper } = mountSidebar();
+    await settle();
+    const row = rowOf(wrapper, "Subpopulations");
+    expect(row.attributes("draggable")).toBe("true");
+    await row.trigger("dragstart");
+    await row.trigger("dragend");
+    const [[started]] = wrapper.emitted("dragStart")! as [[IFieldNode]];
+    expect(started.kind).toBe("table");
+    expect(started.dimension.value).toBe("subpopulations");
+    expect(wrapper.emitted("dragEnd")).toHaveLength(1);
+  });
+
+  it("says when a level fails to load and loads it again on Try again", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let calls = 0;
+    const { wrapper } = mountSidebar(async (trail) => {
+      if (trail.length === 1 && ++calls === 1) throw new Error("busy");
+      return tree[trail.map((column) => column.id).join("/")] ?? [];
+    });
+    await settle();
+    await rowOf(wrapper, "Subpopulations").trigger("click");
+    await settle();
+    const retry = wrapper
+      .findAll("button")
+      .find((button) => button.text() === "Try again")!;
+    expect(retry.exists()).toBe(true);
+    await retry.trigger("click");
+    await settle();
+    expect(labels(wrapper)).toContain("3:Design");
+    vi.restoreAllMocks();
+  });
+});
