@@ -464,14 +464,6 @@ function startDrag(event: DragEvent, node: IFieldNode) {
             @dragend="emit('dragEnd')"
           >
             <span
-              v-if="!selecting"
-              data-drag-handle
-              aria-hidden="true"
-              class="mt-1 flex w-3 shrink-0 justify-center text-input-description"
-            >
-              <BaseIcon name="drag" :width="12" />
-            </span>
-            <span
               class="mt-1 flex w-4 shrink-0 justify-center"
               aria-hidden="true"
               @click.stop="row.open !== null && toggle(row)"
@@ -519,18 +511,19 @@ function startDrag(event: DragEvent, node: IFieldNode) {
               v-if="!selecting"
               class="shrink-0"
               :class="
-                tabKey === row.key
+                menu?.node.dimension.value === row.key
                   ? 'opacity-100'
-                  : 'opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100'
+                  : '[@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover/row:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-focus-within/row:opacity-100'
               "
             >
               <Button
                 type="text"
                 size="tiny"
-                icon="plus"
-                label="Add"
+                icon="more-vert"
+                iconOnly
+                :label="`Add ${row.label} to the dashboard`"
                 data-field-add
-                :aria-label="`Add ${row.label}`"
+                :aria-label="`Add ${row.label} to the dashboard`"
                 aria-haspopup="menu"
                 :aria-expanded="menu?.node.dimension.value === row.key"
                 :tabindex="tabKey === row.key ? 0 : -1"

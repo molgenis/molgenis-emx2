@@ -179,7 +179,7 @@ describe("DashboardFieldsSidebar", () => {
     expect(tabbable[0]).toBe(box.element);
   });
 
-  it("shows a muted grip on every draggable row, always, outside the accessible name, with the grab cursor", async () => {
+  it("shows no grip on a draggable row, and keeps the grab cursor", async () => {
     const { wrapper } = await mountOpen(async () => [
       node([], col("status", "Status", "ONTOLOGY")),
       node([], col("withdrawn", "Withdrawn", "BOOL")),
@@ -190,20 +190,37 @@ describe("DashboardFieldsSidebar", () => {
     );
     expect(rows.length).toBeGreaterThan(1);
     for (const row of rows) {
-      const grip = row.get("[data-drag-handle]");
-      expect(grip.attributes("aria-hidden")).toBe("true");
-      expect(grip.classes()).toContain("text-input-description");
-      expect(grip.classes().join(" ")).not.toMatch(
-        /hidden|invisible|group-hover|opacity/
-      );
+      expect(row.find("[data-drag-handle]").exists()).toBe(false);
       expect(row.classes()).toContain("cursor-grab");
       expect(row.classes()).toContain("active:cursor-grabbing");
-      expect(row.classes()).not.toContain("cursor-pointer");
-      const name = row.attributes("aria-labelledby")!;
-      expect(row.get(`#${CSS.escape(name)}`).text()).not.toContain(
-        grip.text() || "\u0000"
-      );
     }
+  });
+
+  it("offers the Add menu from an icon-only vertical-dots button named for its field, shown on hover or focus on a mouse device and always on touch", async () => {
+    const { wrapper } = await mountOpen(async () => [
+      node([], col("status", "Status", "ONTOLOGY")),
+    ]);
+    await settle();
+    const row = rowOf(wrapper, "Status");
+    const add = row.get("[data-field-add]");
+    expect(add.element.tagName).toBe("BUTTON");
+    expect(add.attributes("aria-label")).toBe("Add Status to the dashboard");
+    expect(add.attributes("aria-haspopup")).toBe("menu");
+    expect(add.get("span").classes()).toContain("sr-only");
+    expect(add.classes()).toContain("w-button-tiny");
+    const shell = add.element.parentElement!;
+    const classes = shell.className;
+    const mouse = "[@media(hover:hover)_and_(pointer:fine)]";
+    expect(classes).toContain(`${mouse}:opacity-0`);
+    expect(classes).toContain(`${mouse}:group-hover/row:opacity-100`);
+    expect(classes).toContain(`${mouse}:group-focus-within/row:opacity-100`);
+    expect(classes).not.toMatch(/(^|\s)(hidden|invisible)(\s|$)/);
+    await add.trigger("click");
+    await settle();
+    expect(add.element.parentElement!.className).toContain("opacity-100");
+    expect(add.element.parentElement!.className).not.toContain(
+      `${mouse}:opacity-0`
+    );
   });
 
   it("wraps a long label onto more lines, beside its tag, and keeps the fields in the order the loader gives them", async () => {
@@ -452,7 +469,7 @@ describe("DashboardFieldsSidebar", () => {
     expect(added![1]).toBe("pivot");
     expect(menuItems()).toEqual([]);
     expect(document.activeElement?.getAttribute("aria-label")).toBe(
-      "Add Status"
+      "Add Status to the dashboard"
     );
   });
 
