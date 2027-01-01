@@ -482,9 +482,9 @@ function startDrag(event: DragEvent, node: IFieldNode) {
             v-if="!picking"
             data-drag-handle
             aria-hidden="true"
-            class="mt-1 flex w-4 shrink-0 justify-center text-input-description"
+            class="mt-1 flex w-3 shrink-0 justify-center text-input-description"
           >
-            <BaseIcon name="drag" :width="16" />
+            <BaseIcon name="drag" :width="12" />
           </span>
           <span
             class="mt-1 flex w-4 shrink-0 justify-center"
@@ -498,7 +498,7 @@ function startDrag(event: DragEvent, node: IFieldNode) {
             />
           </span>
           <span class="flex min-w-0 flex-1 flex-col">
-            <span class="flex items-start gap-2">
+            <span class="flex flex-wrap items-start gap-x-2">
               <span
                 :id="`${uid}-label-${row.key}`"
                 class="min-w-0 break-words text-heading-sm font-bold"

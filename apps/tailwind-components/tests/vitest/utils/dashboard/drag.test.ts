@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { IDashboardLayout } from "../../../../types/dashboard";
 import {
+  cuePlacement,
   dropTarget,
   packPanels,
   type IPackItem,
@@ -102,5 +103,31 @@ describe("dropTarget with a wide panel next to a tall one", () => {
     expect(
       dropTarget(owner, "p1", 100, size.height + 5, spec, size)
     ).toBeNull();
+  });
+});
+
+describe("cuePlacement", () => {
+  const view = { width: 1000, height: 800 };
+  const pointer = (x: number, y: number) => ({ x, y });
+
+  it("sits right of and below the pointer when it fits", () => {
+    expect(cuePlacement(pointer(100, 100), view)).toEqual({
+      left: "116px",
+      top: "116px",
+    });
+  });
+
+  it("flips to the left of the pointer near the right edge, anchored by its right side", () => {
+    expect(cuePlacement(pointer(900, 100), view)).toEqual({
+      right: "116px",
+      top: "116px",
+    });
+  });
+
+  it("flips above the pointer near the bottom edge", () => {
+    expect(cuePlacement(pointer(100, 760), view)).toEqual({
+      left: "116px",
+      bottom: "56px",
+    });
   });
 });

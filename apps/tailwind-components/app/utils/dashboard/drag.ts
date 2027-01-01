@@ -89,3 +89,23 @@ export function dropTarget(
   const { score: _score, ...target } = best;
   return target;
 }
+
+const CUE_GAP = 16;
+const CUE_WIDTH = 320;
+const CUE_HEIGHT = 96;
+
+export function cuePlacement(
+  pointer: { x: number; y: number },
+  viewport: { width: number; height: number }
+): Record<string, string> {
+  const fitsRight = pointer.x + CUE_GAP + CUE_WIDTH <= viewport.width;
+  const fitsBelow = pointer.y + CUE_GAP + CUE_HEIGHT <= viewport.height;
+  return {
+    ...(fitsRight
+      ? { left: `${pointer.x + CUE_GAP}px` }
+      : { right: `${viewport.width - pointer.x + CUE_GAP}px` }),
+    ...(fitsBelow
+      ? { top: `${pointer.y + CUE_GAP}px` }
+      : { bottom: `${viewport.height - pointer.y + CUE_GAP}px` }),
+  };
+}

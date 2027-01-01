@@ -157,6 +157,8 @@ describe("DashboardFieldsSidebar", () => {
     const label = rowOf(wrapper, long).get('[id*="-label-"]');
     expect(label.classes()).not.toContain("truncate");
     expect(label.classes()).toContain("break-words");
+    expect(label.classes()).not.toContain("break-all");
+    expect(label.element.parentElement!.classList).toContain("flex-wrap");
     expect(rowOf(wrapper, long).text()).toContain("non_negative_int");
   });
 

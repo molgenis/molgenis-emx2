@@ -44,7 +44,11 @@ import {
   type IGroupByLogEntry,
 } from "../../composables/useDashboardLoad";
 import { movePanel } from "../../utils/dashboard/layout";
-import { dropTarget, type IDropTarget } from "../../utils/dashboard/drag";
+import {
+  cuePlacement,
+  dropTarget,
+  type IDropTarget,
+} from "../../utils/dashboard/drag";
 import { layoutSize, snapLayout } from "../../utils/dashboard/resize";
 import Button from "../Button.vue";
 import InputListbox from "../input/Listbox.vue";
@@ -687,7 +691,12 @@ const cue = computed(() => {
   const action = dropAction.value;
   const node = dragField.value;
   if (!action || !node) return null;
-  const position = { left: pointer.value.x + 16, top: pointer.value.y + 16 };
+  const position = {
+    style: cuePlacement(pointer.value, {
+      width: window.innerWidth,
+      height: window.innerHeight,
+    }),
+  };
   if (action.to === "blocked") {
     return { ...position, text: refusal(node), warning: true };
   }
@@ -1111,7 +1120,7 @@ function hrefOf(panel: CountPanel): string {
       :class="
         cue.warning ? 'bg-invalid text-invalid' : 'bg-content text-record-value'
       "
-      :style="{ left: `${cue.left}px`, top: `${cue.top}px` }"
+      :style="cue.style"
     >
       {{ cue.text }}
     </div>
