@@ -13,12 +13,17 @@ import static org.molgenis.emx2.ColumnType.LONG;
 import static org.molgenis.emx2.ColumnType.ONTOLOGY;
 import static org.molgenis.emx2.ColumnType.ONTOLOGY_ARRAY;
 import static org.molgenis.emx2.ColumnType.PERIOD;
+import static org.molgenis.emx2.ColumnType.PERIOD_ARRAY;
 import static org.molgenis.emx2.ColumnType.STRING;
 import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.Operator.IN_BIN;
 import static org.molgenis.emx2.Row.row;
+import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.TableMetadata.table;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
@@ -32,6 +37,7 @@ import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Query;
 import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.SelectColumn;
 import org.molgenis.emx2.TableType;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
@@ -39,9 +45,11 @@ class GroupBreaksTest {
 
   private static final String SCHEMA_NAME = GroupBreaksTest.class.getSimpleName();
   private static final String PEOPLE = "People";
+  private static final String COUNT = "_count";
   private static final String NAME = "name";
   private static final String DISEASE = "disease";
   private static final String DISEASES = "diseases";
+  private static final String GROUP_BY = "{\"People_groupBy\":[";
   private static final String VALIDATION_SCHEMA = SCHEMA_NAME + "_validation";
 
   private static Database database;
@@ -155,6 +163,157 @@ class GroupBreaksTest {
             row("id", "p6"));
   }
 
+  private static String groupBy(SelectColumn... columns) {
+    return database.getSchema(SCHEMA_NAME).groupBy(PEOPLE).select(columns).retrieveJSON();
+  }
+
+  static Stream<Arguments> binForms() {
+    return Stream.of(
+        Arguments.of(
+            "number breaks: outer bins open, a break opens the bin it starts",
+            "age",
+            "[{\"_count\":1,\"age\":{\"name\":\",18\",\"label\":\"x < 18\"}},"
+                + "{\"_count\":2,\"age\":{\"name\":\"18,65\",\"label\":\"18 ≤ x < 65\"}},"
+                + "{\"_count\":1,\"age\":{\"name\":\"65,\",\"label\":\"x ≥ 65\"}},"
+                + "{\"_count\":2,\"age\":null}]"),
+        Arguments.of(
+            "decimal breaks, typed as decimals",
+            "weight",
+            "[{\"_count\":1,\"weight\":{\"name\":\",50.5\",\"label\":\"x < 50.5\"}},"
+                + "{\"_count\":1,\"weight\":{\"name\":\"50.5,80\",\"label\":\"50.5 ≤ x < 80\"}},"
+                + "{\"_count\":1,\"weight\":{\"name\":\"80,\",\"label\":\"x ≥ 80\"}},"
+                + "{\"_count\":3,\"weight\":null}]"),
+        Arguments.of(
+            "long breaks beyond the int range",
+            "big",
+            "[{\"_count\":1,\"big\":{\"name\":\",10000000000\",\"label\":\"x < 10000000000\"}},"
+                + "{\"_count\":2,\"big\":{\"name\":\"10000000000,\",\"label\":\"x ≥ 10000000000\"}},"
+                + "{\"_count\":3,\"big\":null}]"),
+        Arguments.of(
+            "date breaks",
+            "seen",
+            "[{\"_count\":1,\"seen\":{\"name\":\",2000-01-01\",\"label\":\"x < 2000-01-01\"}},"
+                + "{\"_count\":1,\"seen\":{\"name\":\"2000-01-01,2010-01-01\",\"label\":\"2000-01-01 ≤ x < 2010-01-01\"}},"
+                + "{\"_count\":1,\"seen\":{\"name\":\"2010-01-01,\",\"label\":\"x ≥ 2010-01-01\"}},"
+                + "{\"_count\":3,\"seen\":null}]"),
+        Arguments.of(
+            "datetime breaks keep the time part",
+            "stamp",
+            "[{\"_count\":1,\"stamp\":{\"name\":\",2000-01-01T00:00:00\",\"label\":\"x < 2000-01-01T00:00:00\"}},"
+                + "{\"_count\":2,\"stamp\":{\"name\":\"2000-01-01T00:00:00,\",\"label\":\"x ≥ 2000-01-01T00:00:00\"}},"
+                + "{\"_count\":3,\"stamp\":null}]"),
+        Arguments.of(
+            "date period of five years",
+            "born",
+            "[{\"_count\":2,\"born\":{\"name\":\"2000-01-01,2005-01-01\",\"label\":\"2000-01-01 ≤ x < 2005-01-01\"}},"
+                + "{\"_count\":1,\"born\":{\"name\":\"2005-01-01,2010-01-01\",\"label\":\"2005-01-01 ≤ x < 2010-01-01\"}},"
+                + "{\"_count\":3,\"born\":null}]"),
+        Arguments.of(
+            "datetime without breaks stays per year and keeps the time part",
+            "logged",
+            "[{\"_count\":1,\"logged\":{\"name\":\"2001-01-01T00:00:00,2002-01-01T00:00:00\",\"label\":\"2001\"}},"
+                + "{\"_count\":5,\"logged\":null}]"),
+        Arguments.of(
+            "date without breaks stays per year",
+            "collected",
+            "[{\"_count\":1,\"collected\":{\"name\":\"2001-01-01,2002-01-01\",\"label\":\"2001\"}},"
+                + "{\"_count\":5,\"collected\":null}]"));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("binForms")
+  void binnedColumn_groupsByItsBin_andAnswersNameAndLabel(
+      String name, String column, String groups) {
+    assertEquals("{\"People_groupBy\":" + groups + "}", groupBy(s(COUNT), s(column)));
+  }
+
+  @Test
+  void levelTwo_rollsATermUpToItsAncestorAndKeepsATermAboveThatDepth() {
+    assertEquals(
+        GROUP_BY
+            + "{\"_count\":1,\"disease\":{\"name\":\"cardio\"}},"
+            + "{\"_count\":1,\"disease\":{\"name\":\"diabetes\"}},"
+            + "{\"_count\":1,\"disease\":{\"name\":\"heart\"}},"
+            + "{\"_count\":1,\"disease\":{\"name\":\"loop\"}},"
+            + "{\"_count\":1,\"disease\":{\"name\":\"vessel\"}},"
+            + "{\"_count\":1,\"disease\":null}]}",
+        groupBy(s(COUNT), s(DISEASE, s(NAME)).level(2)));
+  }
+
+  @Test
+  void levelOne_rollsEveryTermUpToItsTopTerm() {
+    assertEquals(
+        GROUP_BY
+            + "{\"_count\":3,\"disease\":{\"name\":\"cardio\"}},"
+            + "{\"_count\":1,\"disease\":{\"name\":\"diabetes\"}},"
+            + "{\"_count\":1,\"disease\":{\"name\":\"loop\"}},"
+            + "{\"_count\":1,\"disease\":null}]}",
+        groupBy(s(COUNT), s(DISEASE, s(NAME)).level(1)));
+  }
+
+  @Test
+  void levelDeeperThanAnyTerm_leavesEveryTermAsItIsAndATermWithoutATopTermToo() {
+    assertEquals(
+        GROUP_BY
+            + "{\"_count\":1,\"disease\":{\"name\":\"arrhythmia\"}},"
+            + "{\"_count\":1,\"disease\":{\"name\":\"cardio\"}},"
+            + "{\"_count\":1,\"disease\":{\"name\":\"diabetes\"}},"
+            + "{\"_count\":1,\"disease\":{\"name\":\"loop\"}},"
+            + "{\"_count\":1,\"disease\":{\"name\":\"vessel\"}},"
+            + "{\"_count\":1,\"disease\":null}]}",
+        groupBy(s(COUNT), s(DISEASE, s(NAME)).level(9)));
+  }
+
+  @Test
+  void levelOnAnArray_countsABaseRowOncePerAncestorEvenWithTwoTermsUnderIt() {
+    assertEquals(
+        GROUP_BY
+            + "{\"_count\":1,\"diseases\":{\"name\":\"cardio\"}},"
+            + "{\"_count\":1,\"diseases\":{\"name\":\"diabetes\"}},"
+            + "{\"_count\":1,\"diseases\":{\"name\":\"heart\"}},"
+            + "{\"_count\":1,\"diseases\":{\"name\":\"vessel\"}},"
+            + "{\"_count\":3,\"diseases\":null}]}",
+        groupBy(s(COUNT), s(DISEASES, s(NAME)).level(2)));
+  }
+
+  @Test
+  void levelOnAnOntologyColumnWhoseTableHasNoParent_isRejected() {
+    MolgenisException exception =
+        assertThrows(MolgenisException.class, () -> groupBy(s(COUNT), s("odd", s(NAME)).level(2)));
+    assertTrue(exception.getMessage().contains("to have a parent column"), exception.getMessage());
+  }
+
+  @Test
+  void levelBelowOne_isRejected() {
+    MolgenisException exception =
+        assertThrows(
+            MolgenisException.class, () -> groupBy(s(COUNT), s(DISEASE, s(NAME)).level(0)));
+    assertTrue(exception.getMessage().contains("level"));
+  }
+
+  @Test
+  void levelOnAColumnThatIsNoOntology_isRejected() {
+    Schema schema = database.getSchema(SCHEMA_NAME);
+    MolgenisException exception =
+        assertThrows(
+            MolgenisException.class,
+            () -> schema.groupBy(PEOPLE).select(s(COUNT), s("age").level(2)).retrieveJSON());
+    assertTrue(exception.getMessage().contains("level"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"age", "weight", "big", "born", "seen", "stamp", "collected", "logged"})
+  void theNameOfABin_filtersOnTheRowsOfThatBin(String column) throws JsonProcessingException {
+    for (JsonNode group :
+        new ObjectMapper().readTree(groupBy(s(COUNT), s(column))).get("People_groupBy")) {
+      if (!group.get(column).isNull()) {
+        String bin = group.get(column).get(NAME).asText();
+        Query inBin = database.getSchema(SCHEMA_NAME).query(PEOPLE).where(f(column, IN_BIN, bin));
+        assertEquals(group.get(COUNT).asInt(), inBin.retrieveRows().size(), bin);
+      }
+    }
+  }
+
   @Test
   void severalBins_giveTheRowsOfEachBin_andAnArrayNeedsOneElement() {
     Schema schema = database.dropCreateSchema(SCHEMA_NAME + "_inBin");
@@ -193,6 +352,49 @@ class GroupBreaksTest {
     Query query = database.getSchema(SCHEMA_NAME).query(PEOPLE).where(f("age", IN_BIN, bin));
     MolgenisException exception = assertThrows(MolgenisException.class, query::retrieveRows);
     assertTrue(exception.getMessage().contains("such as '18,65'"), exception.getMessage());
+  }
+
+  @Test
+  void aPeriod_countsInWholeYears_withoutItsDays() {
+    Schema schema = database.dropCreateSchema(SCHEMA_NAME + "_period");
+    schema.create(
+        table(
+            PEOPLE,
+            column("id").setPkey(),
+            column("age").setType(PERIOD).setGroupBreaks("P0Y", "P1Y", "P40Y"),
+            column("ages").setType(PERIOD_ARRAY).setGroupBreaks("P40Y"),
+            column("noBreaks").setType(PERIOD)));
+    schema
+        .getTable(PEOPLE)
+        .insert(
+            row("id", "400 days", "age", "P400D", "ages", "P39Y,P40Y,P41Y"),
+            row("id", "12 months", "age", "P12M"),
+            row("id", "almost 40", "age", "P39Y11M30D"),
+            row("id", "40", "age", "P40Y"),
+            row("id", "no age"));
+    assertEquals(
+        GROUP_BY
+            + "{\"_count\":1,\"age\":{\"name\":\"P0Y,P1Y\",\"label\":\"0 ≤ x < 1\"}},"
+            + "{\"_count\":2,\"age\":{\"name\":\"P1Y,P40Y\",\"label\":\"1 ≤ x < 40\"}},"
+            + "{\"_count\":1,\"age\":{\"name\":\"P40Y,\",\"label\":\"x ≥ 40\"}},"
+            + "{\"_count\":1,\"age\":null}]}",
+        schema.groupBy(PEOPLE).select(s(COUNT), s("age")).retrieveJSON());
+    assertEquals(
+        GROUP_BY
+            + "{\"_count\":1,\"ages\":{\"name\":\",P40Y\",\"label\":\"x < 40\"}},"
+            + "{\"_count\":1,\"ages\":{\"name\":\"P40Y,\",\"label\":\"x ≥ 40\"}},"
+            + "{\"_count\":4,\"ages\":null}]}",
+        schema.groupBy(PEOPLE).select(s(COUNT), s("ages")).retrieveJSON());
+    assertEquals("400 days", idsInBin(schema, "age", ",P1Y"));
+    assertEquals("12 months,almost 40", idsInBin(schema, "age", "P1Y,P40Y"));
+    assertEquals("almost 40", idsInBin(schema, "age", "P30Y,P40Y"));
+    assertEquals("400 days", idsInBin(schema, "ages", "P41Y,"));
+    Query withoutBreaks = schema.groupBy(PEOPLE).select(s(COUNT), s("noBreaks"));
+    MolgenisException exception =
+        assertThrows(MolgenisException.class, withoutBreaks::retrieveJSON);
+    assertTrue(
+        exception.getMessage().contains("cannot be a dimension without 'groupBreaks'"),
+        exception.getMessage());
   }
 
   static Stream<Arguments> invalidGroupBreaks() {

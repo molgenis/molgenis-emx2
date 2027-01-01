@@ -3,12 +3,16 @@ package org.molgenis.emx2.sql.groupby;
 import static org.molgenis.emx2.Constants.TEXT_SEARCH_COLUMN_NAME;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import org.molgenis.emx2.AggregateLevel;
 import org.molgenis.emx2.Column;
+import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.Filter;
+import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Operator;
 import org.molgenis.emx2.PermissionDeniedException;
 import org.molgenis.emx2.PermissionEvaluator;
@@ -17,15 +21,24 @@ import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.sql.SqlSchemaMetadata;
 
 /**
- * What the active user may see of a link, and use in a filter through a link. Each table is checked
- * with the role in its own schema.
+ * What the active user may use in a grouped count, and in a filter through a link of any query.
+ * Count, Aggregator and Range have the same rights, but only Count sees exact counts. Exists sees
+ * no count, only which groups exist. Each table is checked with the role in its own schema.
  */
 public final class GroupByPermissions {
 
   private GroupByPermissions() {}
 
+  static boolean hasRoundedCounts(TableMetadata table) {
+    return !level(table).isAtLeast(AggregateLevel.COUNT);
+  }
+
   public static boolean canUse(TableMetadata table) {
     return level(table).isAtLeast(AggregateLevel.EXISTS);
+  }
+
+  public static boolean canCount(TableMetadata table) {
+    return level(table).isAtLeast(AggregateLevel.RANGE);
   }
 
   public static boolean canView(TableMetadata table) {
@@ -33,8 +46,39 @@ public final class GroupByPermissions {
     return schema != null && PermissionEvaluator.canView(schema, table);
   }
 
+  public static boolean canSearch(TableMetadata table) {
+    return getRefusalToSearch(table) == null;
+  }
+
+  static boolean isRowLevelRestricted(TableMetadata table) {
+    Schema schema = schemaOf(table);
+    return schema == null || PermissionEvaluator.isRowLevelRestricted(schema, table);
+  }
+
+  public static boolean canSelect(TableMetadata table, boolean isBase, Column column) {
+    GroupByFieldType type = GroupByFieldType.of(table, isBase, column);
+    return type != GroupByFieldType.NONE && getRefusalToSelect(table, column, type) == null;
+  }
+
+  static void checkSelectPermitted(TableMetadata table, boolean isBase, Column column) {
+    throwIfRefused(getRefusalToSelect(table, column, GroupByFieldType.of(table, isBase, column)));
+  }
+
   static void checkUsePermitted(TableMetadata table) {
     throwIfRefused(getRefusalToUse(table));
+  }
+
+  static void checkCountPermitted(TableMetadata table) {
+    throwIfRefused(
+        canCount(table) ? null : "A count needs RANGE on table '" + table.getTableName() + "'");
+  }
+
+  static void checkExactCountPermitted(TableMetadata table) {
+    throwIfRefused(
+        hasRoundedCounts(table)
+            ? "A sum, average, minimum or maximum needs COUNT on table '%s', which the query uses"
+                .formatted(table.getTableName())
+            : null);
   }
 
   static void checkViewPermitted(TableMetadata table) {
@@ -60,6 +104,36 @@ public final class GroupByPermissions {
     return canView(table)
         ? null
         : "This query needs VIEWER on table '" + table.getTableName() + "'";
+  }
+
+  /**
+   * The same for each table: the base table, and a linked table at any depth. A label groups by the
+   * key of its row, so it needs Viewer also when it is an enum.
+   */
+  @Nullable
+  private static String getRefusalToSelect(
+      TableMetadata table, Column column, GroupByFieldType type) {
+    if (type == GroupByFieldType.LINK) {
+      String refusal = getRefusalToUse(column.getTable());
+      return refusal != null ? refusal : getRefusalToUse(column.getRefTable());
+    }
+    boolean needsNoViewer =
+        (type == GroupByFieldType.VALUE && isEnumOrBoolean(column))
+            || (type == GroupByFieldType.BIN && column.getGroupBreaks() != null);
+    return needsNoViewer
+        ? getRefusalToUse(column.getTable())
+        : getRefusalToViewColumn(table, column);
+  }
+
+  /** Every role may view an ontology, but not the data table that inherits its columns. */
+  @Nullable
+  private static String getRefusalToViewColumn(TableMetadata table, Column column) {
+    String refusal = getRefusalToView(column.getTable());
+    return refusal != null ? refusal : getRefusalToView(table);
+  }
+
+  static void checkViewPermitted(TableMetadata table, Column column) {
+    throwIfRefused(getRefusalToViewColumn(table, column));
   }
 
   /** A query for rows shows, searches and filters a link only when the user may view it. */
@@ -167,6 +241,46 @@ public final class GroupByPermissions {
     return column != null && column.isPrimaryKey() && !isThroughLink(column, part);
   }
 
+  private static void checkLinkFilterPermitted(Column link, Filter part) {
+    checkUsePermitted(link.getRefTable());
+    if (!part.getSubfilters().isEmpty()) {
+      checkFilterPermitted(link.getRefTable(), part);
+    } else if (part.getOperator() != Operator.IS_NULL) {
+      checkViewLinkPermitted(link);
+    }
+  }
+
+  static void checkFilterPermitted(TableMetadata table, Filter filter) {
+    for (Filter part : withoutGroups(filter)) {
+      if (isOnRow(part)) {
+        checkSearchPermitted(table);
+      }
+      if (TEXT_SEARCH_COLUMN_NAME.equals(part.getColumn()) && !isSearch(part)) {
+        checkStoredNamePermitted(table, part.getColumn());
+      }
+      if (isOnColumn(table, part)) {
+        checkFilterColumnPermitted(table, part);
+      }
+    }
+  }
+
+  static void checkSearchPermitted(TableMetadata table) {
+    throwIfRefused(getRefusalToSearch(table));
+  }
+
+  /** A text search also reads the tables that this table inherits from. */
+  @Nullable
+  private static String getRefusalToSearch(TableMetadata table) {
+    String refusal = getRefusalToView(table);
+    TableMetadata inherited = table.getInheritedTable();
+    return refusal != null || inherited == null ? refusal : getRefusalToSearch(inherited);
+  }
+
+  /** An operator in place of a column, or a text search, which ignores the column it is under. */
+  private static boolean isOnRow(Filter part) {
+    return isTextSearch(part) || isNamedAsItsOperator(part);
+  }
+
   /**
    * A column can have the name of an operator. Then the query reads that column. A search with a
    * nested filter ignores the search or the nested filter, depending on the query.
@@ -190,6 +304,114 @@ public final class GroupByPermissions {
   private static boolean isSearch(Filter part) {
     return part.getOperator() == Operator.TEXT_SEARCH
         || part.getOperator() == Operator.TRIGRAM_SEARCH;
+  }
+
+  private static void checkFilterColumnPermitted(TableMetadata table, Filter part) {
+    Column column = table.getColumnByNameIncludingSubclasses(part.getColumn());
+    if (column == null) {
+      throw new MolgenisException(
+          "Filter '%s' is not a column of table '%s'. Filter a linked table in the nested form, such as site: { name: ... }"
+              .formatted(part.getColumn(), table.getTableName()));
+    }
+    boolean isNested = !part.getSubfilters().isEmpty();
+    if (isNested && (part.getOperator() != null || !column.isReference())) {
+      throw new MolgenisException(
+          "Filter '%s' of table '%s' cannot hold a nested filter. Only a link without an operator can"
+              .formatted(part.getColumn(), table.getTableName()));
+    }
+    if (column.isReference()) {
+      checkUsePermitted(column.getTable());
+      checkLinkFilterPermitted(column, part);
+    }
+    if (isNested) {
+      return;
+    }
+    String refusal = getRefusalToViewColumn(table, column);
+    if (refusal != null) {
+      checkUsePermitted(column.getTable());
+      if (column.isReference()) {
+        checkViewLinkPermitted(column);
+      } else if (!isEnumOrBoolean(column) && !isFilterOnGroupBreaks(column, part)) {
+        throw new PermissionDeniedException(
+            "Filter '%s' is refused. %s%s"
+                .formatted(column.getName(), refusal, adviceForBins(column)));
+      }
+    }
+  }
+
+  /** Without Viewer, a user can merge the bins of the model, and not split them. */
+  static void checkBreaksPermitted(
+      TableMetadata table, boolean isBase, Column column, GroupBreaks breaks) {
+    String refusal = getRefusalToViewColumn(table, column);
+    if (refusal == null) {
+      return;
+    }
+    checkUsePermitted(column.getTable());
+    boolean hasGroupBreaks =
+        column.getGroupBreaks() != null
+            && GroupByFieldType.of(table, isBase, column) == GroupByFieldType.BIN;
+    if (!hasGroupBreaks || !breaks.mergesBinsOf(GroupBreaks.of(column))) {
+      throw new PermissionDeniedException(
+          "The 'breaks' of '%s' are refused. %s%s"
+              .formatted(
+                  column.getName(),
+                  refusal,
+                  hasGroupBreaks
+                      ? ", or breaks that are also 'groupBreaks': "
+                          + String.join(",", column.getGroupBreaks())
+                      : ""));
+    }
+  }
+
+  /** Such a filter shows no more than the bins that this user sees in a grouped count. */
+  private static boolean isFilterOnGroupBreaks(Column column, Filter part) {
+    if (part.getOperator() != Operator.IN_BIN || column.getGroupBreaks() == null) {
+      return false;
+    }
+    GroupBreaks breaks = GroupBreaks.of(column);
+    return Arrays.stream(part.getValues())
+        .map(name -> GroupByBin.of(column, String.valueOf(name)))
+        .flatMap(bin -> Stream.of(bin.lowerBound(), bin.upperBound()))
+        .allMatch(bound -> bound == null || breaks.isBreak(bound));
+  }
+
+  private static String adviceForBins(Column column) {
+    return column.getGroupBreaks() == null
+        ? ""
+        : ", or 'in_bin' with ends that fit 'groupBreaks' "
+            + String.join(",", column.getGroupBreaks());
+  }
+
+  private static boolean readsLinkedTable(Column column, Filter part) {
+    return column.isRefback() || (column.isReference() && !part.getSubfilters().isEmpty());
+  }
+
+  /** The tables that a filter goes through, with the table that stores each inherited column. */
+  static List<TableMetadata> filterTables(TableMetadata table, Filter filter) {
+    List<TableMetadata> result = new ArrayList<>();
+    for (Filter part : withoutGroups(filter)) {
+      if (isOnColumn(table, part)) {
+        Column column = table.getColumnByNameIncludingSubclasses(part.getColumn());
+        result.add(column.getTable());
+        if (readsLinkedTable(column, part)) {
+          result.addAll(linkTables(column));
+          result.addAll(filterTables(column.getRefTable(), part));
+        }
+      }
+    }
+    return result;
+  }
+
+  /** The tables that a link reads. The table that a refback points to can inherit the column. */
+  static List<TableMetadata> linkTables(Column link) {
+    TableMetadata storesLink =
+        link.isRefback() ? link.getRefBackColumn().getTable() : link.getTable();
+    return List.of(link.getTable(), storesLink, link.getRefTable());
+  }
+
+  static boolean isEnumOrBoolean(Column column) {
+    ColumnType type = column.getColumnType();
+    return type.isEnum() || type == ColumnType.BOOL || type == ColumnType.BOOL_ARRAY;
   }
 
   private static AggregateLevel level(TableMetadata table) {

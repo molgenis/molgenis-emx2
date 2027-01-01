@@ -4,14 +4,22 @@ import static org.molgenis.emx2.Operator.AND;
 
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 public class SelectColumn {
   private String column;
+  private String alias;
   private Map<String, SelectColumn> children = new LinkedHashMap<>();
   private int limit = 0;
   private int offset = 0;
   private Filter filter;
+  private Integer level;
+  private List<String> paths = List.of();
+  private boolean includingParents = false;
+  private String parent;
+  private List<SelectGroup> groups = List.of();
+  private String[] breaks;
   private Map<String, Order> orderBy = new LinkedHashMap<>();
 
   public SelectColumn(String column) {
@@ -29,7 +37,7 @@ public class SelectColumn {
   public SelectColumn(String column, SelectColumn... subselects) {
     this(column);
     for (SelectColumn s : subselects) {
-      this.children.put(s.getColumn(), s);
+      this.children.put(s.getResultKey(), s);
     }
   }
 
@@ -50,12 +58,93 @@ public class SelectColumn {
     return column;
   }
 
-  public boolean has(String name) {
-    return children.containsKey(name);
+  /** Names this selection in the result when one column is selected more than once. */
+  public SelectColumn as(String alias) {
+    this.alias = alias;
+    return this;
   }
 
-  public SelectColumn getSubselect(String name) {
-    return children.get(name);
+  /**
+   * Rolls an ontology term of a grouped count up to its ancestor at this depth, the top being 1.
+   */
+  public SelectColumn level(Integer level) {
+    this.level = level;
+    return this;
+  }
+
+  public Integer getLevel() {
+    return level;
+  }
+
+  /**
+   * For {@code _by} in a grouped count: groups by the values that any of these paths reaches. A
+   * path has the names of the links with a dot between them, and last the column with the values.
+   */
+  public SelectColumn paths(String... paths) {
+    this.paths = List.of(paths);
+    return this;
+  }
+
+  public List<String> getPaths() {
+    return paths;
+  }
+
+  /**
+   * For {@code _by} in a grouped count: an ontology term counts also under each of its parents.
+   * Other values have no parents, and count as they are.
+   */
+  public SelectColumn includingParents(boolean includingParents) {
+    this.includingParents = includingParents;
+    return this;
+  }
+
+  public boolean isIncludingParents() {
+    return includingParents;
+  }
+
+  /**
+   * For {@code _by} in a grouped count: counts only the terms directly below this ontology term,
+   * each with the terms below it. Rows without such a term are not in the answer.
+   */
+  public SelectColumn parent(String parent) {
+    this.parent = parent;
+    return this;
+  }
+
+  public String getParent() {
+    return parent;
+  }
+
+  /** For {@code _by} in a grouped count: merges values into groups with a name. */
+  public SelectColumn groups(SelectGroup... groups) {
+    this.groups = List.of(groups);
+    return this;
+  }
+
+  public List<SelectGroup> getGroups() {
+    return groups;
+  }
+
+  /** For {@code _by} in a grouped count: bins of the query, in place of those of the model. */
+  public SelectColumn breaks(String... breaks) {
+    this.breaks = breaks;
+    return this;
+  }
+
+  public String[] getBreaks() {
+    return breaks;
+  }
+
+  public String getAlias() {
+    return alias;
+  }
+
+  public String getResultKey() {
+    return alias == null ? column : alias;
+  }
+
+  public boolean has(String name) {
+    return children.containsKey(name);
   }
 
   public Collection<SelectColumn> getSubselect() {
@@ -92,7 +181,7 @@ public class SelectColumn {
 
   public SelectColumn subselect(SelectColumn... selects) {
     for (SelectColumn select : selects) {
-      this.children.put(select.getColumn(), select);
+      this.children.put(select.getResultKey(), select);
     }
     return this;
   }

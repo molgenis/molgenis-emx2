@@ -1,14 +1,16 @@
 package org.molgenis.emx2.sql.groupby;
 
-import static org.jooq.impl.DSL.extract;
-import static org.jooq.impl.SQLDataType.INTEGER;
-
+import java.math.BigDecimal;
 import java.time.DateTimeException;
+import java.time.LocalDateTime;
 import java.time.Period;
+import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.annotation.Nullable;
-import org.jooq.DatePart;
 import org.jooq.Field;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.ColumnType;
@@ -16,31 +18,82 @@ import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.utils.TypeUtils;
 
 /**
- * The values where a new group starts, as the {@code groupBreaks} of a column gives them. A bin is
- * the range between two breaks.
+ * The values where a new group starts, as the {@code groupBreaks} of a column gives them. They tell
+ * in which bin a number, a date or a period falls. A bin is the range between two breaks.
  */
-public final class GroupBreaks {
+public sealed interface GroupBreaks
+    permits GroupBreaksByValue, GroupBreaksByWholeYears, GroupBreaksByYears {
 
-  private static final Pattern PERIOD = Pattern.compile("[1-9]\\d{0,3} years?");
+  Pattern PERIOD = Pattern.compile("([1-9]\\d{0,3}) years?");
 
-  private GroupBreaks() {
-    // hide constructor
+  /** The number of the bin that holds the value. A higher value never has a lower number. */
+  Field<Integer> binNumber(Field<?> value);
+
+  Object lowerBound(int binNumber);
+
+  Object upperBound(int binNumber);
+
+  /** Whether a bin starts at this value. The years of a period are an Integer. */
+  boolean isBreak(Object value);
+
+  /** True when each of these bins is one or more bins of the other. */
+  boolean mergesBinsOf(GroupBreaks other);
+
+  /** The bin with exactly these bounds, or null. The years of a period are an Integer. */
+  @Nullable
+  Integer findBinNumber(@Nullable Object lowerBound, @Nullable Object upperBound);
+
+  /** The name is what a filter on this bin takes. An open end is empty. */
+  default Map<String, Object> toNameAndLabel(int binNumber) {
+    Map<String, Object> result = new LinkedHashMap<>();
+    result.put("name", toText(lowerBound(binNumber)) + "," + toText(upperBound(binNumber)));
+    result.put("label", label(binNumber));
+    return result;
   }
 
-  public static void validateGroupBreaks(Column column) {
-    String[] groupBreaks = column.getGroupBreaks();
-    ColumnType type = column.getColumnType();
-    if (groupBreaks == null) {
-      return;
+  default String label(int binNumber) {
+    Object lower = lowerBound(binNumber);
+    Object upper = upperBound(binNumber);
+    if (lower == null) {
+      return "x < " + toLabelText(upper);
     }
-    if (!isPeriod(type) && !isDate(type) && !type.isNumericType()) {
+    return upper == null
+        ? "x ≥ " + toLabelText(lower)
+        : toLabelText(lower) + " ≤ x < " + toLabelText(upper);
+  }
+
+  /** Also true for a date without {@code groupBreaks}, because that has a break every year. */
+  static boolean hasBreaks(Column column) {
+    return column.getGroupBreaks() != null || isDate(column.getColumnType());
+  }
+
+  static void validateGroupBreaks(Column column) {
+    if (column.getGroupBreaks() != null) {
+      of(column);
+    }
+  }
+
+  static GroupBreaks of(Column column) {
+    return of("groupBreaks", column.getGroupBreaks(), column.getColumnType());
+  }
+
+  /** The argument is what a user calls these breaks. A date has a break every year by itself. */
+  static GroupBreaks of(String argument, @Nullable String[] groupBreaks, ColumnType type) {
+    if (isPeriod(type)) {
+      return new GroupBreaksByWholeYears(checkAndGetBreaks(argument, groupBreaks, type));
+    }
+    if (!isDate(type) && !type.isNumericType()) {
       throw new MolgenisException(
-          "groupBreaks needs a column with a number, a date or a period, not " + type);
+          argument + " needs a column with a number, a date or a period, not " + type);
     }
-    if (isDate(type) && PERIOD.matcher(String.join(",", groupBreaks)).matches()) {
-      return;
+    if (isDate(type)) {
+      Matcher period =
+          PERIOD.matcher(groupBreaks == null ? "1 year" : String.join(",", groupBreaks));
+      if (period.matches()) {
+        return new GroupBreaksByYears(Integer.parseInt(period.group(1)), isDatetime(type));
+      }
     }
-    checkAndGetBreaks("groupBreaks", groupBreaks, type);
+    return new GroupBreaksByValue(checkAndGetBreaks(argument, groupBreaks, type));
   }
 
   private static Object[] checkAndGetBreaks(
@@ -81,7 +134,7 @@ public final class GroupBreaks {
   /** The value as a break of this type compares with it: a period in whole years. */
   @SuppressWarnings("unchecked")
   static Field<Object> comparableTo(Field<?> value, ColumnType type) {
-    Field<?> result = isPeriod(type) ? extract(value, DatePart.YEAR).cast(INTEGER) : value;
+    Field<?> result = isPeriod(type) ? GroupBreaksByWholeYears.wholeYears(value) : value;
     return (Field<Object>) result;
   }
 
@@ -127,14 +180,30 @@ public final class GroupBreaks {
         argument + " '" + String.join(",", groupBreaks) + "' must be " + expected);
   }
 
-  private static boolean isPeriod(ColumnType type) {
+  static boolean isPeriod(ColumnType type) {
     return type == ColumnType.PERIOD || type == ColumnType.PERIOD_ARRAY;
   }
 
   private static boolean isDate(ColumnType type) {
-    return type == ColumnType.DATE
-        || type == ColumnType.DATE_ARRAY
-        || type == ColumnType.DATETIME
-        || type == ColumnType.DATETIME_ARRAY;
+    return type == ColumnType.DATE || type == ColumnType.DATE_ARRAY || isDatetime(type);
+  }
+
+  private static boolean isDatetime(ColumnType type) {
+    return type == ColumnType.DATETIME || type == ColumnType.DATETIME_ARRAY;
+  }
+
+  static String toText(@Nullable Object bound) {
+    return switch (bound) {
+      case null -> "";
+      case LocalDateTime dateTime -> dateTime.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+      case Double number -> BigDecimal.valueOf(number).stripTrailingZeros().toPlainString();
+      // a period of zero years would write itself as P0D
+      case Period period -> "P" + period.getYears() + "Y";
+      default -> bound.toString();
+    };
+  }
+
+  private static String toLabelText(Object bound) {
+    return bound instanceof Period period ? String.valueOf(period.getYears()) : toText(bound);
   }
 }
