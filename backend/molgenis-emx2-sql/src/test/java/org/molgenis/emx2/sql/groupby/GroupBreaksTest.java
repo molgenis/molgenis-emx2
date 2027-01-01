@@ -163,18 +163,21 @@ class GroupBreaksTest {
             PEOPLE,
             column("id").setPkey(),
             column("numbers").setType(INT_ARRAY),
-            column("until").setType(DATE)));
+            column("until").setType(DATE),
+            column("age").setType(PERIOD).setGroupBreaks("P18Y", "P65Y")));
     schema
         .getTable(PEOPLE)
         .insert(
             row("id", "a", "numbers", "1,70", "until", "9999-12-31"),
-            row("id", "b", "numbers", "18"),
-            row("id", "c", "numbers", "65", "until", "2020-01-01"),
+            row("id", "b", "numbers", "18", "age", "P17Y11M"),
+            row("id", "c", "numbers", "65", "until", "2020-01-01", "age", "P18Y"),
             row("id", "d"));
     assertEquals("a", idsInBin(schema, "numbers", ",18"));
     assertEquals("b", idsInBin(schema, "numbers", "18,65"));
     assertEquals("a,b", idsInBin(schema, "numbers", ",2", "18,19"));
     assertEquals("a", idsInBin(schema, "until", "9999-01-01,+10000-01-01"));
+    assertEquals("b", idsInBin(schema, "age", ",P18Y"));
+    assertEquals("c", idsInBin(schema, "age", "P18Y,P65Y"));
   }
 
   private static String idsInBin(Schema schema, String column, Object... bins) {
