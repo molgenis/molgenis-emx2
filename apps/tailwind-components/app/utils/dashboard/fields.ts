@@ -25,7 +25,9 @@ export function nextPanelId(panels: IDashboardPanel[]): string {
 export function fieldTag(column: IColumn): string {
   switch (leafKind(column)) {
     case "term":
-      return column.columnType.startsWith("ONTOLOGY") ? "ontology" : "ref";
+      if (column.columnType === "ONTOLOGY") return "ontology";
+      if (column.columnType === "ONTOLOGY_ARRAY") return "ontology_array";
+      return "ref";
     case "bool":
       return "boolean";
     case "enum":

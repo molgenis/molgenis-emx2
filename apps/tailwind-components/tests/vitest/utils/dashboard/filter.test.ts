@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   groupFilter,
   buildRootFilter,
-  hasHiddenNone,
   noneFilterOf,
 } from "../../../../app/utils/dashboard/filter";
 import type { IDashboardPanel } from "../../../../types/dashboard";
@@ -309,7 +308,6 @@ describe("hiding <empty> by default", () => {
   it("asks nothing of a panel without hideNone, and nothing of a count tile", () => {
     const shown = chart("a", ["status"], []);
     expect(noneFilterOf(shown, resolve)).toBeUndefined();
-    expect(hasHiddenNone(shown)).toBe(false);
     const tile = {
       id: "t",
       kind: "count",
@@ -317,9 +315,5 @@ describe("hiding <empty> by default", () => {
       path: [],
     } as IDashboardPanel;
     expect(noneFilterOf(tile, resolve)).toBeUndefined();
-    expect(hasHiddenNone(tile)).toBe(false);
-    expect(hasHiddenNone({ ...pivot, hideNone: true } as IDashboardPanel)).toBe(
-      true
-    );
   });
 });

@@ -175,6 +175,13 @@ describe("fieldTag", () => {
         "startDate",
         "participants",
       ].map((id) => fieldTag(c.columnsOf[id]!))
-    ).toEqual(["ontology", "ontology", "ref", "boolean", "date", "number"]);
+    ).toEqual([
+      "ontology",
+      "ontology_array",
+      "ref",
+      "boolean",
+      "date",
+      "number",
+    ]);
   });
 });

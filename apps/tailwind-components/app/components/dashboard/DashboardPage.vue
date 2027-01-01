@@ -32,7 +32,6 @@ import { applyField, type FieldAction } from "../../utils/dashboard/fields";
 import {
   andFilters,
   buildRootFilter,
-  hasHiddenNone,
   noneFilterOf,
   type ResolveDimension,
 } from "../../utils/dashboard/filter";
@@ -59,7 +58,6 @@ import DashboardPanelControls, {
   type PanelView,
 } from "./DashboardPanelControls.vue";
 import DashboardQueryLog from "./DashboardQueryLog.vue";
-import DashboardHiddenNote from "./DashboardHiddenNote.vue";
 import DashboardPivotPanel from "./DashboardPivotPanel.vue";
 import DashboardFieldsSidebar from "./DashboardFieldsSidebar.vue";
 
@@ -203,26 +201,18 @@ const isReady = (panel: IDashboardPanel) =>
         (dimension) => resolveColumns(dimension) !== null
       );
 
-const selectionFilters = computed(() => {
+const filters = computed(() => {
   const ready = panels.value.filter(isReady);
   return Object.fromEntries(
-    ready.map((panel) => [panel.id, buildRootFilter(ready, panel.id, resolve)])
+    ready.map((panel) => [
+      panel.id,
+      andFilters(
+        buildRootFilter(ready, panel.id, resolve),
+        noneFilterOf(panel, resolve)
+      ),
+    ])
   );
 });
-
-const filters = computed(() =>
-  Object.fromEntries(
-    panels.value
-      .filter(isReady)
-      .map((panel) => [
-        panel.id,
-        andFilters(
-          selectionFilters.value[panel.id],
-          noneFilterOf(panel, resolve)
-        ),
-      ])
-  )
-);
 
 const explorer = computed(() =>
   explorerLink(panels.value.filter(isReady), resolve)
@@ -967,17 +957,6 @@ function hrefOf(panel: CountPanel): string {
                 <template #actions>
                   <ReuseActions :panel="panel" :ready="true" />
                 </template>
-                <template v-if="hasHiddenNone(panel)" #footer>
-                  <DashboardHiddenNote
-                    :root="root"
-                    :rootLabel="rootLabel"
-                    :title="titleOf(panel)"
-                    :baseFilter="selectionFilters[panel.id]"
-                    :filter="filters[panel.id]"
-                    :query="query"
-                    @show="setHideNone(panel, false)"
-                  />
-                </template>
               </DashboardChartPanel>
               <DashboardCountPanel
                 v-else-if="panel.kind === 'count' || isCountView(panel)"
@@ -995,17 +974,6 @@ function hrefOf(panel: CountPanel): string {
                 <template #actions>
                   <ReuseActions :panel="panel" :ready="true" />
                 </template>
-                <template v-if="hasHiddenNone(panel)" #footer>
-                  <DashboardHiddenNote
-                    :root="root"
-                    :rootLabel="rootLabel"
-                    :title="titleOf(panel)"
-                    :baseFilter="selectionFilters[panel.id]"
-                    :filter="filters[panel.id]"
-                    :query="query"
-                    @show="setHideNone(panel, false)"
-                  />
-                </template>
               </DashboardCountPanel>
               <DashboardPivotPanel
                 v-else-if="panel.kind === 'pivot'"
@@ -1022,17 +990,6 @@ function hrefOf(panel: CountPanel): string {
               >
                 <template #actions>
                   <ReuseActions :panel="panel" :ready="true" />
-                </template>
-                <template v-if="hasHiddenNone(panel)" #footer>
-                  <DashboardHiddenNote
-                    :root="root"
-                    :rootLabel="rootLabel"
-                    :title="titleOf(panel)"
-                    :baseFilter="selectionFilters[panel.id]"
-                    :filter="filters[panel.id]"
-                    :query="query"
-                    @show="setHideNone(panel, false)"
-                  />
                 </template>
               </DashboardPivotPanel>
             </template>

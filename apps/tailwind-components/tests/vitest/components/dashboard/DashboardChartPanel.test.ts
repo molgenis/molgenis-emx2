@@ -90,11 +90,9 @@ const mounted: VueWrapper[] = [];
 function mountPanel(
   query: QueryFn,
   props: Record<string, unknown> = {},
-  columnsKey = "status",
-  slots: Record<string, string> = {}
+  columnsKey = "status"
 ) {
   const wrapper = mount(DashboardChartPanel, {
-    slots,
     props: {
       root: "Collections",
       panel: chartPanel(),
@@ -204,24 +202,37 @@ describe("total and title", () => {
     expect(wrapper.findAll("[data-watermark]")).toHaveLength(1);
   });
 
-  it("stacks the chart, then Total with the logo, then the footer", async () => {
-    const wrapper = mountPanel(statusGroupBy().query, {}, "status", {
-      footer: "<p data-foot>note</p>",
-    });
+  it("stacks the chart, then Total with the logo", async () => {
+    const wrapper = mountPanel(statusGroupBy().query);
     await flushPromises();
     const chart = wrapper.get(".chart").element;
     const total = wrapper
       .findAll("p")
       .find((p) => /^Total: \d+$/.test(p.text()))!.element;
     const mark = wrapper.get("[data-watermark]").element;
-    const foot = wrapper.get("[data-foot]").element;
     const follows = (a: Element, b: Element) =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     expect(chart.contains(mark)).toBe(false);
     expect(follows(chart, total)).toBe(true);
     expect(total.parentElement!.contains(mark)).toBe(true);
-    expect(follows(total, foot)).toBe(true);
-    expect(follows(mark, foot)).toBe(true);
+  });
+
+  it("keeps Total directly under a pie: its area takes the height of its content and does not grow", async () => {
+    const wrapper = mountPanel(statusGroupBy().query);
+    await flushPromises();
+    expect(wrapper.find("[data-pie-root]").exists()).toBe(true);
+    const area = wrapper.get(".chart");
+    expect(area.classes().join(" ")).not.toMatch(/flex-\[1_1|flex-1|grow/);
+    expect(area.get("div").classes()).not.toContain("absolute");
+    const total = wrapper
+      .findAll("p")
+      .find((p) => /^Total: \d+$/.test(p.text()))!.element;
+    const follows = (a: Element, b: Element) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(area.element, total)).toBe(true);
+    expect(
+      total.parentElement!.contains(wrapper.get("[data-watermark]").element)
+    ).toBe(true);
   });
 
   it("shows the root total below the title", async () => {

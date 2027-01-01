@@ -145,13 +145,8 @@ const headName = (th: {
 
 const mounted: VueWrapper[] = [];
 
-function mountPanel(
-  query: QueryFn,
-  props: Record<string, unknown> = {},
-  slots: Record<string, string> = {}
-) {
+function mountPanel(query: QueryFn, props: Record<string, unknown> = {}) {
   const wrapper = mount(DashboardPivotPanel, {
-    slots,
     props: {
       root: "Collections",
       panel: pivotPanel(),
@@ -641,21 +636,21 @@ describe("row levels", () => {
     );
   });
 
-  it("stacks the table, then the logo, then the footer", async () => {
-    const sent: QueryFn = async (text) => sampleQuery(text);
-    const wrapper = mountPanel(
-      sent,
-      { panel: pivotPanel({ rows: levels, columns: undefined }) },
-      { footer: "<p data-foot>note</p>" }
+  it("puts the logo behind the table as a watermark that takes no space and ignores the pointer", async () => {
+    const { wrapper } = await mountSample();
+    const mark = wrapper.get("[data-watermark]");
+    const region = wrapper.get("[role=region]").element;
+    expect(region.contains(mark.element)).toBe(false);
+    expect(mark.classes()).toEqual(
+      expect.arrayContaining([
+        "absolute",
+        "-z-10",
+        "pointer-events-none",
+        "opacity-20",
+      ])
     );
-    await flushPromises();
-    const table = wrapper.get("table").element;
-    const mark = wrapper.get("[data-watermark]").element;
-    const foot = wrapper.get("[data-foot]").element;
-    const follows = (a: Element, b: Element) =>
-      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(follows(table, mark)).toBe(true);
-    expect(follows(mark, foot)).toBe(true);
+    expect(mark.element.parentElement!.contains(region)).toBe(true);
+    expect(wrapper.findAll("[data-watermark]")).toHaveLength(1);
   });
 
   it("titles the panel with the count of the root table grouped by its levels and column", async () => {

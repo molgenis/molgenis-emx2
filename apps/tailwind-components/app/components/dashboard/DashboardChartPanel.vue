@@ -77,7 +77,19 @@ const { data, error, loading, log, run } = useDashboardLoad<IPanelData>(
 const chartArea = useTemplateRef<HTMLElement>("chartArea");
 const chartBox = useTemplateRef<HTMLElement>("chartBox");
 const pieRoot = ref<HTMLElement | null>(null);
-const { width: areaWidth, height: areaHeight } = useElementSize(chartArea);
+const chartWrap = useTemplateRef<HTMLElement>("chartWrap");
+const totalRow = useTemplateRef<HTMLElement>("totalRow");
+const { width: areaWidth } = useElementSize(chartArea);
+const { height: wrapHeight } = useElementSize(chartWrap);
+const { height: totalHeight } = useElementSize(totalRow);
+const TOTAL_ROW_SPACE = 48;
+const areaRoom = computed(() =>
+  Math.max(
+    0,
+    wrapHeight.value -
+      (totalHeight.value > 0 ? totalHeight.value + 8 : TOTAL_ROW_SPACE)
+  )
+);
 const pieSlot = useTemplateRef<HTMLElement>("pieSlot");
 const { width: pieSlotWidth } = useElementSize(pieSlot);
 const { height: pieRootHeight } = useElementSize(pieRoot);
@@ -86,7 +98,7 @@ const PIE_MARGIN = 10;
 const LABEL_CHAR_WIDTH = 9;
 const overhead = ref<number | null>(null);
 const legendBeside = computed(
-  () => areaHeight.value > 0 && areaWidth.value > areaHeight.value * 1.5
+  () => areaRoom.value > 0 && areaWidth.value > areaRoom.value * 1.5
 );
 
 const findPieRoot = () => {
@@ -108,9 +120,9 @@ const labelRoom = computed(
 );
 
 const pieHeight = computed(() => {
-  if (overhead.value === null || areaHeight.value <= 0) return 320;
+  if (overhead.value === null || areaRoom.value <= 0) return 320;
   const widthCap = pieSlotWidth.value - 2 * (labelRoom.value - PIE_MARGIN);
-  const fit = Math.min(areaHeight.value - overhead.value, widthCap);
+  const fit = Math.min(areaRoom.value - overhead.value, widthCap);
   return Math.max(MIN_PIE_HEIGHT, Math.round(fit));
 });
 const barRow = computed(() =>
@@ -289,6 +301,7 @@ const barData = computed(() =>
     </header>
 
     <div
+      ref="chartWrap"
       class="relative isolate min-h-0 flex flex-col"
       :class="chartKind === 'pie' ? 'flex-1' : 'flex-initial'"
     >
@@ -307,17 +320,23 @@ const barData = computed(() =>
         <template v-else-if="data">
           <div
             ref="chartArea"
-            class="chart relative isolate min-h-24"
-            :class="chartKind === 'pie' ? 'flex-[1_1_20rem]' : 'flex-none'"
+            class="chart relative isolate min-h-24 flex-none"
             :style="
               chartKind === 'pie' ? undefined : { height: `${barsHeight}px` }
             "
           >
-            <div ref="chartBox" class="absolute inset-0 overflow-auto">
+            <div
+              ref="chartBox"
+              class="overflow-auto"
+              :class="chartKind === 'pie' ? 'relative' : 'absolute inset-0'"
+              :style="
+                chartKind === 'pie' ? { maxHeight: `${areaRoom}px` } : undefined
+              "
+            >
               <div
                 v-if="chartKind === 'pie'"
                 class="flex items-center gap-3"
-                :class="legendBeside ? 'h-full' : 'flex-col'"
+                :class="legendBeside ? '' : 'flex-col'"
               >
                 <div
                   ref="pieSlot"
@@ -348,7 +367,8 @@ const barData = computed(() =>
                   :data="pieColors"
                   :mutedKeys="emptyKeys"
                   stackLegend
-                  class="max-h-full max-w-[45%] shrink-0 overflow-y-auto"
+                  class="max-w-[45%] shrink-0 overflow-y-auto"
+                  :style="{ maxHeight: `${areaRoom}px` }"
                 />
               </div>
               <div v-else>
@@ -376,6 +396,7 @@ const barData = computed(() =>
           </div>
 
           <div
+            ref="totalRow"
             class="relative flex flex-wrap items-baseline gap-x-4 gap-y-1 mt-2 min-h-10 pr-28 shrink-0"
           >
             <DashboardWatermark />
@@ -395,7 +416,6 @@ const barData = computed(() =>
         </template>
       </div>
     </div>
-    <slot name="footer" />
   </section>
 </template>
 

@@ -77,14 +77,11 @@ export function buildRootFilter(
   );
 }
 
-export const hasHiddenNone = (panel: IDashboardPanel): boolean =>
-  panel.kind !== "count" && panel.hideNone === true;
-
 export const noneFilterOf = (
   panel: IDashboardPanel,
   resolve: ResolveDimension
 ): GroupByFilter | undefined =>
-  hasHiddenNone(panel)
+  panel.kind !== "count" && panel.hideNone === true
     ? andFilters(
         ...panelDimensions(panel).map((dimension) =>
           hasValueFilter(resolve(dimension))
