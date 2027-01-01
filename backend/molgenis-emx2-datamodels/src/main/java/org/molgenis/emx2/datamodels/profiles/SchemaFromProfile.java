@@ -14,7 +14,6 @@ import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.SchemaMetadata;
 import org.molgenis.emx2.io.ImportDataModelTask;
-import org.molgenis.emx2.io.emx2.Emx2;
 import org.molgenis.emx2.io.readers.CsvTableReader;
 
 public class SchemaFromProfile {
@@ -71,7 +70,7 @@ public class SchemaFromProfile {
   }
 
   public SchemaMetadata create(boolean filterByProfiles) throws MolgenisException {
-    return Emx2.fromRowList(createRows(filterByProfiles));
+    return fromRowList(createRows(filterByProfiles));
   }
 
   public List<Row> createRows(boolean filterByProfiles) throws MolgenisException {
