@@ -11,6 +11,7 @@ import static org.molgenis.emx2.TableMetadata.table;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Row;
@@ -96,6 +97,33 @@ class TestRenameReferencedTableOrKey {
             current
                 .getTable("Visit")
                 .insert(new Row().setString("id", "v2").setString("hospital", "unknown")));
+  }
+
+  @Test
+  void renamingTheReferencedTableKeepsTheRefConstraintNameCurrent() {
+    SchemaMetadata withRef = new SchemaMetadata();
+    withRef.create(
+        table("Visit")
+            .add(column("id").setPkey())
+            .add(column("hospital").setType(REF).setRefTable("Hospital")));
+    schema.migrate(withRef);
+    SchemaMetadata rename = new SchemaMetadata();
+    rename.create(table("Clinic").setOldName("Hospital").add(column("name").setPkey()));
+    schema.migrate(rename);
+
+    SchemaMetadata retype = new SchemaMetadata();
+    retype.create(
+        table("Visit")
+            .add(column("id").setPkey())
+            .add(column("hospital").setType(ColumnType.STRING)));
+    schema.migrate(retype);
+
+    assertDoesNotThrow(
+        () ->
+            database
+                .getSchema(SCHEMA_NAME)
+                .getTable("Visit")
+                .insert(new Row().setString("id", "v1").setString("hospital", "not a key")));
   }
 
   @Test

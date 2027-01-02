@@ -7,6 +7,7 @@ import static org.molgenis.emx2.sql.MetadataUtils.TABLE_SCHEMA;
 import static org.molgenis.emx2.sql.MetadataUtils.deleteColumn;
 import static org.molgenis.emx2.sql.MetadataUtils.saveColumnMetadata;
 import static org.molgenis.emx2.sql.SqlColumnExecutor.*;
+import static org.molgenis.emx2.sql.SqlColumnRefExecutor.renameRefConstraint;
 import static org.molgenis.emx2.sql.SqlSchemaMetadata.validateTableIdentifierIsUnique;
 import static org.molgenis.emx2.sql.SqlTableMetadataExecutor.*;
 
@@ -171,7 +172,8 @@ class SqlTableMetadata extends TableMetadata {
                         && !(ref.getSchemaName().equals(schemaName)
                             && ref.getTableName().equals(tableName)))
             .toList();
-    incomingRefs.forEach(ref -> executeRemoveRefConstraints(tm.getJooq(), ref));
+    List<Column> incomingRefArrays = incomingRefs.stream().filter(Column::isRefArray).toList();
+    incomingRefArrays.forEach(ref -> executeRemoveRefConstraints(tm.getJooq(), ref));
 
     // get refbacks pointing to 'me'
     List<Column> refbackColumns =
@@ -182,6 +184,9 @@ class SqlTableMetadata extends TableMetadata {
 
     // rename table and triggers
     SqlTableMetadataExecutor.executeAlterName(tm.getJooq(), tm, newName);
+    incomingRefs.stream()
+        .filter(Column::isRef)
+        .forEach(ref -> renameRefConstraint(tm.getJooq(), ref, newName));
 
     // update metadata
     MetadataUtils.alterTableName(tm.getJooq(), tm, newName);
@@ -212,16 +217,14 @@ class SqlTableMetadata extends TableMetadata {
       Stream.concat(Stream.of(schemaName), incomingRefs.stream().map(Column::getSchemaName))
           .distinct()
           .forEach(name -> ((SqlSchemaMetadata) db.getSchemaMetadata(name)).reload());
-      createIncomingRefConstraints(db, incomingRefs);
+      createIncomingRefConstraints(db, incomingRefArrays);
     }
 
     return tm;
   }
 
   /**
-   * Ref_array triggers hold the referenced table and key names as text, so renames rebuild them. A
-   * table rename also rebuilds incoming REF keys, because their constraint name holds the
-   * referenced table name ({@code SqlColumnRefExecutor.getRefConstraintName}).
+   * Ref_array triggers hold the referenced table and key names as text, so renames rebuild them.
    */
   private static void createIncomingRefConstraints(Database db, List<Column> refs) {
     DSLContext jooq = ((SqlDatabase) db).getJooq();
@@ -353,7 +356,8 @@ class SqlTableMetadata extends TableMetadata {
       executeRemoveRefConstraints(tm.getJooq(), oldColumn);
     }
     List<Column> incomingRefs = incomingRefsWhenPrimaryKeyRenamed(tm, oldColumn, newColumn);
-    incomingRefs.forEach(ref -> executeRemoveRefConstraints(tm.getJooq(), ref));
+    List<Column> incomingRefArrays = incomingRefs.stream().filter(Column::isRefArray).toList();
+    incomingRefArrays.forEach(ref -> executeRemoveRefConstraints(tm.getJooq(), ref));
 
     // add ontology table if needed
     if (newColumn.isOntology()) {
@@ -403,7 +407,7 @@ class SqlTableMetadata extends TableMetadata {
     if (refConstraintsChanged) {
       executeCreateRefConstraints(tm.getJooq(), newColumn);
     }
-    createIncomingRefConstraints(db, incomingRefs);
+    createIncomingRefConstraints(db, incomingRefArrays);
 
     // create/update key, if touched
     if (newColumn.getKey() != oldColumn.getKey()) {

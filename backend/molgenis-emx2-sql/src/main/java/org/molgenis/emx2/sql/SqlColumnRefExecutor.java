@@ -5,6 +5,7 @@ import static org.jooq.impl.DSL.name;
 import static org.molgenis.emx2.sql.SqlColumnExecutor.validateColumn;
 import static org.molgenis.emx2.sql.SqlTableMetadataExecutor.getJooqTable;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.jooq.ConstraintForeignKeyOnStep;
@@ -14,6 +15,8 @@ import org.molgenis.emx2.Column;
 
 /** Create ref constraints. Might be composite key so therefore using Column...column parameters. */
 public final class SqlColumnRefExecutor {
+  private static final int MAX_IDENTIFIER_BYTES = 63;
+
   private SqlColumnRefExecutor() {
     // hide
   }
@@ -24,6 +27,28 @@ public final class SqlColumnRefExecutor {
         .execute();
     // expensive???
     jooq.execute("DROP INDEX IF EXISTS {0}", name(column.getSchemaName(), getIndexName(column)));
+  }
+
+  /**
+   * PostgreSQL follows a table rename in the key itself, but the name of the key holds the table.
+   */
+  public static void renameRefConstraint(DSLContext jooq, Column column, String newRefTableName) {
+    String oldName = truncateToIdentifier(getRefConstraintName(column));
+    String newName = truncateToIdentifier(getRefConstraintName(column, newRefTableName));
+    if (!oldName.equals(newName)) {
+      jooq.execute(
+          "ALTER TABLE {0} RENAME CONSTRAINT {1} TO {2}",
+          getJooqTable(column.getTable()), name(oldName), name(newName));
+    }
+  }
+
+  private static String truncateToIdentifier(String constraintName) {
+    byte[] bytes = constraintName.getBytes(StandardCharsets.UTF_8);
+    int length = Math.min(bytes.length, MAX_IDENTIFIER_BYTES);
+    while (length > 0 && length < bytes.length && (bytes[length] & 0xC0) == 0x80) {
+      length--;
+    }
+    return new String(bytes, 0, length, StandardCharsets.UTF_8);
   }
 
   public static void createRefConstraints(DSLContext jooq, Column refColumn) {
@@ -92,12 +117,15 @@ public final class SqlColumnRefExecutor {
         + "_FKINDEX";
   }
 
-  private static String getRefConstraintName(Column... column) {
-    Column column1 = column[0];
-    return column1.getTable().getTableName()
+  private static String getRefConstraintName(Column column) {
+    return getRefConstraintName(column, column.getRefTableName());
+  }
+
+  private static String getRefConstraintName(Column column, String refTableName) {
+    return column.getTable().getTableName()
         + "."
-        + List.of(column).stream().map(Column::getName).collect(Collectors.joining(","))
+        + column.getName()
         + " REFERENCES "
-        + column1.getRefTableName();
+        + refTableName;
   }
 }
