@@ -16,6 +16,7 @@ export interface EditorTable {
   drop?: boolean;
   tableType?: string;
   inheritName?: string;
+  inheritNames?: string[];
   inheritSchemaName?: string;
   columns?: EditorColumn[];
   subclasses?: EditorTable[];
@@ -55,6 +56,10 @@ export function findRootTable(
   return (tables || []).find((table) =>
     withSubclasses(table).some((owner) => owner.name === tableName)
   );
+}
+
+export function allTables(tables: EditorTable[] | undefined): EditorTable[] {
+  return (tables || []).flatMap(withSubclasses);
 }
 
 export function isColumnOwnerDropped(

@@ -60,7 +60,11 @@
         <div v-if="isCrossSchemaSubclass(table, schema.name)" class="mb-2">
           <label style="display: inline">Extends:</label>
           <span class="ml-2">
-            {{ table.inheritSchemaName }}.{{ table.inheritName }}
+            {{
+              parentNames(table)
+                .map((name) => `${table.inheritSchemaName}.${name}`)
+                .join(", ")
+            }}
           </span>
         </div>
 
@@ -122,7 +126,7 @@
                       class="hoverIcon"
                     />
                   </td>
-                  <td>extends {{ subclass.inheritName }}</td>
+                  <td>extends {{ parentNames(subclass).join(", ") }}</td>
                   <td>
                     {{ subclass.description }}
                   </td>
@@ -215,7 +219,7 @@ import ColumnView from "./ColumnView.vue";
 import Draggable from "vuedraggable";
 import TableEditModal from "./TableEditModal.vue";
 import ColumnEditModal from "./ColumnEditModal.vue";
-import { isCrossSchemaSubclass } from "../inheritSchema";
+import { isCrossSchemaSubclass, parentNames } from "../inheritSchema";
 import { applyTableRename, isColumnOwnerDropped } from "../tableModel";
 
 export default {
@@ -255,6 +259,7 @@ export default {
   },
   methods: {
     isCrossSchemaSubclass,
+    parentNames,
     updateTable(updatedTable) {
       applyTableRename(updatedTable, this.table.name, updatedTable.name);
       this.table = updatedTable;

@@ -52,7 +52,7 @@ public class Schema {
     for (Table t : this.tables) {
       TableMetadata tm = s.create(table(t.getName()));
       tm.setImportSchema(t.getInheritSchemaName());
-      tm.setInheritName(t.getInheritName());
+      tm.setInheritNames(parentNames(t));
       tm.setSettings(
           t.getSettings().stream()
               .filter(d -> d.value() != null)
@@ -91,6 +91,13 @@ public class Schema {
 
   public void setName(String name) {
     this.name = name;
+  }
+
+  private static List<String> parentNames(Table table) {
+    if (table.getInheritNames().isEmpty() && table.getInheritName() != null) {
+      return List.of(table.getInheritName());
+    }
+    return table.getInheritNames();
   }
 
   public List<Table> getTables() {

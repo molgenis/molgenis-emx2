@@ -10,8 +10,10 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
 import java.util.List;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Row;
@@ -19,8 +21,10 @@ import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SchemaMetadata;
 import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.io.emx2.Emx2;
+import org.molgenis.emx2.io.emx2.Emx2Tables;
 import org.molgenis.emx2.io.readers.CsvTableReader;
 import org.molgenis.emx2.io.readers.CsvTableWriter;
+import org.molgenis.emx2.io.tablestore.TableStoreForCsvInMemory;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
 public class TestExtends {
@@ -51,6 +55,7 @@ public class TestExtends {
     database.dropSchemaIfExists("TestExtendsMsgB");
     database.dropSchemaIfExists("TestExtendsMsgA");
     database.dropSchemaIfExists("TestExtendsFreshMsg");
+    database.dropSchemaIfExists("TestExtendsRename");
   }
 
   @Test
@@ -258,6 +263,27 @@ public class TestExtends {
     assertEquals(List.of("swimmer", "runner"), amphibian.getInheritNames());
     assertTrue(
         amphibian.getColumnNames().containsAll(List.of("name", "depth", "speed", "habitat")));
+  }
+
+  @Test
+  void exportListsTheRowsOfARenamedSubclass() {
+    database.dropSchemaIfExists("TestExtendsRename");
+    Schema renamed = database.createSchema("TestExtendsRename");
+    renamed.create(
+        TableMetadata.table("Person", Column.column("name").setPkey()),
+        TableMetadata.table("Employee", Column.column("salary")).setInheritName("Person"));
+    renamed.getTable("Employee").insert(Row.row("name", "Bob", "salary", "1"));
+
+    renamed.getMetadata().getTableMetadata("Employee").alterName("Worker");
+
+    database.clearCache();
+    TableStoreForCsvInMemory store = new TableStoreForCsvInMemory();
+    Emx2Tables.outputTable(store, database.getSchema("TestExtendsRename").getTable("Worker"));
+    List<String> names =
+        StreamSupport.stream(store.readTable("Worker").spliterator(), false)
+            .map(row -> row.getString("name"))
+            .toList();
+    assertEquals(List.of("Bob"), names);
   }
 
   private Schema createParentSchema(String parentName) {

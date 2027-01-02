@@ -69,7 +69,8 @@
         <div v-for="subclass in table.subclasses">
           <br />
           <div>
-            <b>{{ subclass.name }}</b> (extends: {{ subclass.inherit }})
+            <b>{{ subclass.name }}</b> (extends:
+            {{ parentNames(subclass).join(", ") }})
             <span v-if="getDescription(subclass)">
               <i> - {{ getDescription(subclass) }}</i>
             </span>
@@ -144,6 +145,7 @@ import {
   convertToSubclassTables,
   schemaQuery,
 } from "../utils.ts";
+import { parentNames } from "../inheritSchema";
 import { request } from "graphql-request";
 import ColumnDefinition from "./ColumnDefinition.vue";
 import { Spinner, MessageError, InputCheckbox } from "molgenis-components";
@@ -191,6 +193,7 @@ export default {
         });
     },
     getDescription,
+    parentNames,
   },
   created() {
     this.loadSchema();

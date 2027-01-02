@@ -25,11 +25,12 @@
         :locales="locales"
       />
       <InputSelect
-        v-if="rootTable !== undefined"
+        v-if="rootTable !== undefined || parents.length > 1"
         id="table_extends"
-        v-model="table.inheritName"
+        :modelValue="parents.join(', ')"
+        @update:modelValue="table.inheritName = $event"
         :required="true"
-        :options="inheritOptions"
+        :options="inheritOptions ?? parents"
         :readonly="table.oldName !== undefined"
         :errorMessage="subclassInvalid"
         label="Extends table (can not be edited after creation)"
@@ -101,6 +102,7 @@ import {
   extendableTableNames,
   parentTableOptions,
   resolveInheritName,
+  parentNames,
 } from "../inheritSchema";
 
 export default {
@@ -168,6 +170,9 @@ export default {
       return this.tableType === "ontology"
         ? `${this.operation} ontology definition`
         : `${this.operation} table definition`;
+    },
+    parents() {
+      return parentNames(this.table);
     },
     inheritOptions() {
       return this.rootTable
@@ -283,11 +288,13 @@ export default {
       } else {
         this.table = {};
       }
-      if (this.inheritOptions) {
+      if (this.inheritOptions && this.parents.length <= 1) {
         this.table.inheritName = resolveInheritName(
           this.table.inheritName,
           this.inheritOptions
         );
+        // the server prefers inheritNames, so a stale list would undo this choice
+        delete this.table.inheritNames;
       }
       this.selectedRefSchema = this.table.inheritSchemaName;
       this.refSchema = undefined;

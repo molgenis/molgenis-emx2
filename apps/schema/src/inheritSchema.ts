@@ -1,5 +1,12 @@
 import type { EditorSchema, EditorTable } from "./tableModel";
 
+export function parentNames(table: EditorTable): string[] {
+  if (table.inheritNames?.length) {
+    return table.inheritNames;
+  }
+  return table.inheritName ? [table.inheritName] : [];
+}
+
 export function toInheritSchemaName(
   selectedSchemaName: string | null | undefined,
   currentSchemaName: string

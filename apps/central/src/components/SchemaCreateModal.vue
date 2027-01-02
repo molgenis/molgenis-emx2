@@ -158,6 +158,7 @@ export default {
         "PROJECTMANAGER",
         "DATA_CATALOGUE_AGGREGATES",
         "TYPE_TEST",
+        "INHERITANCE_DEMO",
         "PATIENT_REGISTRY_DEMO",
       ],
       includeDemoData: false,

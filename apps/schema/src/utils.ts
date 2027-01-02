@@ -24,6 +24,7 @@ export const schemaQuery = gql`
         name
         tableType
         inheritName
+        inheritNames
         inheritSchemaName
         labels {
           locale
@@ -131,7 +132,9 @@ export function convertToSubclassTables(rawSchema: any) {
     table.columns.sort((a, b) => a.position - b.position);
   });
   //remove the subclass tables
-  schema.tables = schema.tables.filter((table) => table.inherit === undefined);
+  schema.tables = schema.tables.filter((table) =>
+    isRootTable(table, schema.name)
+  );
   return schema;
 }
 

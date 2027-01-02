@@ -7,6 +7,7 @@
 <script>
 import mermaid from "mermaid";
 import { Spinner } from "molgenis-components";
+import { parentNames } from "../inheritSchema";
 
 export default {
   components: {
@@ -114,7 +115,9 @@ direction TB
     }
     if (table.subclasses) {
       table.subclasses.forEach((subclass) => {
-        graph += ` \`${subclass.inheritName}\` <|-- \`${subclass.name}\` \n`;
+        parentNames(subclass).forEach((parent) => {
+          graph += ` \`${parent}\` <|-- \`${subclass.name}\` \n`;
+        });
       });
     }
     table.columns.forEach((column) => {

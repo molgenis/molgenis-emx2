@@ -1,0 +1,13 @@
+tableName,tableExtends,columnName,columnType,key,required,allowedValues,profiles,description
+Subject,,,,,,,InheritanceDemo,A person that takes part in care or research
+Subject,,subjectId,string,1,true,,InheritanceDemo,Identifier of the subject
+Subject,,name,string,,,,InheritanceDemo,Full name of the subject
+Subject,,sex,enum,,,"male,female,unknown",InheritanceDemo,Biological sex
+ClinicalSubject,Subject,,,,,,InheritanceDemo,A subject that is treated in a clinical centre
+ClinicalSubject,,clinicalCentreId,string,,,,InheritanceDemo,Identifier of the clinical centre that treats the subject
+ClinicalSubject,,lastVisitDate,date,,,,InheritanceDemo,Date of the last clinical visit
+ResearchSubject,Subject,,,,,,InheritanceDemo,A subject that takes part in research
+ResearchSubject,,biobanked,bool,,,,InheritanceDemo,Whether a biobanked sample is available
+ResearchSubject,,consentFormId,string,,,,InheritanceDemo,Identifier of the signed consent form
+ClinicalResearchSubject,"ClinicalSubject,ResearchSubject",,,,,,InheritanceDemo,A subject that is both treated in a clinical centre and takes part in research
+ClinicalResearchSubject,,trialEnrolment,string,,,,InheritanceDemo,Enrolment code of the clinical trial

@@ -2,6 +2,7 @@ package org.molgenis.emx2.graphql;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -13,7 +14,13 @@ import static org.molgenis.emx2.graphql.GraphqlExecutor.convertExecutionResultTo
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import graphql.ExecutionResult;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -22,6 +29,7 @@ import org.molgenis.emx2.ColumnDisplay;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
 class TestGraphqlSchemaTables {
@@ -47,11 +55,18 @@ class TestGraphqlSchemaTables {
   private static final String TABLES_QUERY =
       "{_schema{tables{name,inheritName,inheritSchemaName,inheritId,rowLabelTemplate,columns{name,inherited}}}}";
 
+  private static final String DIAMOND_SCHEMA =
+      TestGraphqlSchemaTables.class.getSimpleName() + "Diamond";
+  private static final String DIAMOND_QUERY =
+      "{_schema{tables{name,tableType,inheritName,inheritNames,columns{name,columnType,key,inherited}}}}";
+
   private static GraphqlExecutor graphql;
+  private static GraphqlExecutor diamondGraphql;
+  private static Database database;
 
   @BeforeAll
   static void setup() {
-    Database database = TestDatabaseFactory.getTestDatabase();
+    database = TestDatabaseFactory.getTestDatabase();
     database.dropSchemaIfExists(CHILD_SCHEMA);
     database.dropSchemaIfExists(PARENT_SCHEMA);
     Schema parent = database.createSchema(PARENT_SCHEMA);
@@ -83,6 +98,73 @@ class TestGraphqlSchemaTables {
                     .setRefTable(NON_INHERITING_TABLE)
                     .setDisplay(ColumnDisplay.CARDS)));
     graphql = new GraphqlExecutor(child);
+
+    Schema diamond = database.dropCreateSchema(DIAMOND_SCHEMA);
+    diamond.create(table("Root").add(column("id").setPkey()));
+    diamond.create(table("Left").setInheritName("Root").add(column("leftColumn")));
+    diamond.create(table("Right").setInheritName("Root").add(column("rightColumn")));
+    diamond.create(table("Bottom").setInheritNames("Left", "Right").add(column("bottomColumn")));
+    diamondGraphql = new GraphqlExecutor(diamond);
+  }
+
+  @Test
+  void schemaReturnsAllParentsAndTheFirstAsInheritName() throws IOException {
+    JsonNode bottom = tableByName(executeDiamond(DIAMOND_QUERY), "Bottom");
+    assertParentsAreLeftAndRight(bottom);
+    assertTrue(isInherited(bottom, "leftColumn"), bottom.toString());
+    assertTrue(isInherited(bottom, "rightColumn"), bottom.toString());
+    assertFalse(isInherited(bottom, "bottomColumn"), bottom.toString());
+  }
+
+  @Test
+  void diamondReadFromSchemaAndSentBackThroughChangeKeepsBothParents() throws IOException {
+    JsonNode before = executeDiamond(DIAMOND_QUERY);
+    assertParentsAreLeftAndRight(tableByName(before, "Bottom"));
+    List<Map<?, ?>> diamond = new ArrayList<>();
+    for (String tableName : List.of("Root", "Left", "Right", "Bottom")) {
+      diamond.add(withoutInheritedColumns(tableByName(before, tableName)));
+    }
+
+    executeDiamond(
+        "mutation change($tables:[MolgenisTableInput]){change(tables:$tables){message}}",
+        Map.of("tables", diamond));
+
+    assertParentsAreLeftAndRight(tableByName(executeDiamond(DIAMOND_QUERY), "Bottom"));
+    TableMetadata metadata =
+        database.getSchema(DIAMOND_SCHEMA).getMetadata().getTableMetadata("Bottom");
+    assertNull(metadata.getLocalColumn("leftColumn"));
+    assertNull(metadata.getLocalColumn("rightColumn"));
+  }
+
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      value = {"OnlyInheritName|''", "EmptyInheritNames|,inheritNames:[]"})
+  void changeWithInheritNameCreatesSubclass(String tableName, String inheritNames)
+      throws IOException {
+    executeDiamond(
+        "mutation{change(tables:[{name:\"%s\",inheritName:\"Left\"%s}]){message}}"
+            .formatted(tableName, inheritNames));
+
+    JsonNode created = tableByName(executeDiamond(DIAMOND_QUERY), tableName);
+    assertEquals("Left", created.path(GraphqlConstants.INHERIT_NAME).asText());
+    assertTrue(isInherited(created, "leftColumn"), created.toString());
+  }
+
+  private static Map<?, ?> withoutInheritedColumns(JsonNode table) {
+    Iterator<JsonNode> columns = table.path(GraphqlConstants.COLUMNS).iterator();
+    while (columns.hasNext()) {
+      ObjectNode column = (ObjectNode) columns.next();
+      if (column.remove(GraphqlConstants.INHERITED).asBoolean()) {
+        columns.remove();
+      }
+    }
+    return new ObjectMapper().convertValue(table, Map.class);
+  }
+
+  private static void assertParentsAreLeftAndRight(JsonNode table) {
+    assertEquals("Left", table.path(GraphqlConstants.INHERIT_NAME).asText(), table.toString());
+    assertEquals("[\"Left\",\"Right\"]", table.path("inheritNames").toString(), table.toString());
   }
 
   @Test
@@ -278,7 +360,19 @@ class TestGraphqlSchemaTables {
   }
 
   private JsonNode execute(String query) throws IOException {
-    String result = convertExecutionResultToJson(graphql.executeWithoutSession(query));
+    return toData(graphql.executeWithoutSession(query));
+  }
+
+  private JsonNode executeDiamond(String query) throws IOException {
+    return toData(diamondGraphql.executeWithoutSession(query));
+  }
+
+  private JsonNode executeDiamond(String query, Map<String, Object> variables) throws IOException {
+    return toData(diamondGraphql.executeWithoutSession(query, variables));
+  }
+
+  private static JsonNode toData(ExecutionResult executionResult) throws IOException {
+    String result = convertExecutionResultToJson(executionResult);
     JsonNode node = new ObjectMapper().readTree(result);
     if (node.get("errors") != null) {
       throw new MolgenisException(node.get("errors").get(0).get("message").asText());

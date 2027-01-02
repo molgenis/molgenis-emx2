@@ -17,6 +17,7 @@ import org.eclipse.rdf4j.model.Triple;
 import org.eclipse.rdf4j.model.util.Values;
 import org.eclipse.rdf4j.model.vocabulary.OWL;
 import org.eclipse.rdf4j.model.vocabulary.RDF;
+import org.eclipse.rdf4j.model.vocabulary.RDFS;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -362,6 +363,106 @@ class TableInheritanceTest extends RdfServiceTestRunner {
         .add(INHER_ID6, true)
         .add(INHER_UNRELATED, true)
         .validate(handler);
+  }
+
+  @Nested
+  class DiamondTableInheritanceTest {
+    private static final String DIAMOND = SCHEMA_NAME + "_DIAMOND";
+    private static final String DIAMOND_EXTERNAL = DIAMOND + "_EXTERNAL";
+
+    private static Schema diamond;
+    private static Schema diamondExternal;
+
+    @BeforeAll
+    static void beforeAll() {
+      database.dropSchemaIfExists(DIAMOND_EXTERNAL); // must be deleted first
+      diamond = database.dropCreateSchema(DIAMOND);
+      diamond.create(table("Root", column("id", ColumnType.STRING).setKey(1)));
+      diamond.create(table("Left", column("leftColumn")).setInheritName("Root"));
+      diamond.create(table("Right", column("rightColumn")).setInheritName("Root"));
+      diamond.create(table("Bottom", column("bottomColumn")).setInheritNames("Left", "Right"));
+      diamond.getTable("Bottom").insert(row("id", "1", "bottomColumn", "bottom data"));
+
+      diamondExternal = database.createSchema(DIAMOND_EXTERNAL);
+      diamondExternal.create(
+          table("ExternalBottom", column("externalColumn"))
+              .setImportSchema(DIAMOND)
+              .setInheritNames("Left", "Right"));
+    }
+
+    @Test
+    void tableIsSubClassOfEachParent() throws IOException {
+      InMemoryRDFHandler handler = parseTableRdf(diamond, "Bottom");
+      new RdfValidator()
+          .add(getIri(DIAMOND, "Bottom"), RDFS.SUBCLASSOF, getIri(DIAMOND, "Left"), true)
+          .add(getIri(DIAMOND, "Bottom"), RDFS.SUBCLASSOF, getIri(DIAMOND, "Right"), true)
+          .add(getIri(DIAMOND, "Bottom"), RDFS.SUBCLASSOF, OWL.THING, false)
+          .validate(handler);
+    }
+
+    @Test
+    void selectingSecondParentIncludesDiamondChild() throws IOException {
+      InMemoryRDFHandler handler = parseTableRdf(diamond, "Right");
+      new RdfValidator()
+          .add(getTriple(DIAMOND, "Root/id=1", "Bottom/column/bottomColumn", "bottom data"), true)
+          .validate(handler);
+    }
+
+    @Test
+    void selectingChildDescribesAncestorsThroughBothParents() throws IOException {
+      validateAncestorColumnsDescribed(parseTableRdf(diamond, "Bottom"));
+    }
+
+    @Test
+    void selectingChildDescribesAncestorsInAnotherSchema() throws IOException {
+      validateAncestorColumnsDescribed(parseTableRdf(diamondExternal, "ExternalBottom"));
+    }
+
+    private void validateAncestorColumnsDescribed(InMemoryRDFHandler handler) {
+      new RdfValidator()
+          .add(getIri(DIAMOND, "Left/column/leftColumn"), RDF.TYPE, OWL.DATATYPEPROPERTY, true)
+          .add(getIri(DIAMOND, "Right/column/rightColumn"), RDF.TYPE, OWL.DATATYPEPROPERTY, true)
+          .validate(handler);
+    }
+  }
+
+  @Nested
+  class ChainLeavingSchemaTest {
+    private static final String CHAIN = SCHEMA_NAME + "_CHAIN";
+    private static final String CHAIN_EXTERNAL = CHAIN + "_EXTERNAL";
+
+    private static Schema chain;
+
+    @BeforeAll
+    static void beforeAll() {
+      // the schemas depend on each other, so Leaf has to go before either can be dropped
+      Schema previous = database.getSchema(CHAIN);
+      if (previous != null && previous.getTable("Leaf") != null) {
+        previous.getTable("Leaf").getMetadata().drop();
+      }
+      database.dropSchemaIfExists(CHAIN_EXTERNAL);
+      chain = database.dropCreateSchema(CHAIN);
+      Schema external = database.createSchema(CHAIN_EXTERNAL);
+      chain.create(table("Base", column("id", ColumnType.STRING).setKey(1)));
+      external.create(
+          table("Mid", column("midColumn")).setImportSchema(CHAIN).setInheritName("Base"));
+      chain.create(
+          table("Leaf", column("leafColumn"))
+              .setImportSchema(CHAIN_EXTERNAL)
+              .setInheritName("Mid"));
+      external.getTable("Mid").insert(row("id", "1", "midColumn", "mid data"));
+    }
+
+    @Test
+    void selectingBaseIncludesTheParentInAnotherSchema() throws IOException {
+      InMemoryRDFHandler handler = parseTableRdf(database.getSchema(CHAIN), "Base");
+      new RdfValidator()
+          .add(getIri(CHAIN_EXTERNAL, "Mid/column/midColumn"), RDF.TYPE, OWL.DATATYPEPROPERTY, true)
+          .add(
+              getTriple(CHAIN, "Base/id=1", CHAIN_EXTERNAL, "Mid/column/midColumn", "mid data"),
+              true)
+          .validate(handler);
+    }
   }
 
   @Nested

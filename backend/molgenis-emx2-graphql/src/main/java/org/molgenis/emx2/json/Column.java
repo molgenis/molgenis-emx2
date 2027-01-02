@@ -131,9 +131,9 @@ public class Column {
     this.profiles = column.getProfiles();
 
     // calculated field
-    if (table.getInheritName() != null) {
-      this.inherited = table.requireInheritedTable().getColumnNames().contains(column.getName());
-    }
+    this.inherited =
+        table.requireInheritedTables().stream()
+            .anyMatch(parent -> parent.getColumnNames().contains(column.getName()));
   }
 
   public org.molgenis.emx2.Column getColumnMetadata(TableMetadata tm) {
