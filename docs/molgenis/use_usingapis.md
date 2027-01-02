@@ -400,6 +400,8 @@ Content-Type: application/json
 }
 ```
 
+A value of the wrong JSON type fails before any row is saved, for example `"weight": "5"` where `weight` holds a decimal. That message starts with `Variable 'Pet' has an invalid value:` and names the expected type and the type sent, but not the row or the column. Send numbers and booleans as JSON numbers and booleans, and text as JSON strings. Columns of type `LONG` and `JSON` also accept text.
+
 #### Schema metadata
 
 `/{schema}/api/json/_schema` answers GET, POST and DELETE as `/{schema}/api/json` does. It reads, changes and drops the schema metadata.
