@@ -131,22 +131,12 @@ def prepare_equals_filter(stmt: str, _table: str, schema_meta: Schema) -> dict:
     col_id = "".join(_col.split("`"))
 
     if "." in col_id:
-        return prepare_nested_filter(col_id, _val, "equals")
+        return prepare_nested_filter(col_id, _val, "equals", _table, schema_meta)
 
     col = schema_meta.get_table(by="name", value=_table).get_column(
         by="id", value=col_id
     )
-    val = None
-    match col.get("columnType"):
-        case "BOOL":
-            val = False
-            if str(_val).lower() == "true":
-                val = True
-        case _:
-            try:
-                val = json.loads("".join(_val.split("`")).replace("'", '"'))
-            except json.decoder.JSONDecodeError:
-                val = "".join(_val.split("`"))
+    val = convert_filter_value(_val, col.get("columnType"))
 
     return {col.id: {"equals": val}}
 
@@ -221,28 +211,19 @@ def prepare_not_equals_filter(stmt: str, _table: str, schema_meta: Schema) -> di
     col_id = "".join(_col.split("`"))
 
     if "." in col_id:
-        return prepare_nested_filter(col_id, _val, "not_equals")
+        return prepare_nested_filter(col_id, _val, "not_equals", _table, schema_meta)
 
     col = schema_meta.get_table(by="name", value=_table).get_column(
         by="id", value=col_id
     )
 
-    val = None
-    match col_type := col.get("columnType"):
-        case "BOOL":
-            val = False
-            if str(_val).lower() == "true":
-                val = True
-        case "RADIO" | "REF" | "REF_ARRAY" | "ONTOLOGY" | "ONTOLOGY_ARRAY":
-            raise NotImplementedError(
-                f"The filter '!=' is not implemented for columns of type"
-                f" {col_type!r}."
-            )
-        case _:
-            try:
-                val = json.loads("".join(_val.split("`")).replace("'", '"'))
-            except json.decoder.JSONDecodeError:
-                val = "".join(_val.split("`"))
+    col_type = col.get("columnType")
+    if col_type in ("RADIO", "REF", "REF_ARRAY", "ONTOLOGY", "ONTOLOGY_ARRAY"):
+        raise NotImplementedError(
+            f"The filter '!=' is not implemented for columns of type"
+            f" {col_type!r}."
+        )
+    val = convert_filter_value(_val, col_type)
 
     return {col.id: {"not_equals": val}}
 
@@ -277,29 +258,61 @@ def prepare_between_filter(stmt: str, _table: str, schema_meta: Schema) -> dict:
             f" {col_type!r}."
         )
 
-    return {col.id: {"between": val}}
+    return {col.id: {"between": [convert_filter_value(v, col_type) for v in val]}}
 
 
 def prepare_nested_filter(
-    columns: str, value: str | int | float | list, comparison: str
+    columns: str, value: str, comparison: str, _table: str, schema_meta: Schema
 ) -> dict:
     """Prepares a filter on a column referencing a column in another table."""
+    segments = columns.split(".")
+    col_type = nested_column_type(segments, _table, schema_meta)
     _filter = {}
     current = _filter
-    for segment in columns.split(".")[:-1]:
+    for segment in segments[:-1]:
         current[segment] = {}
         current = current[segment]
-    last_segment = columns.split(".")[-1]
-    current[last_segment] = {comparison: prepare_filter_value(value)}
+    current[segments[-1]] = {comparison: convert_filter_value(value, col_type)}
     return _filter
 
 
-def prepare_filter_value(value):
-    """Prepares value for usage in a filter."""
-    value = str(value)
-    if value.startswith("[") and value.endswith("]"):
-        return json.loads(value.replace("'", '"'))
-    return value
+def nested_column_type(segments: list, _table: str, schema_meta: Schema) -> str | None:
+    """Follows the refTable chain of the segments, returns the type of the last column.
+    Returns None if the chain leaves the schema, so the value stays a string."""
+    table = schema_meta.get_table(by="name", value=_table)
+    col = None
+    for segment in segments:
+        if table is None:
+            return None
+        col = table.get_column(by="id", value=segment)
+        ref_tables = schema_meta.get_tables(by="id", value=col.get("refTableId"))
+        table = ref_tables[0] if ref_tables else None
+    return col.get("columnType")
+
+
+def convert_filter_value(raw, col_type: str | None):
+    """Converts a raw filter value to the JSON type of the column it filters on."""
+    if isinstance(raw, str) and raw.strip().startswith("["):
+        items = json.loads(raw.strip().replace("'", '"'))
+        return [
+            item if isinstance(item, dict) else convert_filter_value(item, col_type)
+            for item in items
+        ]
+    text = "".join(str(raw).split("`")).strip()
+    if len(text) > 1 and text[0] == text[-1] and text[0] in "'\"":
+        text = text[1:-1]
+    if text.startswith("{"):
+        return json.loads(text.replace("'", '"'))
+    base_type = (col_type or "").removesuffix("_ARRAY")
+    match base_type:
+        case "INT" | "NON_NEGATIVE_INT" | "LONG":
+            return int(text)
+        case "DECIMAL":
+            return float(text)
+        case "BOOL":
+            return text.lower() == "true"
+        case _:
+            return text
 
 
 def format_optional_params(**kwargs):
