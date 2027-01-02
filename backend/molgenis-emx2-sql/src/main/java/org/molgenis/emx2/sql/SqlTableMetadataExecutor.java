@@ -12,15 +12,19 @@ import static org.molgenis.emx2.utils.ColumnSort.sortColumnsByDependency;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jooq.*;
 import org.jooq.Record;
 import org.jooq.Table;
 import org.jooq.exception.DataAccessException;
 import org.molgenis.emx2.*;
+import org.molgenis.emx2.Column;
+import org.molgenis.emx2.Row;
 
 final class SqlTableMetadataExecutor {
 
   public static final String MG_TABLECLASS_UPDATE = "_MG_TABLECLASS_UPDATE";
+  private static final int ADD_ROWS_BATCH_SIZE = 1000;
 
   private SqlTableMetadataExecutor() {}
 
@@ -106,6 +110,66 @@ final class SqlTableMetadataExecutor {
 
       // set audit trigger, logs insert, update and delete actions on table
       jooq.execute(ChangeLogUtils.buildAuditTrigger(table.getSchemaName(), table.getTableName()));
+    }
+  }
+
+  static void executeAddParents(
+      SqlDatabase database, SqlTableMetadata table, List<String> addedParents) {
+    DSLContext jooq = database.getJooq();
+    table.validateInheritance();
+    // the column name check below reads the new parents from the metadata
+    MetadataUtils.saveTableMetadata(jooq, table);
+    validateColumnsAfterAddingParents(jooq, table);
+    for (TableMetadata ancestor : table.getAncestorsRootFirst()) {
+      executeAddMissingRows(database, table, ancestor);
+    }
+    for (TableMetadata parent : table.requireInheritedTables()) {
+      if (addedParents.contains(parent.getTableName())) {
+        executeSetInherit(jooq, table, parent);
+      }
+    }
+  }
+
+  private static void validateColumnsAfterAddingParents(DSLContext jooq, TableMetadata table) {
+    for (TableMetadata ancestor : table.getAncestorsRootFirst()) {
+      for (Column column : ancestor.getNonInheritedColumns()) {
+        if (!column.isPrimaryKey() && !column.isSystemColumn()) {
+          checkNoColumnWithSameNameExistsInSubclass(column.getName(), table, ancestor, jooq);
+        }
+      }
+    }
+    for (TableMetadata member : table.getInheritanceTree()) {
+      SqlTableMetadata.validateColumnIdentifiersAreUnique(member);
+    }
+  }
+
+  private static void executeAddMissingRows(
+      SqlDatabase database, TableMetadata table, TableMetadata ancestor) {
+    List<Row> rows =
+        database
+            .getJooq()
+            .select(table.getPrimaryKeyFields())
+            .from(table.getJooqTable())
+            .except(select(ancestor.getPrimaryKeyFields()).from(ancestor.getJooqTable()))
+            .fetch(record -> new Row(record.intoMap()));
+    if (rows.isEmpty()) {
+      return;
+    }
+    List<Column> filled =
+        ancestor.getStoredColumns().stream()
+            .filter(
+                column -> column.isRequired() && column.hasDefaultValue() && !column.isPrimaryKey())
+            .toList();
+    new SqlRowProcessor(database, ancestor.getColumns(), filled).validateAndCompute(rows);
+
+    List<Column> inserted =
+        ancestor.getExpandedColumns(
+            Stream.concat(ancestor.getPrimaryKeyColumns().stream(), filled.stream()).toList());
+    SqlTable target =
+        (SqlTable) database.getSchema(ancestor.getSchemaName()).getTable(ancestor.getTableName());
+    for (int start = 0; start < rows.size(); start += ADD_ROWS_BATCH_SIZE) {
+      int end = Math.min(start + ADD_ROWS_BATCH_SIZE, rows.size());
+      target.insertLocalBatch(rows.subList(start, end), false, inserted);
     }
   }
 

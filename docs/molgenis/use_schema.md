@@ -526,6 +526,8 @@ are connected like a diamond, so this is also called 'diamond inheritance'.
 - Two parents cannot define a column with the same name.
 - A 'refSchema' applies to every parent in the list.
 - You cannot drop a table that extends another table while it has rows. Delete these rows first, or drop the root table and all tables that extend it in one change.
+- You can later add a parent to a table that already extends a table. Each row of the table gets a row in the new parent. A required column of the new parent gets its `defaultValue` in these rows. Without a `defaultValue` it stays empty until you fill it in, and you must fill it in the next time you save the row.
+- You cannot remove or replace a parent, add a parent to a root table or a module, or add a parent that has another root table.
 
 ### Modules
 

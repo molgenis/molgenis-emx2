@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.jooq.DSLContext;
 import org.molgenis.emx2.*;
 import org.slf4j.Logger;
@@ -416,16 +417,40 @@ class SqlTableMetadata extends TableMetadata {
   public TableMetadata setInheritNames(List<String> names) {
     List<String> requestedParents = names == null ? List.of() : names;
     List<String> currentParents = getInheritNames();
-    if (!currentParents.isEmpty()) {
-      if (new HashSet<>(currentParents).equals(new HashSet<>(requestedParents))) {
-        return this; // nothing to do
+    if (currentParents.isEmpty()) {
+      if (!requestedParents.isEmpty()) {
+        throw new MolgenisException(inheritanceIsFixed("set tableExtends"));
       }
+      return this;
+    }
+    if (!new HashSet<>(requestedParents).containsAll(currentParents)) {
       throw new MolgenisException(inheritanceIsFixed("change tableExtends"));
     }
-    if (!requestedParents.isEmpty()) {
-      throw new MolgenisException(inheritanceIsFixed("set tableExtends"));
+    List<String> addedParents =
+        requestedParents.stream()
+            .filter(parent -> parent != null && !currentParents.contains(parent))
+            .distinct()
+            .toList();
+    if (!addedParents.isEmpty()) {
+      getDatabase()
+          .tx(db -> sync(addParentsTransaction(db, getSchemaName(), getTableName(), addedParents)));
+      getDatabase().getListener().schemaChanged(getSchemaName());
     }
     return this;
+  }
+
+  private static SqlTableMetadata addParentsTransaction(
+      Database db, String schemaName, String tableName, List<String> addedParents) {
+    SqlTableMetadata tm =
+        (SqlTableMetadata) db.getSchemaMetadata(schemaName).getTableMetadata(tableName);
+    tm.appendInheritNames(addedParents);
+    executeAddParents((SqlDatabase) db, tm, addedParents);
+    return tm;
+  }
+
+  private void appendInheritNames(List<String> addedParents) {
+    super.setInheritNames(
+        Stream.concat(getInheritNames().stream(), addedParents.stream()).toList());
   }
 
   @Override
