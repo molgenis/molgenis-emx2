@@ -27,7 +27,12 @@ defineEmits<{
 <template>
   <FieldsSideDialog title="Add to dashboard">
     <template #button>
-      <FieldsOpenButton icon="plus" label="Add to dashboard" data-fields-open />
+      <FieldsOpenButton
+        type="primary"
+        icon="plus"
+        label="Add to dashboard"
+        data-fields-open
+      />
     </template>
     <template #default="{ hide }">
       <FieldsTree

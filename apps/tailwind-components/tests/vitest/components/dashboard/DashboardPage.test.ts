@@ -845,6 +845,61 @@ const panelCount = (wrapper: VueWrapper) =>
 const rootSelect = (wrapper: VueWrapper) =>
   wrapper.find<HTMLElement>("#dashboard-page-root");
 
+describe("clearing the dashboard", () => {
+  const clearButton = (wrapper: VueWrapper) =>
+    wrapper.get<HTMLButtonElement>("[data-dashboard-clear]");
+  const saved = {
+    root: "Collections",
+    panels: [chart(), pivot()],
+    dashboard: "Mine",
+  };
+
+  it("is disabled while there are no panels, and enabled with panels", async () => {
+    const empty = mountPage([]);
+    await settle();
+    expect(clearButton(empty).element.disabled).toBe(true);
+    const filled = mountPage([chart()]);
+    await settle();
+    expect(clearButton(filled).element.disabled).toBe(false);
+  });
+
+  it("asks first, and changes nothing until the user confirms", async () => {
+    const wrapper = mountPage([chart(), pivot()]);
+    await settle();
+    await click(clearButton(wrapper).element);
+    const ask = document.querySelector("#dashboard-clear")!;
+    expect(ask.getAttribute("role")).toBe("dialog");
+    expect(ask.textContent).toContain("2 panels");
+    expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+    expect(panelCount(wrapper)).toBe(2);
+  });
+
+  it("keeps the panels when the user cancels", async () => {
+    const wrapper = mountPage([chart(), pivot()]);
+    await settle();
+    await click(clearButton(wrapper).element);
+    await click(inDialog("Keep panels"));
+    expect(document.querySelector("#dashboard-clear")).toBeNull();
+    expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+    expect(panelCount(wrapper)).toBe(2);
+  });
+
+  it("removes every panel on confirm, and keeps the root table and the open saved dashboard", async () => {
+    const wrapper = mountPage([], {}, "Collections", { modelValue: saved });
+    await settle();
+    await click(clearButton(wrapper).element);
+    await click(inDialog("Clear dashboard"));
+    expect(wrapper.emitted("update:modelValue")).toHaveLength(1);
+    expect(lastState(wrapper)).toEqual({
+      root: "Collections",
+      panels: [],
+      dashboard: "Mine",
+    });
+    expect(panelCount(wrapper)).toBe(0);
+    expect(document.querySelector("#dashboard-clear")).toBeNull();
+  });
+});
+
 describe("the root table", () => {
   it("is picked with a labelled select at the top that lists the root tables", async () => {
     const wrapper = mountPage([]);
@@ -1160,7 +1215,7 @@ describe("editing a panel in place", () => {
   });
 
   describe("the view item in the menu", () => {
-    it("turns a chart into a table with its one dimension as row level 1, keeping its selection, size and position", async () => {
+    it("turns a chart into a table with its one dimension as row level 1, keeping its selection and position, and takes the table size", async () => {
       const wrapper = mountPage([
         chart({ selected: ["Active"], layout: { height: 2, width: 3 } }),
         count(),
@@ -1173,7 +1228,7 @@ describe("editing a panel in place", () => {
           kind: "pivot",
           rows: [{ path: ["status"] }],
           selected: { rows: ["Active"], columns: [] },
-          layout: { height: 2, width: 3 },
+          layout: { height: 2, width: 2 },
         },
         count(),
       ]);
@@ -1196,8 +1251,20 @@ describe("editing a panel in place", () => {
       await settle();
       await switchTo(wrapper, "p1", "Show as chart");
       expect(lastPanels(wrapper)).toEqual([
-        chart({ selected: ["Lost"], layout: { height: 4, width: 1 } }),
+        chart({ selected: ["Lost"], layout: { height: 2, width: 1 } }),
       ]);
+    });
+
+    it("gives the panel the default size of each type it switches to, and a manual size holds until the next switch", async () => {
+      const wrapper = mountPage([chart({ layout: { height: 4, width: 3 } })]);
+      await settle();
+      const layoutOfP1 = () => lastPanels(wrapper)[0]!.layout;
+      await switchTo(wrapper, "p1", "Show as table");
+      expect(layoutOfP1()).toEqual({ height: 2, width: 2 });
+      await switchTo(wrapper, "p1", "Show as count");
+      expect(layoutOfP1()).toEqual({ height: 1, width: 1 });
+      await switchTo(wrapper, "p1", "Show as chart");
+      expect(layoutOfP1()).toEqual({ height: 2, width: 1 });
     });
 
     it("puts the view item first, with a separator after it", async () => {
@@ -1265,19 +1332,26 @@ describe("editing a panel in place", () => {
     const tileOf = (wrapper: VueWrapper, id: string) =>
       wrapper.get(`[data-panel-id="${id}"]`);
 
-    it("shows a chart as one number, the count of root rows, linked to the root table, and brings the chart back unchanged", async () => {
+    it("shows a chart as one number, the count of root rows, linked to the root table, and brings the chart back with its selection", async () => {
       const original = chart({ selected: ["Active"] });
       const wrapper = mountPage([original, pivot()]);
       await settle();
       await switchTo(wrapper, "p1", "Show as count");
-      expect(lastPanels(wrapper)[0]).toEqual({ ...original, view: "count" });
+      expect(lastPanels(wrapper)[0]).toEqual({
+        ...original,
+        view: "count",
+        layout: { height: 1, width: 1 },
+      });
       const box = tileOf(wrapper, "p1");
       expect(box.find("g[data-group]").exists()).toBe(false);
       expect(box.get("h3").text()).toBe("Collections");
       expect(box.get("a").text()).toContain("60");
       expect(box.get("a").attributes("href")).toBe("/demo/Collections");
       await switchTo(wrapper, "p1", "Show as chart");
-      expect(lastPanels(wrapper)[0]).toEqual(original);
+      expect(lastPanels(wrapper)[0]).toEqual({
+        ...original,
+        layout: { height: 2, width: 1 },
+      });
       expect(tileOf(wrapper, "p1").find("g[data-group]").exists()).toBe(true);
     });
 
@@ -1290,10 +1364,17 @@ describe("editing a panel in place", () => {
       const wrapper = mountPage([original]);
       await settle();
       await switchTo(wrapper, "p2", "Show as count");
-      expect(lastPanels(wrapper)[0]).toEqual({ ...original, view: "count" });
+      expect(lastPanels(wrapper)[0]).toEqual({
+        ...original,
+        view: "count",
+        layout: { height: 1, width: 1 },
+      });
       expect(tileOf(wrapper, "p2").find("table").exists()).toBe(false);
       await switchTo(wrapper, "p2", "Show as table");
-      expect(lastPanels(wrapper)[0]).toEqual(original);
+      expect(lastPanels(wrapper)[0]).toEqual({
+        ...original,
+        layout: { height: 2, width: 2 },
+      });
       expect(tileOf(wrapper, "p2").find("table").exists()).toBe(true);
     });
 
@@ -2108,7 +2189,7 @@ describe("chart kind on a page", () => {
     await addFromTree(wrapper, "Status");
     await addFromTree(wrapper, "Design");
     expect(lastPanels(wrapper).map((panel) => panel.layout)).toEqual([
-      { height: 3, width: 2 },
+      { height: 2, width: 1 },
       { height: 2, width: 1 },
     ]);
   });

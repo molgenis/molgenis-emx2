@@ -43,7 +43,7 @@ import {
   type GroupByQuery,
   type IGroupByLogEntry,
 } from "../../composables/useDashboardLoad";
-import { movePanel } from "../../utils/dashboard/layout";
+import { movePanel, newPanelLayout } from "../../utils/dashboard/layout";
 import {
   cuePlacement,
   dropTarget,
@@ -106,6 +106,9 @@ const confirmButton = useTemplateRef<{ $el: HTMLElement }>("confirmButton");
 const pathsByRoot = ref<Record<string, IDimensionPath[]>>({});
 const rootErrors = ref<Record<string, string>>({});
 const pendingRoot = ref<string | null>(null);
+const clearing = ref(false);
+const clearConfirm = useTemplateRef<{ $el: HTMLElement }>("clearConfirm");
+const clearOpener = useTemplateRef<{ $el: HTMLElement }>("clearOpener");
 const dragging = ref<string | null>(null);
 const queryFor = ref<string | null>(null);
 const logs = ref<Record<string, IGroupByLogEntry[]>>({});
@@ -184,6 +187,7 @@ watch(root, () => {
 
 watch([root, () => panels.value.length === 0], () => {
   pendingRoot.value = null;
+  clearing.value = false;
 });
 
 function resolveColumns(dimension: IDashboardDimension): IColumn[] | null {
@@ -282,20 +286,30 @@ function removePanel(id: string) {
   );
 }
 
-function setView(panel: IDashboardPanel, view: PanelView) {
-  if (panel.kind === "count") return;
-  if (view === "count") return replace({ ...panel, view: "count" });
+function viewed(
+  panel: IDashboardPanel,
+  view: PanelView
+): IDashboardPanel | null {
+  if (panel.kind === "count") return null;
+  if (view === "count") return { ...panel, view: "count" };
   if (panel.kind === "chart") {
-    replace(view === "table" ? asTable(panel) : { ...panel, view: "chart" });
-    return;
+    return view === "table" ? asTable(panel) : { ...panel, view: "chart" };
   }
   if (view === "table") {
     const { view: _was, ...table } = panel;
-    replace(table);
-    return;
+    return table;
   }
-  const chart = asChart(panel);
-  if (chart) replace(chart);
+  return asChart(panel);
+}
+
+function setView(panel: IDashboardPanel, view: PanelView) {
+  const next = viewed(panel, view);
+  if (!next) return;
+  const layout =
+    view === "chart" && next.kind === "chart"
+      ? newPanelLayout("chart", resolve(next.dimension))
+      : newPanelLayout(view === "table" ? "pivot" : "count", []);
+  replace({ ...next, layout });
 }
 
 function setHideEmpty(panel: IDashboardPanel, on: boolean) {
@@ -491,6 +505,29 @@ function keepRoot() {
     rootField.value?.querySelector<HTMLElement>("#dashboard-page-root")
   );
 }
+
+function askClear() {
+  clearing.value = true;
+  focusLater(() => clearConfirm.value?.$el);
+}
+
+function confirmClear() {
+  panels.value = [];
+  clearing.value = false;
+  focusLater(() => clearOpener.value?.$el);
+}
+
+function keepPanels() {
+  clearing.value = false;
+  focusLater(() => clearOpener.value?.$el);
+}
+
+const clearMessage = computed(() => {
+  const count = panels.value.length;
+  return `Clearing the dashboard removes ${count} ${
+    count === 1 ? "panel" : "panels"
+  } and their selections. The root table stays.`;
+});
 
 const pendingMessage = computed(() => {
   const count = panels.value.length;
@@ -896,6 +933,15 @@ function hrefOf(panel: CountPanel): string {
         @dragStart="dragField = $event"
         @dragEnd="onDragEnd"
       />
+      <Button
+        ref="clearOpener"
+        type="secondary"
+        size="small"
+        label="Clear dashboard"
+        data-dashboard-clear
+        :disabled="panels.length === 0"
+        @click="askClear"
+      />
     </div>
 
     <Message v-if="unknownRoot" id="dashboard-root-unknown" invalid>
@@ -919,6 +965,28 @@ function hrefOf(panel: CountPanel): string {
             type="primary"
             label="Change root table"
             @click="confirmRoot"
+          />
+        </div>
+      </template>
+    </Modal>
+
+    <Modal
+      v-if="clearing"
+      id="dashboard-clear"
+      title="Clear the dashboard?"
+      size="small"
+      :visible="true"
+      @update:visible="!$event && keepPanels()"
+    >
+      <p class="p-8 text-record-value">{{ clearMessage }}</p>
+      <template #footer>
+        <div class="py-4 flex justify-end gap-4">
+          <Button type="text" label="Keep panels" @click="keepPanels" />
+          <Button
+            ref="clearConfirm"
+            type="primary"
+            label="Clear dashboard"
+            @click="confirmClear"
           />
         </div>
       </template>

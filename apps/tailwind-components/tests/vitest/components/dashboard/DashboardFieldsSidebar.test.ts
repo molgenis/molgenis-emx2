@@ -620,10 +620,11 @@ describe("DashboardFieldsSidebar", () => {
     vi.restoreAllMocks();
   });
 
-  it("opens from a small outline button, like the filter picker", () => {
+  it("opens from a small primary button, unlike the outline filter picker", () => {
     const { host } = mountSidebar();
     const classes = host.get("[data-fields-open]").classes();
-    expect(classes).toContain("bg-button-outline");
+    expect(classes).toContain("bg-button-primary");
+    expect(classes).not.toContain("bg-button-outline");
     expect(classes).toContain("h-button-small");
   });
 });

@@ -13,6 +13,18 @@ describe("FieldsOpenButton", () => {
     expect(wrapper.text()).toContain("Customize");
   });
 
+  it("takes another button type, and stays outline without one", () => {
+    const plain = mount(FieldsOpenButton, {
+      props: { label: "Customize", icon: "filter" },
+    });
+    expect(plain.get("button").classes()).not.toContain("bg-button-primary");
+    const primary = mount(FieldsOpenButton, {
+      props: { label: "Add", icon: "plus", type: "primary" },
+    });
+    expect(primary.get("button").classes()).toContain("bg-button-primary");
+    expect(primary.get("button").classes()).not.toContain("bg-button-outline");
+  });
+
   it("passes attributes and clicks through to the button", async () => {
     const wrapper = mount(FieldsOpenButton, {
       props: { label: "Customize", icon: "filter" },

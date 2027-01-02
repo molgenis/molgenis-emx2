@@ -59,7 +59,7 @@ describe("applyField: the Add menu", () => {
     });
     expect(
       apply([chart], node("column", "countries"), { to: "chart" }).at(-1)
-    ).toMatchObject({ kind: "chart", layout: { height: 3, width: 2 } });
+    ).toMatchObject({ kind: "chart", layout: { height: 2, width: 1 } });
     expect(
       apply([chart], node("table", "subpopulations"), { to: "count" }).at(-1)
     ).toMatchObject({
