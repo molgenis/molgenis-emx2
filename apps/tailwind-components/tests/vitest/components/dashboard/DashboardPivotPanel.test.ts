@@ -1,12 +1,9 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import DashboardPivotPanel from "../../../../app/components/dashboard/DashboardPivotPanel.vue";
-import {
-  loadSamplePaths,
-  sampleQuery,
-} from "../../utils/dashboard/sampleGroupBy";
+import { loadSamplePaths, sampleQuery } from "./sampleGroupBy";
 import type { IDashboardPanel } from "../../../../types/dashboard";
-import { dimension, resolve } from "../../utils/dashboard/fixtures";
+import { dimension, resolve } from "./fixtures";
 
 type PivotPanel = Extract<IDashboardPanel, { kind: "pivot" }>;
 type QueryFn = (query: string, signal: AbortSignal) => Promise<unknown>;

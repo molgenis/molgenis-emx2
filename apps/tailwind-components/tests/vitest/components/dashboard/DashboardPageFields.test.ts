@@ -10,13 +10,13 @@ import type { IColumn } from "../../../../../metadata-utils/src/types";
 import {
   toDimensionPath,
   type IFieldNode,
-} from "../../../../app/utils/dashboard/dimensionNodes";
+} from "../../../../app/utils/dimensionNodes";
 import {
   loadSampleFields,
   loadSamplePaths,
   sampleQuery,
   SAMPLE_ROOTS,
-} from "../../utils/dashboard/sampleGroupBy";
+} from "./sampleGroupBy";
 import type {
   DashboardState,
   IDashboardPanel,

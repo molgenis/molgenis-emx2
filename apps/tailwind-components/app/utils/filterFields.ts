@@ -1,6 +1,6 @@
 import type { IColumn } from "../../../metadata-utils/src/types";
 import fetchTableMetadata from "../composables/fetchTableMetadata";
-import { mirrors, type IFieldNode } from "./dashboard/dimensionNodes";
+import { mirrors, type IFieldNode } from "./dimensionNodes";
 import {
   isCountableType,
   isExcludedColumn,

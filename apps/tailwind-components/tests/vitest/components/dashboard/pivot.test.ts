@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { IAxisGroup } from "../../../../app/utils/dashboard/axis";
+import type { IAxisGroup } from "../../../../app/components/dashboard/axis";
 import {
   buildCellQuery,
   cellKey,
@@ -8,7 +8,7 @@ import {
   type IPivotAxis,
   readCells,
   sumRoots,
-} from "../../../../app/utils/dashboard/pivot";
+} from "../../../../app/components/dashboard/pivot";
 import * as c from "./fixtures";
 
 const cols = (...path: string[]) => c.resolve(c.dimension(...path));

@@ -6,7 +6,13 @@ import {
   type GroupByFilter,
 } from "./filter";
 import { isListColumn } from "./dimension";
-import { hasTermOrder, isBinned, leafTail, splitLeaf, termOrder } from "./leaf";
+import {
+  hasTermOrder,
+  isBinned,
+  leafTail,
+  splitLeaf,
+  termOrder,
+} from "../../utils/leaf";
 
 export const GROUP_BY_PAGE_SIZE = 10;
 

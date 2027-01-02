@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   groupFilter,
   buildRootFilter,
-} from "../../../../app/utils/dashboard/filter";
+} from "../../../../app/components/dashboard/filter";
 import type { IDashboardPanel } from "../../../../types/dashboard";
 import * as c from "./fixtures";
 

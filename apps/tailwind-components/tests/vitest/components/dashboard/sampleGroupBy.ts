@@ -13,7 +13,7 @@ import {
   toDimensionPath,
   type IDimensionPath,
   type IFieldNode,
-} from "../../../../app/utils/dashboard/dimensionNodes";
+} from "../../../../app/utils/dimensionNodes";
 
 type Term = string | null;
 type Value = Term | Value[] | IRow;

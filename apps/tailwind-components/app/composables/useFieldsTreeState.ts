@@ -1,5 +1,5 @@
 import { reactive, ref } from "vue";
-import type { IFieldNode } from "../utils/dashboard/dimensionNodes";
+import type { IFieldNode } from "../utils/dimensionNodes";
 
 export function useFieldsTreeState() {
   return {

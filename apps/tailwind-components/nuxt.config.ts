@@ -2,6 +2,7 @@
 import { defineNuxtConfig } from "nuxt/config";
 import * as fs from "fs";
 import { resolve } from "path";
+import { fileURLToPath } from "url";
 import { apiBase } from "../dev-env.js";
 
 const sourceCodeMapPath = resolve("./sourceCodeMap.json");
@@ -30,6 +31,17 @@ export default defineNuxtConfig({
   imports: {
     autoImport: false,
   },
+  components: [
+    {
+      path: fileURLToPath(new URL("./app/components/global", import.meta.url)),
+      global: true,
+      extensions: ["vue"],
+    },
+    {
+      path: fileURLToPath(new URL("./app/components", import.meta.url)),
+      extensions: ["vue"],
+    },
+  ],
   tailwindcss: {
     cssPath: "~/assets/css/main.css",
     configPath: "~/tailwind.config.js",

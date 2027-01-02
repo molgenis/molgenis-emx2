@@ -14,11 +14,8 @@ import {
   labelsOf,
   type IAxisGroup,
   type PageCache,
-} from "../../utils/dashboard/axis";
-import type {
-  GroupByFilter,
-  ResolveDimension,
-} from "../../utils/dashboard/filter";
+} from "./axis";
+import type { GroupByFilter, ResolveDimension } from "./filter";
 import {
   cellKey,
   countTitle,
@@ -27,14 +24,10 @@ import {
   type IPivotColumn,
   type IPivotRow,
   type IPivotTotals,
-} from "../../utils/dashboard/pivot";
-import {
-  atKey,
-  loadPivot,
-  type IPivotData,
-} from "../../utils/dashboard/pivotLoad";
-import { withoutColumn, withoutLevel } from "../../utils/dashboard/panel";
-import { GROUP_BY_PAGE_SIZE } from "../../utils/dashboard/query";
+} from "./pivot";
+import { atKey, loadPivot, type IPivotData } from "./pivotLoad";
+import { withoutColumn, withoutLevel } from "./panel";
+import { GROUP_BY_PAGE_SIZE } from "./query";
 import Button from "../Button.vue";
 import DashboardPanelFrame from "./DashboardPanelFrame.vue";
 import DashboardHiddenNote from "./DashboardHiddenNote.vue";

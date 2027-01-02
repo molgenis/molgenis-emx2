@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { explorerLink } from "../../../../app/utils/dashboard/explorer";
+import { explorerLink } from "../../../../app/components/dashboard/explorer";
 import type { IDashboardPanel } from "../../../../types/dashboard";
 import { parseFiltersFromUrl } from "../../../../app/utils/filterUrlParams";
 import * as c from "./fixtures";

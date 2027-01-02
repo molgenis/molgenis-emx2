@@ -47,7 +47,7 @@ import type {
 } from "../../../../types/viz";
 
 import { vizDelay, vizDurations } from "../../../utils/cms/constants.ts";
-import { snapToRows, stickyBaseline } from "../../../utils/dashboard/barScroll";
+import { snapToRows, stickyBaseline } from "../../../utils/viz/barScroll";
 
 interface IColumnChart extends IStatisticalCharts {
   horizontal?: boolean;

@@ -5,7 +5,7 @@ import {
   type ResolveDimension,
 } from "./filter";
 import type { IColumn } from "../../../../metadata-utils/src/types";
-import { parseFiltersFromUrl } from "../filterUrlParams";
+import { parseFiltersFromUrl } from "../../utils/filterUrlParams";
 import type { IDashboardPanel } from "../../../types/dashboard";
 
 export type ExplorerLink =

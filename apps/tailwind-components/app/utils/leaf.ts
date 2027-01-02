@@ -1,5 +1,5 @@
-import type { ColumnType, IColumn } from "../../../../metadata-utils/src/types";
-import { setNestedValue } from "../buildGqlFilter";
+import type { ColumnType, IColumn } from "../../../metadata-utils/src/types";
+import { setNestedValue } from "./buildGqlFilter";
 
 export type IGroupByColumn = IColumn & {
   keyIds?: string[];

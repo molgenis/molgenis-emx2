@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { IColumn } from "../../../../metadata-utils/src/types";
-import type { IFieldNode } from "../../utils/dashboard/dimensionNodes";
+import type { IFieldNode } from "../../utils/dimensionNodes";
 import { useFieldsTreeState } from "../../composables/useFieldsTreeState";
 import Button from "../Button.vue";
 import FieldsSideDialog from "../fields/FieldsSideDialog.vue";

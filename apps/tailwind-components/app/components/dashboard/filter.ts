@@ -8,7 +8,7 @@ import {
   nullOperator,
   splitLeaf,
   type IGroupByColumn,
-} from "./leaf";
+} from "../../utils/leaf";
 import type {
   IDashboardDimension,
   IDashboardPanel,

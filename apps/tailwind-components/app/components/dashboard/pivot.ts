@@ -10,7 +10,7 @@ import {
   orFilters,
   type GroupByFilter,
 } from "./filter";
-import { isBinned, leafTail, splitLeaf } from "./leaf";
+import { isBinned, leafTail, splitLeaf } from "../../utils/leaf";
 import {
   addPath,
   newSelection,

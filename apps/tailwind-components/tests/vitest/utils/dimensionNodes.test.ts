@@ -2,12 +2,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type {
   IColumn,
   ITableMetaData,
-} from "../../../../../metadata-utils/src/types";
+} from "../../../../metadata-utils/src/types";
 import {
   loadDimensionPaths,
   loadFields,
   resetGroupByTypes,
-} from "../../../../app/utils/dashboard/dimensionNodes";
+} from "../../../app/utils/dimensionNodes";
 
 const table = (
   schemaId: string,

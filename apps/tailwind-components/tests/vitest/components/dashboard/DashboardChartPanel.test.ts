@@ -5,7 +5,7 @@ import ColumnChart from "../../../../app/components/viz/ColumnChart/ColumnChart.
 import PieChart from "../../../../app/components/viz/PieChart/PieChart.vue";
 import { categoricalColors, mutedColor } from "../../../../app/utils/viz";
 import type { IDashboardPanel, IGroupByRow } from "../../../../types/dashboard";
-import { columnsOf, dimension } from "../../utils/dashboard/fixtures";
+import { columnsOf, dimension } from "./fixtures";
 
 type ChartPanel = Extract<IDashboardPanel, { kind: "chart" }>;
 type QueryFn = (query: string, signal: AbortSignal) => Promise<unknown>;

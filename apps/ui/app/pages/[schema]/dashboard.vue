@@ -13,7 +13,7 @@ import { useSchemaPermissions } from "../../../../tailwind-components/app/compos
 import {
   loadDimensionPaths,
   loadFields,
-} from "../../../../tailwind-components/app/utils/dashboard/dimensionNodes";
+} from "../../../../tailwind-components/app/utils/dimensionNodes";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { DashboardState } from "../../../../tailwind-components/types/dashboard";
 import { useDashboards } from "../../composables/useDashboards";

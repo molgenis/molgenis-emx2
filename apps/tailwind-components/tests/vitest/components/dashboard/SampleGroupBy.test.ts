@@ -2,12 +2,9 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import DashboardChartPanel from "../../../../app/components/dashboard/DashboardChartPanel.vue";
 import DashboardPivotPanel from "../../../../app/components/dashboard/DashboardPivotPanel.vue";
-import {
-  loadSamplePaths,
-  sampleQuery,
-} from "../../utils/dashboard/sampleGroupBy";
+import { loadSamplePaths, sampleQuery } from "./sampleGroupBy";
 import type { IDashboardPanel, IGroupByRow } from "../../../../types/dashboard";
-import { columnsOf, dimension, resolve } from "../../utils/dashboard/fixtures";
+import { columnsOf, dimension, resolve } from "./fixtures";
 
 type ChartPanel = Extract<IDashboardPanel, { kind: "chart" }>;
 type PivotPanel = Extract<IDashboardPanel, { kind: "pivot" }>;

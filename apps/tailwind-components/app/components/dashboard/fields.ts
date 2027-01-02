@@ -1,6 +1,6 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { IDashboardPanel } from "../../../types/dashboard";
-import type { IFieldNode } from "./dimensionNodes";
+import type { IFieldNode } from "../../utils/dimensionNodes";
 import { newPanelLayout } from "./layout";
 import { newPanel } from "./panel";
 
@@ -17,9 +17,6 @@ export function nextPanelId(panels: IDashboardPanel[]): string {
   const used = panels.map((panel) => Number(panel.id.slice(1)) || 0);
   return `p${Math.max(0, ...used) + 1}`;
 }
-
-export const fieldTag = (column: IColumn): string =>
-  column.columnType.toLowerCase();
 
 export function applyField(
   panels: IDashboardPanel[],

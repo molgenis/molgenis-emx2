@@ -1,12 +1,14 @@
 import type { IColumn } from "../../../../../metadata-utils/src/types";
 import { describe, expect, it } from "vitest";
 import type { IDashboardPanel } from "../../../../types/dashboard";
-import type { IFieldNode } from "../../../../app/utils/dashboard/dimensionNodes";
+import {
+  fieldTag,
+  type IFieldNode,
+} from "../../../../app/utils/dimensionNodes";
 import {
   applyField,
-  fieldTag,
   type FieldAction,
-} from "../../../../app/utils/dashboard/fields";
+} from "../../../../app/components/dashboard/fields";
 import * as c from "./fixtures";
 
 const node = (kind: IFieldNode["kind"], ...path: string[]): IFieldNode => ({

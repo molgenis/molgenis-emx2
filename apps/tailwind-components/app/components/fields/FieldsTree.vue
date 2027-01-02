@@ -14,8 +14,7 @@ import {
   useFieldsTreeState,
   type FieldsTreeState,
 } from "../../composables/useFieldsTreeState";
-import type { IFieldNode } from "../../utils/dashboard/dimensionNodes";
-import { fieldTag } from "../../utils/dashboard/fields";
+import { fieldTag, type IFieldNode } from "../../utils/dimensionNodes";
 import BaseIcon from "../BaseIcon.vue";
 import Button from "../Button.vue";
 import ButtonText from "../button/Text.vue";

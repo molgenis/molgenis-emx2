@@ -6,7 +6,7 @@ import {
   type IPivotColumn,
   type IPivotRow,
   type IPivotTotals,
-} from "../../utils/dashboard/pivot";
+} from "./pivot";
 import Button from "../Button.vue";
 import DashboardHiddenMark from "./DashboardHiddenMark.vue";
 

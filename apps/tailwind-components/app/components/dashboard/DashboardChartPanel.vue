@@ -25,15 +25,12 @@ import {
   type IAxis,
   type IAxisGroup,
   type PageCache,
-} from "../../utils/dashboard/axis";
-import { chooseChart } from "../../utils/dashboard/dimension";
-import {
-  buildTotalQuery,
-  GROUP_BY_PAGE_SIZE,
-} from "../../utils/dashboard/query";
-import { barsBox } from "../../utils/dashboard/barScroll";
-import { pieLayout } from "../../utils/dashboard/pieLayout";
-import { countTitle } from "../../utils/dashboard/pivot";
+} from "./axis";
+import { chooseChart } from "./dimension";
+import { buildTotalQuery, GROUP_BY_PAGE_SIZE } from "./query";
+import { barsBox } from "../../utils/viz/barScroll";
+import { pieLayout } from "./pieLayout";
+import { countTitle } from "./pivot";
 import { categoricalColors, mutedColor } from "../../utils/viz";
 import Button from "../Button.vue";
 import DashboardHiddenMark from "./DashboardHiddenMark.vue";

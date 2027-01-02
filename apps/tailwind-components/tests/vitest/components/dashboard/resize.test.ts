@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { layoutSize, snapLayout } from "../../../../app/utils/dashboard/resize";
+import {
+  layoutSize,
+  snapLayout,
+} from "../../../../app/components/dashboard/resize";
 import type { GridSpec, IDashboardLayout } from "../../../../types/dashboard";
 
 const grid: GridSpec = {

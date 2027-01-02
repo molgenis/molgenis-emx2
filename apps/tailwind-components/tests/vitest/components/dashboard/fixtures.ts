@@ -1,6 +1,6 @@
 import type { IColumn } from "../../../../../metadata-utils/src/types";
 import type { IDashboardDimension } from "../../../../types/dashboard";
-import type { IGroupByColumn } from "../../../../app/utils/dashboard/leaf";
+import type { IGroupByColumn } from "../../../../app/utils/leaf";
 
 const column = (
   id: string,

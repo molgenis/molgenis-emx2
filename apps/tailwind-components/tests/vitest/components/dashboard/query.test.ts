@@ -4,7 +4,7 @@ import {
   buildGroupByQuery,
   orderBy,
   buildTotalQuery,
-} from "../../../../app/utils/dashboard/query";
+} from "../../../../app/components/dashboard/query";
 import * as c from "./fixtures";
 
 const build = (

@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { IColumn } from "../../../../../metadata-utils/src/types";
-import { countTable, readCount } from "../../../../app/utils/dashboard/count";
+import {
+  countTable,
+  readCount,
+} from "../../../../app/components/dashboard/count";
 import {
   toDimensionPath,
   type IDimensionPath,
-} from "../../../../app/utils/dashboard/dimensionNodes";
+} from "../../../../app/utils/dimensionNodes";
 
 const ref = (
   id: string,

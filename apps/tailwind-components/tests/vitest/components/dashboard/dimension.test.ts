@@ -4,7 +4,7 @@ import {
   classifyPath,
   chooseChart,
   mapGroups,
-} from "../../../../app/utils/dashboard/dimension";
+} from "../../../../app/components/dashboard/dimension";
 import type { IGroupByRow } from "../../../../types/dashboard";
 import * as c from "./fixtures";
 

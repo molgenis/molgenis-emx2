@@ -8,10 +8,7 @@ import FilterPicker from "../../components/filter/Picker.vue";
 import InputSelect from "../../components/input/Select.vue";
 import fetchMetadata from "../../composables/fetchMetadata";
 import fetchTableMetadata from "../../composables/fetchTableMetadata";
-import {
-  loadFields,
-  type IFieldNode,
-} from "../../utils/dashboard/dimensionNodes";
+import { loadFields, type IFieldNode } from "../../utils/dimensionNodes";
 import { computeDefaultFilters } from "../../utils/filterUtils";
 
 const schemaId = ref("catalogue-demo");

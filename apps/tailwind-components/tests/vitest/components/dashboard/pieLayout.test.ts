@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pieLayout } from "../../../../app/utils/dashboard/pieLayout";
+import { pieLayout } from "../../../../app/components/dashboard/pieLayout";
 
 const room = { areaRoom: 214, chrome: 30, widthCap: 400 };
 

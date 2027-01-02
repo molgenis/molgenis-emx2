@@ -1,7 +1,7 @@
-import type { ColumnType, IColumn } from "../../../../metadata-utils/src/types";
-import fetchGraphql from "../../composables/fetchGraphql";
-import fetchTableMetadata from "../../composables/fetchTableMetadata";
-import { isExcludedColumn, REF_EXPANDABLE_TYPES } from "../filterUtils";
+import type { ColumnType, IColumn } from "../../../metadata-utils/src/types";
+import fetchGraphql from "../composables/fetchGraphql";
+import fetchTableMetadata from "../composables/fetchTableMetadata";
+import { isExcludedColumn, REF_EXPANDABLE_TYPES } from "./filterUtils";
 import { isBinnable, leafKind, type IGroupByColumn } from "./leaf";
 
 export interface IDimensionPath {
@@ -179,6 +179,9 @@ export async function loadFields(
 }
 
 const BIN_TYPE = "GroupByGroup";
+
+export const fieldTag = (column: IColumn): string =>
+  column.columnType.toLowerCase();
 
 export function mirrors(before: IColumn, next: IColumn): boolean {
   return (

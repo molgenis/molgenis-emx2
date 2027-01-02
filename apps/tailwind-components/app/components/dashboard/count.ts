@@ -1,7 +1,7 @@
 import { groupByRows } from "./axis";
 import { readDimensionValue } from "./dimension";
-import { leafKind } from "./leaf";
-import type { IDimensionPath } from "./dimensionNodes";
+import { leafKind } from "../../utils/leaf";
+import type { IDimensionPath } from "../../utils/dimensionNodes";
 
 export interface ICountTable {
   tableId: string;

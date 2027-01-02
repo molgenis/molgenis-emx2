@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   layoutRows,
   type IPivotRow,
-} from "../../../../app/utils/dashboard/pivot";
+} from "../../../../app/components/dashboard/pivot";
 
 const row = (
   label: string,

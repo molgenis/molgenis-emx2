@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
-import type { IGroupByColumn } from "../../../../app/utils/dashboard/leaf";
-import { mapGroups } from "../../../../app/utils/dashboard/dimension";
-import { groupFilter } from "../../../../app/utils/dashboard/filter";
-import { buildGroupByQuery } from "../../../../app/utils/dashboard/query";
+import type { IGroupByColumn } from "../../../../app/utils/leaf";
+import { mapGroups } from "../../../../app/components/dashboard/dimension";
+import { groupFilter } from "../../../../app/components/dashboard/filter";
+import { buildGroupByQuery } from "../../../../app/components/dashboard/query";
 
 const radio = (keyIds?: string[], hasName = true): IGroupByColumn => ({
   id: "site",

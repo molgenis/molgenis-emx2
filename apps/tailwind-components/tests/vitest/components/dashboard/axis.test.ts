@@ -9,8 +9,8 @@ import {
   type IAxis,
   type IAxisGroup,
   type PageCache,
-} from "../../../../app/utils/dashboard/axis";
-import { buildGroupByQuery } from "../../../../app/utils/dashboard/query";
+} from "../../../../app/components/dashboard/axis";
+import { buildGroupByQuery } from "../../../../app/components/dashboard/query";
 import type { IGroupByRow } from "../../../../types/dashboard";
 import * as c from "./fixtures";
 

@@ -1,7 +1,7 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import { isMultiValuedType } from "../../../../metadata-utils/src/fieldHelpers";
-import { BOOL_LABELS } from "../filterUtils";
-import { hasTermOrder, isBinned, KEY_PREFIX } from "./leaf";
+import { BOOL_LABELS } from "../../utils/filterUtils";
+import { hasTermOrder, isBinned, KEY_PREFIX } from "../../utils/leaf";
 import type { GroupByValue, IGroupByRow } from "../../../types/dashboard";
 
 export type PathKind = "split" | "overlap";

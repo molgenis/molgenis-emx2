@@ -6,10 +6,7 @@ import Button from "../../components/Button.vue";
 import DashboardPage from "../../components/dashboard/DashboardPage.vue";
 import fetchGraphql from "../../composables/fetchGraphql";
 import fetchMetadata from "../../composables/fetchMetadata";
-import {
-  loadDimensionPaths,
-  loadFields,
-} from "../../utils/dashboard/dimensionNodes";
+import { loadDimensionPaths, loadFields } from "../../utils/dimensionNodes";
 
 const schemaId = "catalogue-demo";
 const rootTables = ref<{ id: string; label: string }[]>([]);

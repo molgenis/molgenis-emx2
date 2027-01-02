@@ -2,8 +2,8 @@
 import { useEventListener } from "@vueuse/core";
 import { computed, nextTick, ref, useId, useTemplateRef } from "vue";
 import type { IDashboardPanel } from "../../../types/dashboard";
-import { canBeChart, isCountView } from "../../utils/dashboard/panel";
-import { NONE_LABEL } from "../../utils/dashboard/dimension";
+import { canBeChart, isCountView } from "./panel";
+import { NONE_LABEL } from "./dimension";
 import BaseIcon from "../BaseIcon.vue";
 
 export type PanelView = "chart" | "table" | "count";

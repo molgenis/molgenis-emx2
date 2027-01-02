@@ -6,13 +6,13 @@ import {
 } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DashboardPage from "../../../../app/components/dashboard/DashboardPage.vue";
-import type { IDimensionPath } from "../../../../app/utils/dashboard/dimensionNodes";
+import type { IDimensionPath } from "../../../../app/utils/dimensionNodes";
 import {
   loadSampleFields,
   loadSamplePaths,
   sampleQuery,
   SAMPLE_ROOTS,
-} from "../../utils/dashboard/sampleGroupBy";
+} from "./sampleGroupBy";
 import type {
   DashboardState,
   IDashboardPanel,
@@ -1715,7 +1715,7 @@ describe("editing a panel in place", () => {
   describe("an older saved shape", () => {
     it("shows a chart that was stored in table view as a table", async () => {
       const { parsePanels } = await import(
-        "../../../../app/utils/dashboard/panel"
+        "../../../../app/components/dashboard/panel"
       );
       const wrapper = mountPage(parsePanels([{ ...chart(), view: "table" }]));
       await settle();

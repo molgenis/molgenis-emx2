@@ -4,7 +4,7 @@ import PivotTable from "../../../../app/components/dashboard/PivotTable.vue";
 import type {
   IPivotColumn,
   IPivotRow,
-} from "../../../../app/utils/dashboard/pivot";
+} from "../../../../app/components/dashboard/pivot";
 
 const column = (
   key: string,

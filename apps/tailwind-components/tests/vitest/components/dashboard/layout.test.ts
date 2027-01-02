@@ -4,8 +4,8 @@ import {
   movePanel,
   newPanelLayout,
   parseLayout,
-} from "../../../../app/utils/dashboard/layout";
-import { parsePanels } from "../../../../app/utils/dashboard/panel";
+} from "../../../../app/components/dashboard/layout";
+import { parsePanels } from "../../../../app/components/dashboard/panel";
 
 const chart = {
   id: "p1",

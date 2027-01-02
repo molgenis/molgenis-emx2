@@ -19,35 +19,20 @@ import type {
   IDashboardDimension,
   IDashboardPanel,
 } from "../../../types/dashboard";
-import { NONE_LABEL } from "../../utils/dashboard/dimension";
-import { countTable } from "../../utils/dashboard/count";
-import {
-  asChart,
-  asTable,
-  isCountView,
-  panelDimensions,
-} from "../../utils/dashboard/panel";
-import type {
-  IDimensionPath,
-  IFieldNode,
-} from "../../utils/dashboard/dimensionNodes";
-import { applyField, type FieldAction } from "../../utils/dashboard/fields";
-import {
-  buildRootFilter,
-  type ResolveDimension,
-} from "../../utils/dashboard/filter";
+import { NONE_LABEL } from "./dimension";
+import { countTable } from "./count";
+import { asChart, asTable, isCountView, panelDimensions } from "./panel";
+import type { IDimensionPath, IFieldNode } from "../../utils/dimensionNodes";
+import { applyField, type FieldAction } from "./fields";
+import { buildRootFilter, type ResolveDimension } from "./filter";
 import {
   describeError,
   type GroupByQuery,
   type IGroupByLogEntry,
 } from "../../composables/useDashboardLoad";
-import { movePanel, newPanelLayout } from "../../utils/dashboard/layout";
-import {
-  cuePlacement,
-  dropTarget,
-  type IDropTarget,
-} from "../../utils/dashboard/drag";
-import { layoutSize, snapLayout } from "../../utils/dashboard/resize";
+import { movePanel, newPanelLayout } from "./layout";
+import { cuePlacement, dropTarget, type IDropTarget } from "./drag";
+import { layoutSize, snapLayout } from "./resize";
 import Button from "../Button.vue";
 import DashboardConfirm from "./DashboardConfirm.vue";
 import DashboardPanelFrame from "./DashboardPanelFrame.vue";
@@ -60,7 +45,7 @@ import type { ActiveFilter } from "../../../types/filters";
 import { formatFilterValue } from "../../utils/formatFilterValue";
 import DashboardCountPanel from "./DashboardCountPanel.vue";
 import DashboardChartPanel from "./DashboardChartPanel.vue";
-import { explorerLink } from "../../utils/dashboard/explorer";
+import { explorerLink } from "./explorer";
 import DashboardPanelControls, {
   type PanelView,
 } from "./DashboardPanelControls.vue";

@@ -6,7 +6,7 @@ import type {
   ISavedDashboard,
 } from "../../../tailwind-components/types/dashboard";
 import { filterMenuForUser } from "../../../tailwind-components/app/composables/useLayoutMenu";
-import { parsePanels } from "../../../tailwind-components/app/utils/dashboard/panel";
+import { parsePanels } from "../../../tailwind-components/app/components/dashboard/panel";
 
 export const dashboardTableLink = (
   schema: string,

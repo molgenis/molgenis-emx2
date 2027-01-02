@@ -5,7 +5,7 @@ import {
   dropTarget,
   packPanels,
   type IPackItem,
-} from "../../../../app/utils/dashboard/drag";
+} from "../../../../app/components/dashboard/drag";
 
 const spec = { columns: 3, columnWidth: 300, gap: 16, rowHeight: 176 };
 const size = { width: 932, height: 1500 };

@@ -10,7 +10,7 @@ import DashboardFieldsSidebar from "../../../../app/components/dashboard/Dashboa
 import {
   toDimensionPath,
   type IFieldNode,
-} from "../../../../app/utils/dashboard/dimensionNodes";
+} from "../../../../app/utils/dimensionNodes";
 
 const col = (
   id: string,

@@ -3,7 +3,7 @@ import {
   barsBox,
   snapToRows,
   stickyBaseline,
-} from "../../../../app/utils/dashboard/barScroll";
+} from "../../../../app/utils/viz/barScroll";
 
 describe("barsBox", () => {
   it("clamps the bar area to the room and scrolls when the bars need more", () => {

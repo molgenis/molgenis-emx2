@@ -6,10 +6,10 @@ import {
   type GroupByQuery,
   type IGroupByLogEntry,
 } from "../../composables/useDashboardLoad";
-import { readCount } from "../../utils/dashboard/count";
-import type { ExplorerLink } from "../../utils/dashboard/explorer";
-import type { GroupByFilter } from "../../utils/dashboard/filter";
-import { buildCountQuery } from "../../utils/dashboard/query";
+import { readCount } from "./count";
+import type { ExplorerLink } from "./explorer";
+import type { GroupByFilter } from "./filter";
+import { buildCountQuery } from "./query";
 import DashboardPanelFrame from "./DashboardPanelFrame.vue";
 
 type CountPanel = Extract<IDashboardPanel, { kind: "count" }>;

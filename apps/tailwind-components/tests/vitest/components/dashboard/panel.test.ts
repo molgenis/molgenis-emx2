@@ -7,7 +7,7 @@ import {
   parsePanels,
   withoutColumn,
   withoutLevel,
-} from "../../../../app/utils/dashboard/panel";
+} from "../../../../app/components/dashboard/panel";
 import * as c from "./fixtures";
 
 const chart = {
