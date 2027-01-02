@@ -19,6 +19,7 @@ import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Privileges;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.Table;
 import org.molgenis.emx2.Username;
 
 class TestTableRename {
@@ -209,9 +210,9 @@ class TestTableRename {
   }
 
   private static void assertClassChangeRefused(Schema schema, String name, String otherClass) {
+    Table person = schema.getTable("Person");
     Row changed = row("name", name, MG_TABLECLASS, otherClass);
-    MolgenisException refused =
-        assertThrows(MolgenisException.class, () -> schema.getTable("Person").save(changed));
+    MolgenisException refused = assertThrows(MolgenisException.class, () -> person.save(changed));
     assertTrue(
         refused.getMessage().contains("already exists in inherited table"), refused.getMessage());
   }

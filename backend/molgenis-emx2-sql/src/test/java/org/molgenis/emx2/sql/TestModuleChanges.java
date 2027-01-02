@@ -149,10 +149,11 @@ class TestModuleChanges {
   void aModuleColumnKeepsItsType(ColumnType from, ColumnType to) {
     Schema schema = sampleSchema(from);
     TableMetadata sample = sample(schema);
+    Column changed = column(KIND, to);
 
-    assertThrows(MolgenisException.class, () -> sample.alterColumn(column(KIND, to)));
+    assertThrows(MolgenisException.class, () -> sample.alterColumn(changed));
     SchemaMetadata change = new SchemaMetadata();
-    change.create(table(SAMPLE, column(KIND, to)));
+    change.create(table(SAMPLE, changed));
     assertThrows(MolgenisException.class, () -> schema.migrate(change));
 
     assertEquals(from, sample(database.getSchema(SCHEMA_NAME)).getColumn(KIND).getColumnType());
@@ -165,9 +166,10 @@ class TestModuleChanges {
   void anotherColumnCannotBecomeAModuleColumn(ColumnType to) {
     Schema schema = sampleSchema(MODULE);
     TableMetadata sample = sample(schema);
+    Column changed = column("name", to);
 
     MolgenisException refused =
-        assertThrows(MolgenisException.class, () -> sample.alterColumn(column("name", to)));
+        assertThrows(MolgenisException.class, () -> sample.alterColumn(changed));
 
     assertTrue(refused.getMessage().contains("module"), refused.getMessage());
     assertEquals(STRING, sample(database.getSchema(SCHEMA_NAME)).getColumn("name").getColumnType());

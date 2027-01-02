@@ -509,8 +509,7 @@ public class SqlTable implements Table {
   private List<SqlTable> getInheritanceChain() {
     List<SqlTable> result = new ArrayList<>();
     for (TableMetadata ancestor : getMetadata().getAncestorsRootFirst()) {
-      result.add(
-          (SqlTable) db.getSchema(ancestor.getSchemaName()).getTable(ancestor.getTableName()));
+      result.add(db.getSchema(ancestor.getSchemaName()).getTable(ancestor.getTableName()));
     }
     result.add(this);
     return result;
