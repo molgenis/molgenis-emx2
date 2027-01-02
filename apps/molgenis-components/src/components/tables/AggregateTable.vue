@@ -49,7 +49,7 @@
                 />
               </td>
             </tr>
-            <tr v-if="sumFieldOptions.length">
+            <tr v-if="canView && sumFieldOptions.length">
               <td class="align-top">
                 <label
                   class="mx-2 col-form-label form-group mb-0 mr-3 pt-0"
@@ -92,7 +92,7 @@
         </table>
       </div>
 
-      <div v-if="errorMessage" class="alert alert-danger">
+      <div v-if="errorMessage" class="alert alert-danger" role="alert">
         {{ errorMessage }}
       </div>
       <div v-else-if="noResults" class="alert alert-warning">
@@ -139,6 +139,11 @@ import IAggregateData from "./IAggregateData";
 import TableStickyHeaders from "./TableStickyHeaders.vue";
 
 const AGG_FIELD_TYPES = ["INT", "LONG", "DECIMAL"];
+const NO_KEY_MESSAGE =
+  "This table has no key, so its rows cannot be counted per group.";
+const FILTER_REFUSED_MESSAGE =
+  "You do not have permission to filter on this data. Remove the filter to see the table.";
+const NOT_SPECIFIED = "not specified";
 
 const props = withDefaults(
   defineProps<{
@@ -198,15 +203,24 @@ async function fetchData() {
     return;
   }
 
-  const rowColumn = await getPrimaryKeyColumn(
-    optionsById.value[selectedRow.value]
-  );
-  const columnColumn = await getPrimaryKeyColumn(
-    optionsById.value[selectedColumn.value]
-  );
+  try {
+    const keys = await client.value.getPrimaryKeyFields(
+      props.schemaId,
+      props.tableId
+    );
+    if (!keys.length) {
+      errorMessage.value = NO_KEY_MESSAGE;
+      return;
+    }
 
-  client.value
-    .fetchAggregateData(
+    const rowColumn = await getPrimaryKeyColumn(
+      optionsById.value[selectedRow.value]
+    );
+    const columnColumn = await getPrimaryKeyColumn(
+      optionsById.value[selectedColumn.value]
+    );
+
+    const groups = await client.value.fetchAggregateData(
       props.tableId,
       {
         id: selectedColumn.value,
@@ -217,24 +231,36 @@ async function fetchData() {
         column: rowColumn,
       },
       props.graphqlFilter,
-      aggFunction.value === "sum" ? "_sum" : "count",
+      aggFunction.value === "sum" ? "_sum" : "_count",
       sumField.value
-    )
-    .then((responseData) => {
-      if (responseData && responseData[props.tableId + "_groupBy"]) {
-        responseData[props.tableId + "_groupBy"].forEach(
-          (item: Record<string, any>) => addItem(item)
-        );
-        noResults.value = !columns.value.length;
-      } else {
-        noResults.value = true;
-      }
-      loading.value = false;
-    })
-    .catch((error) => {
-      errorMessage.value = error;
-      loading.value = false;
-    });
+    );
+    groups?.forEach((item: Record<string, any>) => addItem(item));
+    rows.value.sort(byLabel);
+    columns.value.sort(byLabel);
+    noResults.value = !columns.value.length;
+  } catch (error) {
+    errorMessage.value = toMessage(String(error));
+  } finally {
+    loading.value = false;
+  }
+}
+
+function byLabel(left: string, right: string) {
+  return (
+    Number(left === NOT_SPECIFIED) - Number(right === NOT_SPECIFIED) ||
+    left.localeCompare(right, undefined, { numeric: true })
+  );
+}
+
+function toMessage(error: string) {
+  const isRefused = /is refused|needs (VIEWER|EXISTS)/.test(error);
+  if (!isRefused || !Object.keys(props.graphqlFilter).length) {
+    return error;
+  }
+  const column = error.match(/(?:Filter|Link) '([^']+)'/)?.[1];
+  return column
+    ? `You do not have permission to filter on '${column}'. Remove that filter to see the table.`
+    : FILTER_REFUSED_MESSAGE;
 }
 
 async function getPrimaryKeyColumn(column: IColumn) {
@@ -271,9 +297,7 @@ function addItem(item: Record<string, any>) {
   const rowLabel: string = getLabel(row, item);
 
   const aggColValue =
-    aggFunction.value === "sum"
-      ? item["_sum"][sumField.value]
-      : item[aggFunction.value];
+    aggFunction.value === "sum" ? item._sum[sumField.value] : item._count;
 
   if (!aggregateData.value[rowLabel]) {
     aggregateData.value[rowLabel] = { [columnLabel]: aggColValue };
@@ -292,11 +316,11 @@ function addItem(item: Record<string, any>) {
 function getLabel(column: IColumn, item: Record<string, any>) {
   const result = item[column.id];
   if (!result) {
-    return "not specified";
+    return NOT_SPECIFIED;
   } else if (column.columnType === "REFBACK") {
-    return result[column.refBackId!]?.name || "not specified";
+    return result[column.refBackId!]?.name || NOT_SPECIFIED;
   } else {
-    return result?.name || "not specified";
+    return result?.name || NOT_SPECIFIED;
   }
 }
 
@@ -362,7 +386,7 @@ function getRefTypeColumns(columns: IColumn[], canView: boolean): string[] {
       schemaId="FORCE_aggregates"
       :allColumns="sumExampleCols"
       :minimumValue="1"
-      :canView="false"
+      :canView="true"
     />
   </demo-item>
 </template>

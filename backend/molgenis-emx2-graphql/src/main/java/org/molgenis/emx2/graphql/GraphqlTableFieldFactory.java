@@ -26,7 +26,7 @@ import org.slf4j.LoggerFactory;
 public class GraphqlTableFieldFactory {
   private static final Logger logger = LoggerFactory.getLogger(GraphqlTableFieldFactory.class);
   // static types
-  private static final GraphQLEnumType orderByEnum =
+  static final GraphQLEnumType orderByEnum =
       GraphQLEnumType.newEnum()
           .name("MolgenisOrderByEnum")
           .value(Order.ASC.name(), Order.ASC)
@@ -55,7 +55,6 @@ public class GraphqlTableFieldFactory {
   private Map<ColumnType, GraphQLInputObjectType> columnFilterInputTypes = new LinkedHashMap<>();
   private Map<String, GraphQLNamedOutputType> tableTypes = new LinkedHashMap<>();
   private Map<String, GraphQLNamedOutputType> tableAggTypes = new LinkedHashMap<>();
-  private Map<String, GraphQLNamedOutputType> tableGroupByTypes = new LinkedHashMap<>();
   private Map<String, GraphQLNamedInputType> tableFilterInputTypes = new LinkedHashMap<>();
   private Map<String, GraphQLNamedInputType> tableOrderByInputTypes = new LinkedHashMap<>();
   private Map<String, GraphQLNamedInputType> rowInputTypes = new LinkedHashMap<>();
@@ -66,7 +65,7 @@ public class GraphqlTableFieldFactory {
   }
 
   // helper to generate globally unique identifiers
-  private String getTableTypeIdentifier(TableMetadata table) {
+  String getTableTypeIdentifier(TableMetadata table) {
     if (table.getSchemaName().equals(schema.getName())) {
       // local types we keep as was before
       return table.getIdentifier();
@@ -100,20 +99,6 @@ public class GraphqlTableFieldFactory {
                 .name(ORDERBY)
                 .type(GraphQLList.list(createTableOrderByInputType(table)))
                 .build())
-        .build();
-  }
-
-  public GraphQLFieldDefinition tableGroupByField(TableMetadata table) {
-    return GraphQLFieldDefinition.newFieldDefinition()
-        .name(table.getIdentifier() + "_groupBy")
-        .type(GraphQLList.list(createTableGroupByType(table)))
-        .dataFetcher(fetcherForTableQueryField(table))
-        .argument(
-            GraphQLArgument.newArgument()
-                .name(FILTER_ARGUMENT)
-                .type(getTableFilterInputType(table))
-                .build())
-        .argument(GraphQLArgument.newArgument().name(SEARCH).type(Scalars.GraphQLString).build())
         .build();
   }
 
@@ -262,17 +247,6 @@ public class GraphqlTableFieldFactory {
                           .type(getTableFilterInputType(col.getRefTable()))
                           .build()));
         }
-        if (hasGroupByPermission(col.getRefTable())) {
-          tableBuilder.field(
-              GraphQLFieldDefinition.newFieldDefinition()
-                  .name(id + "_groupBy")
-                  .type(GraphQLList.list(createTableGroupByType(col.getRefTable())))
-                  .argument(
-                      GraphQLArgument.newArgument()
-                          .name(FILTER_ARGUMENT)
-                          .type(getTableFilterInputType(col.getRefTable()))
-                          .build()));
-        }
         break;
       default:
         throw new UnsupportedOperationException("Not yet implemented type " + col.getColumnType());
@@ -285,55 +259,6 @@ public class GraphqlTableFieldFactory {
 
   boolean hasAggregatePermission(TableMetadata table) {
     return PermissionEvaluator.canExists(schema, table);
-  }
-
-  boolean hasGroupByPermission(TableMetadata table) {
-    return PermissionEvaluator.canCount(schema, table);
-  }
-
-  private GraphQLNamedOutputType createTableGroupByType(TableMetadata table) {
-    String tableGroupByType = getTableTypeIdentifier(table) + "GroupBy";
-
-    if (tableGroupByTypes.containsKey(tableGroupByType)) {
-      // add reference in case of self reference
-      return tableGroupByTypes.get(tableGroupByType);
-    }
-
-    tableGroupByTypes.put(tableGroupByType, GraphQLTypeReference.typeRef(tableGroupByType));
-
-    GraphQLObjectType.Builder groupByBuilder = GraphQLObjectType.newObject().name(tableGroupByType);
-    groupByBuilder.field(
-        GraphQLFieldDefinition.newFieldDefinition().name("count").type(Scalars.GraphQLInt));
-    List<Column> aggCols =
-        table.getColumnsIncludingSubclasses().stream()
-            .filter(c -> c.getColumnType().isNumericType())
-            .toList();
-    if (!aggCols.isEmpty()) {
-      GraphQLObjectType.Builder sumBuilder =
-          GraphQLObjectType.newObject().name(tableGroupByType + "_" + SUM_FIELD);
-      for (Column aggCol : aggCols) {
-        sumBuilder.field(
-            GraphQLFieldDefinition.newFieldDefinition()
-                .name(aggCol.getIdentifier())
-                .type(graphQLTypeOf(aggCol)));
-      }
-      groupByBuilder.field(
-          GraphQLFieldDefinition.newFieldDefinition().name(SUM_FIELD).type(sumBuilder.build()));
-    }
-
-    for (Column column : table.getColumnsIncludingSubclasses()) {
-      if (column.isReference() && (hasViewPermission(table) || column.isOntology())) {
-        groupByBuilder.field(
-            GraphQLFieldDefinition.newFieldDefinition()
-                .name(column.getIdentifier())
-                .type(createTableObjectType(column.getRefTable())));
-      } else if (!column.isReference() && hasViewPermission(table)) {
-        createTableField(column, groupByBuilder);
-      }
-    }
-    tableGroupByTypes.put(tableGroupByType, groupByBuilder.build());
-
-    return tableGroupByTypes.get(tableGroupByType);
   }
 
   private GraphQLNamedOutputType createTableAggregationType(TableMetadata table) {
@@ -400,7 +325,7 @@ public class GraphqlTableFieldFactory {
     return tableAggTypes.get(tableAggregationType);
   }
 
-  private GraphQLNamedInputType getTableFilterInputType(TableMetadata table) {
+  GraphQLNamedInputType getTableFilterInputType(TableMetadata table) {
     String tableFilterInputType = getTableTypeIdentifier(table) + FILTER;
     if (!tableFilterInputTypes.containsKey(tableFilterInputType)) {
       // put reference in case of self reference\
@@ -551,7 +476,7 @@ public class GraphqlTableFieldFactory {
     return columnFilterInputTypes.get(type);
   }
 
-  private GraphQLScalarType graphQLTypeOf(Column col) {
+  GraphQLScalarType graphQLTypeOf(Column col) {
     switch (col.getColumnType().getBaseType()) {
       case BOOL, BOOL_ARRAY:
         return Scalars.GraphQLBoolean;
@@ -794,7 +719,7 @@ public class GraphqlTableFieldFactory {
 
       List<SelectedField> subFields = s.getSelectionSet().getFields();
       Map<String, Object> args = s.getArguments();
-      Column column = columnIdentifierMap.get(name.replaceAll("(_agg|_groupBy)$", ""));
+      Column column = columnIdentifierMap.get(name.replaceAll("_agg$", ""));
 
       if (subFields.isEmpty()) {
         // --- Simple leaf field ---
@@ -802,8 +727,7 @@ public class GraphqlTableFieldFactory {
 
       } else {
         // --- Nested or aggregate field ---
-        String suffix =
-            name.endsWith("_agg") ? "_agg" : name.endsWith("_groupBy") ? "_groupBy" : "";
+        String suffix = name.endsWith("_agg") ? "_agg" : "";
 
         if (column != null) {
           TableMetadata refTable = column.isReference() ? column.getRefTable() : null;
@@ -846,11 +770,7 @@ public class GraphqlTableFieldFactory {
   private static Optional<Column> findColumnById(TableMetadata aTable, String id) {
     if (aTable != null) {
       return aTable.getColumnsIncludingSubclasses().stream()
-          .filter(
-              c ->
-                  c.getIdentifier().equals(id)
-                      || (c.getIdentifier() + "_agg").equals(id)
-                      || (c.getIdentifier() + "_groupBy").equals(id))
+          .filter(c -> c.getIdentifier().equals(id) || (c.getIdentifier() + "_agg").equals(id))
           .findFirst();
     } else {
       return Optional.empty();
@@ -864,8 +784,6 @@ public class GraphqlTableFieldFactory {
       String fieldName = dataFetchingEnvironment.getField().getName();
       if (fieldName.endsWith("_agg")) {
         q = table.agg();
-      } else if (fieldName.endsWith("_groupBy")) {
-        q = table.getSchema().query(table.getName() + "_groupBy", new SelectColumn[0]);
       }
       long step = System.currentTimeMillis();
       q.select(convertMapSelection(table.getMetadata(), dataFetchingEnvironment.getSelectionSet()));

@@ -7,9 +7,6 @@ import type { IColumn } from "../../../../metadata-utils/src/types";
 vi.mock("../../../app/composables/fetchGraphql", () => ({
   default: vi.fn(),
 }));
-vi.mock("../../../app/composables/fetchTableData", () => ({
-  getColumnIds: vi.fn().mockResolvedValue(" name"),
-}));
 vi.mock("../../../app/composables/fetchTableMetadata", () => ({
   default: vi.fn().mockResolvedValue({ columns: [] }),
 }));

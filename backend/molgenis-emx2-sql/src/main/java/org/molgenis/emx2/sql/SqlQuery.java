@@ -21,7 +21,6 @@ import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.jetbrains.annotations.NotNull;
 import org.jooq.*;
@@ -338,9 +337,6 @@ public class SqlQuery extends QueryBean {
     if (table == null && select.getColumn().endsWith("_agg")) {
       table =
           schema.getTableMetadata(select.getColumn().substring(0, select.getColumn().length() - 4));
-    } else if (table == null && select.getColumn().endsWith("_groupBy")) {
-      table =
-          schema.getTableMetadata(select.getColumn().substring(0, select.getColumn().length() - 8));
     }
     if (table == null) {
       throw new MolgenisException(
@@ -353,10 +349,6 @@ public class SqlQuery extends QueryBean {
     if (select.getColumn().endsWith("_agg")) {
       fields.add(
           jsonAggregateSelect(table, null, tableAlias, select, getFilter(), getSearchTerms())
-              .as(convertToPascalCase(select.getColumn())));
-    } else if (select.getColumn().endsWith("_groupBy")) {
-      fields.add(
-          jsonGroupBySelect(table, null, tableAlias, select, getFilter(), getSearchTerms())
               .as(convertToPascalCase(select.getColumn())));
     } else {
       // select all on root level as default
@@ -424,9 +416,7 @@ public class SqlQuery extends QueryBean {
 
     // agg
     String agg =
-        select.getColumn().endsWith("_agg")
-                || select.getColumn().endsWith("_groupBy")
-                || column != null && column.isRef() && !column.isArray()
+        select.getColumn().endsWith("_agg") || column != null && column.isRef() && !column.isArray()
             ? ROW_TO_JSON_SQL
             : JSON_AGG_SQL;
 
@@ -744,11 +734,7 @@ public class SqlQuery extends QueryBean {
     }
 
     for (SelectColumn select : selection.getSubselect()) {
-      Column column =
-          select.getColumn().endsWith("_agg") || select.getColumn().endsWith("_groupBy")
-              ? getSelectedColumn(
-                  table, select.getColumn().replace("_agg", "").replace("_groupBy", ""))
-              : getSelectedColumn(table, select.getColumn());
+      Column column = getSelectedColumn(table, select.getColumn().replaceAll("_agg$", ""));
 
       // add the fields, using subselects for references
       if (column.isFile()) {
@@ -757,17 +743,6 @@ public class SqlQuery extends QueryBean {
         // aggregation subselect
         fields.add(
             jsonAggregateSelect(
-                    (SqlTableMetadata) column.getRefTable(),
-                    column,
-                    tableAlias,
-                    select,
-                    select.getFilter(),
-                    new String[0])
-                .as(convertToCamelCase(select.getColumn())));
-      } else if (column.isReference() && select.getColumn().endsWith("_groupBy")) {
-        // aggregation subselect
-        fields.add(
-            jsonGroupBySelect(
                     (SqlTableMetadata) column.getRefTable(),
                     column,
                     tableAlias,
@@ -893,162 +868,6 @@ public class SqlQuery extends QueryBean {
           field("CEIL(COUNT(*)::numeric / {0}) * {0}", Integer.class, AGGREGATE_RANGE_STEPSIZE);
       default -> throw new MolgenisException("Need permission >= RANGE to perform count queries");
     };
-  }
-
-  private Field<Object> jsonGroupBySelect(
-      SqlTableMetadata table,
-      Column column,
-      String tableAlias,
-      SelectColumn groupBy,
-      Filter filter,
-      String[] searchTerms) {
-    DSLContext jooq = this.jooq.get();
-    String subAlias = tableAlias + (column != null ? "-" + column.getName() : "");
-
-    if (!PermissionEvaluator.canCount(getSchema(), table)) {
-      throw new MolgenisException(
-          "Need permission >= COUNT to perform group by queries on table: " + table.getTableName());
-    }
-
-    checkAggregateFilterPermitted(table, filter);
-
-    if (!groupBy.has(COUNT_FIELD) && !groupBy.has(SUM_FIELD)) {
-      throw new MolgenisException("COUNT or SUM is required when using group by");
-    }
-
-    // filter conditions
-    Condition condition = null;
-    if (filter != null || searchTerms.length > 1) {
-      condition =
-          row(table.getPrimaryKeyFields())
-              .in(jsonFilterQuery(table, column, tableAlias, subAlias, filter, searchTerms));
-    }
-
-    Set<Field> aggregationFields = new HashSet<>(); // sum(x), count, etc
-    Set<Field> groupByFields = new HashSet<>(); // name, ref{otherName}, etc
-    Set<Field> nonArraySourceFields = new HashSet<>(); // xo x, name, except those from ref_array
-    List<SelectConnectByStep> refArraySubqueries = new ArrayList<>(); // for the ref_array columns
-
-    for (SelectColumn field : groupBy.getSubselect()) {
-      if (COUNT_FIELD.equals(field.getColumn())) {
-        aggregationFields.add(getCountField(table).as(COUNT_FIELD));
-      } else if (SUM_FIELD.equals(field.getColumn())) {
-        List sumFields = new ArrayList<>();
-        // sum precision depends on count
-        field
-            .getSubselect()
-            .forEach(
-                sub -> {
-                  Column col = getSelectedColumn(table, sub.getColumn());
-                  sumFields.add(
-                      key(col.getIdentifier())
-                          .value(field("SUM({0})", field(name(alias(subAlias), col.getName())))));
-                  nonArraySourceFields.add(col.getJooqField());
-                });
-        aggregationFields.add(jsonObject(sumFields).as(field.getColumn()));
-      } else {
-        Column col = getSelectedColumn(table, field.getColumn());
-        if (!col.isOntology()) {
-          checkHasViewPermission(table);
-        }
-        String subQueryAlias = tableAlias + "_" + col.getIdentifier();
-        // in case of 'ref' we need a subselect
-        if (col.isReference()) {
-          Column copy = new Column(col.getTable(), col);
-          copy.setType(ColumnType.REF); // ref_array should be treated as ref
-          groupByFields.add(
-              jsonSubselect(
-                      (SqlTableMetadata) copy.getRefTable(),
-                      copy,
-                      tableAlias,
-                      field,
-                      field.getFilter(),
-                      new String[0])
-                  .as(convertToCamelCase(field.getColumn())));
-        } else {
-          groupByFields.add(col.getJooqField().as(convertToCamelCase(field.getColumn())));
-        }
-
-        if (col.isRef() || !col.isArray()) {
-          nonArraySourceFields.addAll(col.getCompositeFields());
-        } else if (col.isRefback()) {
-          // convert so it looks like a ref_array
-          Set<Field> subselectFields = new HashSet<>();
-          if (col.getRefBackColumn().isRefArray()) {
-            subselectFields.addAll(
-                col.getRefBackColumn().getReferences().stream()
-                    .map(
-                        ref ->
-                            field(UNNEST_0, name(ref.getColumnName()))
-                                .as(ref.getReferencedColumnName()))
-                    .toList());
-          } else {
-            subselectFields.addAll(
-                col.getRefBackColumn().getReferences().stream()
-                    .map(ref -> field(name(ref.getColumnName())).as(ref.getReferencedColumnName()))
-                    .toList());
-          }
-          subselectFields.addAll(
-              col.getReferences().stream()
-                  .map(ref -> field(name(ref.getReferencedColumnName())).as(ref.getColumnName()))
-                  .toList());
-
-          refArraySubqueries.add(
-              jooq.select(asterisk())
-                  .from(
-                      jooq.select(subselectFields)
-                          .from(
-                              tableWithInheritanceJoin(col.getRefTable())
-                                  .as(alias(subQueryAlias)))));
-        } else {
-          // must be array or ref_array
-          // need subquery to unnest ref_array fields
-          Set<Field> subselectFields = new HashSet<>();
-          subselectFields.addAll(table.getPrimaryKeyFields());
-          for (Field compositeField : col.getCompositeFields()) {
-            subselectFields.add(field(UNNEST_0, compositeField).as(compositeField.getName()));
-          }
-          refArraySubqueries.add(
-              jooq.select(subselectFields)
-                  .from(tableWithInheritanceJoin(table).as(alias(subQueryAlias))));
-        }
-      }
-    }
-
-    // create source query for the sourceColumns
-    nonArraySourceFields.addAll(table.getPrimaryKeyFields());
-    SelectJoinStep<Record> sourceQuery =
-        jooq.select(asterisk())
-            .from(
-                jooq.select(nonArraySourceFields)
-                    .from(tableWithInheritanceJoin(table))
-                    .where(condition));
-    for (SelectConnectByStep unnestQuery : refArraySubqueries) {
-      // joining on primary key in natural join
-      sourceQuery = sourceQuery.naturalLeftOuterJoin(unnestQuery);
-    }
-
-    // sort by groupBy fields to make deterministic
-    final List<OrderField<?>> orderByFields = new ArrayList<>();
-    groupByFields.forEach(field -> orderByFields.add(field.asc().nullsLast()));
-
-    // aggregate into one field
-    List<Field> selectFields = new ArrayList<>();
-    selectFields.addAll(aggregationFields);
-    selectFields.addAll(groupByFields);
-    List<Field<?>> groupByPositions =
-        IntStream.rangeClosed(aggregationFields.size() + 1, selectFields.size())
-            .<Field<?>>mapToObj(DSL::inline)
-            .toList();
-    return field(
-            jooq.select(field(JSON_AGG_SQL))
-                .from(
-                    jooq.select(selectFields)
-                        .from(sourceQuery.asTable(name(tableAlias)))
-                        .groupBy(groupByPositions)
-                        .orderBy(orderByFields)
-                        .asTable(ITEM)))
-        .as(convertToCamelCase(groupBy.getColumn()));
   }
 
   public static Table<Record> tableWithInheritanceJoin(TableMetadata table) {

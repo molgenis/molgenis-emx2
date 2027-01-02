@@ -22,8 +22,8 @@ import { useFilters } from "../../../app/composables/useFilters";
 
 const groupByResult = {
   Pet_groupBy: [
-    { count: 3, species: "cat" },
-    { count: 4, color: "red" },
+    { _count: 3, species: "cat" },
+    { _count: 4, color: "red" },
   ],
 };
 

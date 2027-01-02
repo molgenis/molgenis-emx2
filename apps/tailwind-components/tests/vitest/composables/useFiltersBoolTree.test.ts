@@ -7,8 +7,12 @@ import type { IColumn } from "../../../../metadata-utils/src/types";
 vi.mock("../../../app/composables/fetchGraphql", () => ({
   default: vi.fn(),
 }));
-vi.mock("../../../app/composables/fetchTableData", () => ({
-  getColumnIds: vi.fn().mockResolvedValue(" name"),
+vi.mock("../../../app/composables/fetchMetadata", () => ({
+  default: vi.fn().mockResolvedValue({
+    tables: [
+      { id: "Pet", columns: [{ id: "name", columnType: "STRING", key: 1 }] },
+    ],
+  }),
 }));
 vi.mock("../../../app/composables/fetchTableMetadata", () => ({
   default: vi.fn().mockResolvedValue({ columns: [] }),
@@ -60,7 +64,7 @@ describe("sidebar BOOL and BOOL_ARRAY filter when a count request is aborted by 
                         no: { count: 1 },
                         empty: { count: 0 },
                       }
-                    : { Order_groupBy: [{ count: 2, pet: { name: "spike" } }] }
+                    : { Order_groupBy: [{ _count: 2, pet: { name: "spike" } }] }
                 ),
               20
             );

@@ -1124,7 +1124,7 @@ describe("useFilters — H1 regression: mg_filters survives setFilter after cust
 describe("useFilters — delta counts (overlap groupBy calls)", () => {
   const ageGroupRows = [
     {
-      count: 8,
+      _count: 8,
       ageGroup: {
         name: "Adolescent",
         label: "Adolescent",
@@ -1132,7 +1132,7 @@ describe("useFilters — delta counts (overlap groupBy calls)", () => {
       },
     },
     {
-      count: 6,
+      _count: 6,
       ageGroup: {
         name: "Adult",
         label: "Adult",
@@ -1261,7 +1261,10 @@ describe("useFilters — async columns: count fetch fires when columns load afte
 
     vi.mocked(fetchGraphql).mockResolvedValue({
       Resources_groupBy: [
-        { count: 3, status: { name: "active", label: "Active", parent: null } },
+        {
+          _count: 3,
+          status: { name: "active", label: "Active", parent: null },
+        },
       ],
     });
 
@@ -1305,7 +1308,7 @@ describe("useFilters — URL-load cross-filter refetch", () => {
     vi.mocked(fetchGraphql).mockResolvedValue({
       Resources_groupBy: [
         {
-          count: 2,
+          _count: 2,
           continents: { name: "Oceania", label: "Oceania", parent: null },
         },
       ],
@@ -1391,7 +1394,7 @@ describe("useFilters — H5 regression: resetFilters re-applies count>0 pruning"
         return Promise.resolve({
           Patient_groupBy: [
             {
-              count: 5,
+              _count: 5,
               status: { name: "active", label: "Active", parent: null },
             },
           ],
@@ -1632,5 +1635,37 @@ describe("useFilters — count error surfacing", () => {
     await flushPromises();
 
     expect(hasCountError("status").value).toBe(false);
+  });
+});
+
+describe("useFilters — one failed count", () => {
+  it("marks only that filter as failed and still shows the counts of the others", async () => {
+    const { default: fetchGraphql } = await import(
+      "../../../app/composables/fetchGraphql"
+    );
+    vi.mocked(fetchGraphql).mockImplementation((_schema, query: string) =>
+      query.includes("broken")
+        ? Promise.reject(new Error("refused"))
+        : Promise.resolve({
+            table1_groupBy: [{ _count: 2, status: { name: "active" } }],
+          })
+    );
+    const columns = ref<IColumn[]>([
+      ontologyColumn,
+      { id: "broken", label: "Broken", columnType: "ONTOLOGY" } as IColumn,
+    ]);
+    const { hasCountError, getCountedOptions } = useFilters(columns, {
+      schemaId: "test",
+      tableId: "table1",
+      defaultFilters: ["status", "broken"],
+    });
+
+    await flushPromises();
+
+    expect(hasCountError("broken").value).toBe(true);
+    expect(hasCountError("status").value).toBe(false);
+    expect(getCountedOptions("status").value).toMatchObject([
+      { name: "active", count: 2 },
+    ]);
   });
 });

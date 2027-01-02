@@ -96,6 +96,7 @@ public final class GraphqlFactory {
     }
 
     GraphqlTableFieldFactory tableField = new GraphqlTableFieldFactory(schema);
+    GraphqlGroupByFieldFactory groupByField = new GraphqlGroupByFieldFactory(schema, tableField);
     for (TableMetadata table : schema.getMetadata().getTables()) {
       if (!table.getColumns().isEmpty()) {
         if (tableField.hasViewPermission(table)) {
@@ -104,8 +105,8 @@ public final class GraphqlFactory {
         if (tableField.hasAggregatePermission(table)) {
           queryBuilder.field(tableField.tableAggField(table));
         }
-        if (tableField.hasGroupByPermission(table)) {
-          queryBuilder.field(tableField.tableGroupByField(table));
+        if (groupByField.hasGroupBy(table)) {
+          queryBuilder.field(groupByField.tableGroupByField(table));
         }
       }
     }

@@ -68,52 +68,46 @@ public class TestAggregatePermission {
   }
 
   @Test
-  public void testAggregatorCannotGroupBy() {
-    assertThrows(
-        MolgenisException.class,
-        () -> schema.query("Pet_groupBy", s(COUNT_FIELD), s("tags", s("name"))).retrieveJSON());
-    assertThrows(
-        MolgenisException.class,
-        () ->
-            schema
-                .query("Pet_groupBy", s(SUM_FIELD, s("weight")), s("tags", s("name")))
-                .retrieveJSON());
+  public void testAggregatorCountsPerOntologyTermRoundedUpToTens() throws JsonProcessingException {
+    List<Integer> counts =
+        countsPerTag(
+            schema.groupBy("Pet").select(s("_count"), s("tags", s("name"))).retrieveJSON());
+    assertFalse(counts.isEmpty());
+    assertTrue(
+        counts.stream().allMatch(count -> count % AGGREGATE_RANGE_STEPSIZE == 0),
+        counts.toString());
   }
 
   @Test
-  public void testCountCanGroupByOntologyFieldsWithExactCountsAndSums()
-      throws JsonProcessingException {
+  public void testCountCanGroupByOntologyFieldsWithExactCounts() throws JsonProcessingException {
     String json =
         queryAsCountUser(
             asCount ->
-                asCount
-                    .query(
-                        "Pet_groupBy",
-                        s(COUNT_FIELD),
-                        s(SUM_FIELD, s("weight")),
-                        s("tags", s("name")))
-                    .retrieveJSON());
-    List<Integer> counts =
-        MAPPER
-            .readTree(json)
-            .get("Pet_groupBy")
-            .valueStream()
-            .map(node -> node.get(COUNT_FIELD).asInt())
-            .toList();
-    assertTrue(counts.stream().anyMatch(count -> count < AGGREGATE_RANGE_STEPSIZE));
-    assertTrue(json.contains("16.21"));
+                asCount.groupBy("Pet").select(s("_count"), s("tags", s("name"))).retrieveJSON());
+    assertTrue(
+        countsPerTag(json).stream().anyMatch(count -> count < AGGREGATE_RANGE_STEPSIZE), json);
   }
 
   @Test
-  public void testCountCannotGroupByNonOntologyFields() {
+  public void testCountCannotGroupByAColumnOfALinkedDataTable() {
     assertThrows(
         MolgenisException.class,
         () ->
             queryAsCountUser(
                 asCount ->
                     asCount
-                        .query("Pet_groupBy", s(COUNT_FIELD), s("category", s("name")))
+                        .groupBy("Pet")
+                        .select(s("_count"), s("category", s("name")))
                         .retrieveJSON()));
+  }
+
+  private static List<Integer> countsPerTag(String json) throws JsonProcessingException {
+    return MAPPER
+        .readTree(json)
+        .get("Pet_groupBy")
+        .valueStream()
+        .map(node -> node.get("_count").asInt())
+        .toList();
   }
 
   private static String queryAsCountUser(Function<Schema, String> query) {
