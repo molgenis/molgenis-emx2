@@ -9,7 +9,6 @@ import static org.molgenis.emx2.sql.SqlTableMetadataExecutor.MG_TABLECLASS_UPDAT
 import static org.molgenis.emx2.sql.SqlTableMetadataExecutor.updateSearchIndexTriggerFunction;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.jooq.*;
@@ -37,7 +36,6 @@ public final class Migrations {
     db.tx(
         // transaction ensures migration succeeds completely or is rolled back completely
         tdb -> {
-
           // -1 getVersion indicates schema does not exist
           if (version < 0) {
             init(((SqlDatabase) tdb).getJooq());
@@ -375,15 +373,11 @@ public final class Migrations {
   }
 
   private static List<Column> refArrayColumns(SqlDatabase db) {
-    List<Column> columns = new ArrayList<>();
-    for (String schemaName : db.getSchemaNames()) {
-      for (TableMetadata table : db.getSchema(schemaName).getMetadata().getTables()) {
-        table.getStoredColumns().stream()
-            .filter(column -> !column.isInherited() && column.isRefArray())
-            .forEach(columns::add);
-      }
-    }
-    return columns;
+    return db.getSchemaNames().stream()
+        .flatMap(schemaName -> db.getSchema(schemaName).getMetadata().getTables().stream())
+        .flatMap(table -> table.getStoredColumns().stream())
+        .filter(column -> !column.isInherited() && column.isRefArray())
+        .toList();
   }
 
   /** A column that cannot be rebuilt keeps its old check, so the server still starts. */

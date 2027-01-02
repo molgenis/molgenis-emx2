@@ -21,8 +21,8 @@ import org.molgenis.emx2.TableMetadata;
 class TestRenameReferencedTableOrKey {
   private static final String SCHEMA_NAME = TestRenameReferencedTableOrKey.class.getSimpleName();
 
-  private static Database database;
-  private static Schema schema;
+  private Database database;
+  private Schema schema;
 
   @BeforeEach
   void setUp() {
@@ -104,14 +104,18 @@ class TestRenameReferencedTableOrKey {
         .add(column("hospitals").setType(REF_ARRAY).setRefTable(hospitalTable));
   }
 
-  private static void assertRefArrayWorks(String hospitalTable, String hospitalKey) {
+  private void assertRefArrayWorks(String hospitalTable, String hospitalKey) {
     Schema current = database.getSchema(SCHEMA_NAME);
     assertDoesNotThrow(
         () ->
             current
                 .getTable("Patient")
                 .insert(new Row().setString("id", "p1").setStringArray("hospitals", "h1")));
-    assertForeignKeyRefusal(() -> current.getTable("Patient").insert(missingHospital()));
+    assertForeignKeyRefusal(
+        () ->
+            current
+                .getTable("Patient")
+                .insert(new Row().setString("id", "p2").setStringArray("hospitals", "unknown")));
     assertForeignKeyRefusal(
         () -> current.getTable(hospitalTable).delete(new Row().setString(hospitalKey, "h1")));
   }
@@ -121,9 +125,5 @@ class TestRenameReferencedTableOrKey {
     assertTrue(
         refusal.getMessage().contains("foreign key"),
         () -> "expected a foreign key refusal, got: " + refusal.getMessage());
-  }
-
-  private static Row missingHospital() {
-    return new Row().setString("id", "p2").setStringArray("hospitals", "unknown");
   }
 }

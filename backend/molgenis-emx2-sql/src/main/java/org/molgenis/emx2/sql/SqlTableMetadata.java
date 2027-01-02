@@ -162,11 +162,11 @@ class SqlTableMetadata extends TableMetadata {
         MetadataUtils.getReferencesToTable(tm.getJooq(), schemaName, tableName);
     List<Column> incomingRefs =
         refColumns.stream()
-            .filter(ref -> ref.isRef() || ref.isRefArray())
             .filter(
                 ref ->
-                    !ref.getSchemaName().equals(schemaName)
-                        || !ref.getTableName().equals(tableName))
+                    (ref.isRef() || ref.isRefArray())
+                        && !(ref.getSchemaName().equals(schemaName)
+                            && ref.getTableName().equals(tableName)))
             .toList();
     incomingRefs.forEach(ref -> executeRemoveRefConstraints(tm.getJooq(), ref));
 
@@ -205,34 +205,38 @@ class SqlTableMetadata extends TableMetadata {
       executeCreateRefConstraints(tm.getJooq(), column);
     }
 
-    Stream.concat(Stream.of(schemaName), incomingRefs.stream().map(Column::getSchemaName))
-        .distinct()
-        .forEach(name -> ((SqlSchemaMetadata) db.getSchemaMetadata(name)).reload());
-    createIncomingRefConstraints(db, incomingRefs);
+    if (!incomingRefs.isEmpty()) {
+      Stream.concat(Stream.of(schemaName), incomingRefs.stream().map(Column::getSchemaName))
+          .distinct()
+          .forEach(name -> ((SqlSchemaMetadata) db.getSchemaMetadata(name)).reload());
+      createIncomingRefConstraints(db, incomingRefs);
+    }
 
     return tm;
   }
 
   /**
-   * Ref_array triggers hold the referenced table and key names as text, so renames rebuild them.
+   * Ref_array triggers hold the referenced table and key names as text, so renames rebuild them. A
+   * table rename also rebuilds incoming REF keys, because their constraint name holds the
+   * referenced table name ({@code SqlColumnRefExecutor.getRefConstraintName}).
    */
   private static void createIncomingRefConstraints(Database db, List<Column> refs) {
+    DSLContext jooq = ((SqlDatabase) db).getJooq();
     for (Column ref : refs) {
       Column current =
           db.getSchemaMetadata(ref.getSchemaName())
               .getTableMetadata(ref.getTableName())
               .getLocalColumn(ref.getName());
-      executeCreateRefConstraints(((SqlDatabase) db).getJooq(), current);
+      executeCreateRefConstraints(jooq, current);
     }
   }
 
   private static List<Column> incomingRefsWhenPrimaryKeyRenamed(
       SqlTableMetadata tm, Column oldColumn, Column newColumn) {
-    List<Column> primaryKey = tm.getPrimaryKeyColumns();
     boolean renamesSinglePrimaryKey =
         oldColumn.isPrimaryKey()
             && !oldColumn.getName().equals(newColumn.getName())
-            && primaryKey.size() == 1
+            && tm.getPrimaryKeyColumns().size() == 1
             && !oldColumn.isReference();
     if (!renamesSinglePrimaryKey) {
       return List.of();

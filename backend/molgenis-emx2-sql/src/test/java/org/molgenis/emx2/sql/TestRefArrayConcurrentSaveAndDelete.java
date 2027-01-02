@@ -157,9 +157,6 @@ class TestRefArrayConcurrentSaveAndDelete {
   }
 
   private static boolean isWaitingOnLock(SqlDatabase monitor, int pid) {
-    if (pid == 0) {
-      return false;
-    }
     Record activity =
         monitor
             .getJooq()
