@@ -865,7 +865,7 @@ public class GraphqlTableFieldFactory {
       if (fieldName.endsWith("_agg")) {
         q = table.agg();
       } else if (fieldName.endsWith("_groupBy")) {
-        q = table.groupBy();
+        q = table.getSchema().query(table.getName() + "_groupBy", new SelectColumn[0]);
       }
       long step = System.currentTimeMillis();
       q.select(convertMapSelection(table.getMetadata(), dataFetchingEnvironment.getSelectionSet()));

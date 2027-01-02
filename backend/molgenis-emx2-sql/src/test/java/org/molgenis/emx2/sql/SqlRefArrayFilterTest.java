@@ -1,7 +1,9 @@
 package org.molgenis.emx2.sql;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.molgenis.emx2.Column.column;
+import static org.molgenis.emx2.FilterBean.and;
 import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.FilterBean.or;
 import static org.molgenis.emx2.Operator.EQUALS;
@@ -11,6 +13,8 @@ import static org.molgenis.emx2.TableMetadata.table;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.jooq.Select;
+import org.jooq.conf.ParamType;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -136,6 +140,9 @@ class SqlRefArrayFilterTest {
     assertEquals(
         "{\"Contacts_agg\": {\"count\": " + count + "}}",
         schema.agg("Contacts").select(s("count")).where(filter).retrieveJSON());
+    assertEquals(
+        "{\"Contacts_groupBy\":[{\"_count\":" + count + "}]}",
+        schema.groupBy("Contacts").select(s("_count")).where(filter).retrieveJSON());
   }
 
   @ParameterizedTest
@@ -158,6 +165,21 @@ class SqlRefArrayFilterTest {
             .select(s("budget"))
             .where(f(PREVIOUS, f(CITY, EQUALS, city)))
             .retrieveJSON());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"Assen", "Groningen"})
+  void refArrayFilterWithASharedKeyPart_runsNoSubqueryPerRow(String city) {
+    SqlTableMetadata contacts = (SqlTableMetadata) schema.getTable("Contacts").getMetadata();
+    Select<?> rows =
+        new SqlQuery((SqlSchemaMetadata) schema.getMetadata(), "Contacts")
+            .filteredRows(contacts, "c", and(f(PREVIOUS, f(CITY, EQUALS, city))), new String[0]);
+    String plan =
+        ((SqlDatabase) schema.getDatabase())
+            .getJooq()
+            .fetchSingle("explain (format json) " + rows.getSQL(ParamType.INLINED))
+            .get(0, String.class);
+    assertFalse(plan.contains("SubPlan"), plan);
   }
 
   @ParameterizedTest
