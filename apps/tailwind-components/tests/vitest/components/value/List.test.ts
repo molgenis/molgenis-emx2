@@ -63,3 +63,22 @@ describe("value/List.vue", () => {
     expect(wrapper.text()).not.toContain("Tag 201");
   });
 });
+
+describe("value/List.vue with a module array", () => {
+  it("renders every selected module name", () => {
+    const wrapper = mount(ValueList, {
+      props: {
+        metadata: {
+          id: "diagnoses",
+          label: "Diagnoses",
+          columnType: "MODULE_ARRAY",
+        },
+        data: ["DNA", "RNA"],
+      },
+    });
+
+    expect(wrapper.text()).toContain("DNA");
+    expect(wrapper.text()).toContain("RNA");
+    expect(wrapper.text()).not.toContain("MODULE");
+  });
+});

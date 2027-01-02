@@ -92,7 +92,8 @@ const lastIndex = computed(() => Number(displayedData.value?.length) - 1);
           elementType === 'AUTO_ID' ||
           elementType === 'PERIOD' ||
           elementType === 'UUID' ||
-          elementType === 'ENUM'
+          elementType === 'ENUM' ||
+          elementType === 'MODULE'
         "
         :metadata="metadata"
         :data="assertStringValue(listElement)"

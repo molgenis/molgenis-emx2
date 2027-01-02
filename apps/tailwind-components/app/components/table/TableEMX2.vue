@@ -7,6 +7,14 @@
   >
     {{ data.errorMessage }}
   </Message>
+  <Message
+    v-if="editErrorMessage"
+    :id="`table-emx2-${schemaId}-${tableId}-edit-error`"
+    invalid
+    class="mb-4"
+  >
+    {{ editErrorMessage }}
+  </Message>
 
   <TableInteractive
     v-if="tableMetadata"
@@ -143,11 +151,11 @@
   />
 
   <EditModal
-    v-if="data?.tableMetadata && showEditModal"
+    v-if="tableForEditModal && showEditModal"
     :key="`edit-modal-${rowDataForModal?._rowIdString}`"
     :showButton="false"
-    :schemaId="schemaId"
-    :metadata="data.tableMetadata"
+    :schemaId="tableForEditModal.schemaId"
+    :metadata="tableForEditModal"
     :formValues="rowDataForModal"
     :isInsert="isCopy"
     v-model:visible="showEditModal"
@@ -216,6 +224,10 @@ import DeleteModal from "../form/DeleteModal.vue";
 import EditModal from "../form/EditModal.vue";
 
 import { useAsyncData } from "nuxt/app";
+import { hasModuleColumn } from "../../../../metadata-utils/src/moduleColumns";
+import fetchOwnType, { type ITypedRow } from "../../composables/fetchOwnType";
+import fetchRowData from "../../composables/fetchRowData";
+import { errorToMessage } from "../../utils/errorToMessage";
 import { useSchemaPermissions } from "../../composables/useSchemaPermissions";
 import constants from "../../utils/constants";
 import Button from "../Button.vue";
@@ -272,8 +284,10 @@ const showEditModal = ref<boolean>(false);
 const showDeleteModal = ref<boolean>(false);
 const showDeleteMultipleModal = ref<boolean>(false);
 const rowDataForModal = ref<IRow>();
+const tableForEditModal = ref<ITableMetaData>();
 const showModal = ref(false);
 const isCopy = ref(false);
+const editErrorMessage = ref("");
 
 const cellDetailPayload = ref<cellPayload>();
 const selectedRows = ref<Map<string, IRow>>(new Map());
@@ -623,18 +637,51 @@ function onShowDeleteModal(row: TableRow) {
   showDeleteModal.value = true;
 }
 
-function onShowEditModal(row: TableRow, isCopyMode = false) {
-  const clone: IRow = structuredClone(row);
+async function fetchFormRow(
+  table: ITableMetaData,
+  row: TableRow,
+  isCopyMode: boolean
+): Promise<ITypedRow> {
+  const own = await fetchOwnType(
+    { table, row },
+    row._rowId,
+    isCopyMode ? "canInsert" : "canUpdate"
+  );
+  if (own.table !== table) {
+    return own;
+  }
+  // listed rows have no module values, saving such a row would delete them
+  return hasModuleColumn(table)
+    ? { table, row: await fetchRowData(table.schemaId, table.id, row._rowId) }
+    : { table, row: structuredClone(row) };
+}
+
+async function onShowEditModal(row: TableRow, isCopyMode = false) {
+  const listedTable = data.value?.tableMetadata;
+  if (!listedTable) {
+    return;
+  }
+  editErrorMessage.value = "";
+  let form: ITypedRow;
+  try {
+    form = await fetchFormRow(listedTable, row, isCopyMode);
+  } catch (error) {
+    console.error("Could not load the row to edit", error);
+    editErrorMessage.value = errorToMessage(error, "Could not load the row");
+    return;
+  }
+  const clone = form.row;
   delete clone._rowId;
   delete clone._rowIdString;
   if (isCopyMode) {
-    data.value?.tableMetadata?.columns.forEach((column: IColumn) => {
+    form.table.columns.forEach((column: IColumn) => {
       if (column.key === 1) {
         delete clone[column.id];
       }
     });
   }
   rowDataForModal.value = clone;
+  tableForEditModal.value = form.table;
   isCopy.value = isCopyMode;
   showEditModal.value = true;
 }

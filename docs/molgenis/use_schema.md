@@ -546,6 +546,8 @@ MOLGENIS ignores a value for a module that the row does not select.
 
 If a row switches a module off, MOLGENIS deletes the data of that module for that row.
 
+In a form of the new app, select the modules of the row. Each selected module then shows its columns in a section of its own, below the columns of the table.
+
 The rules for a model are:
 
 - A module has tableType `MODULE`. It extends exactly one table in the same schema. That table is a root table or another module of the same root table. A module is not

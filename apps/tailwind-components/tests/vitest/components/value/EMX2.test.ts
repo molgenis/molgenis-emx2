@@ -173,3 +173,22 @@ describe("value/EMX2.vue with enum columns", () => {
     expect(wrapper.text()).toContain("rare");
   });
 });
+
+describe("value/EMX2.vue with module columns", () => {
+  it.each([
+    ["MODULE", "RNA", "RNA"],
+    ["MODULE_ARRAY", ["DNA", "RNA"], "DNA, RNA"],
+  ] as const)(
+    "renders the names of the selected modules of a %s column",
+    (columnType, data, expected) => {
+      const wrapper = mount(EMX2Value, {
+        props: {
+          metadata: { id: "diagnoses", label: "Diagnoses", columnType },
+          data,
+        },
+      });
+
+      expect(wrapper.text().replace(/\s+/g, " ")).toBe(expected);
+    }
+  );
+});

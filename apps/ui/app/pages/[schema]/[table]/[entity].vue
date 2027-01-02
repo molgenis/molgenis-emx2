@@ -15,16 +15,20 @@ import EditModal from "../../../../../tailwind-components/app/components/form/Ed
 import InputSearch from "../../../../../tailwind-components/app/components/input/Search.vue";
 import PageHeader from "../../../../../tailwind-components/app/components/PageHeader.vue";
 import CellDetailModal from "../../../../../tailwind-components/app/components/table/cellDetail/CellDetailModal.vue";
+import fetchOwnType, {
+  type ITypedRow,
+} from "../../../../../tailwind-components/app/composables/fetchOwnType";
 import fetchRowData, {
   RowNotFoundError,
 } from "../../../../../tailwind-components/app/composables/fetchRowData";
 import fetchTableMetadata from "../../../../../tailwind-components/app/composables/fetchTableMetadata";
+import fetchTableWithModules from "../../../../../tailwind-components/app/composables/fetchTableWithModules";
+import { columnsOfSelectedModules } from "../../../../../metadata-utils/src/moduleColumns";
 import { useSchemaPermissions } from "../../../../../tailwind-components/app/composables/useSchemaPermissions";
 import { useSession } from "../../../../../tailwind-components/app/composables/useSession";
 import { useTablePermission } from "../../../../../tailwind-components/app/composables/useTablePermission";
 import { DATA_NOT_FOUND_ERROR } from "../../../../../tailwind-components/app/utils/constants";
 import { fetchErrorToNuxtError } from "../../../../../tailwind-components/app/utils/fetchErrorToNuxtError";
-import { parseMgTableclass } from "../../../../../tailwind-components/app/utils/parseMgTableclass";
 import { getRowFilter } from "../../../../../tailwind-components/app/utils/getRowFilter";
 import { visibleColumns } from "../../../../../tailwind-components/app/utils/visibleColumns";
 import { rowMatchesUserRole } from "../../../../../tailwind-components/app/utils/rowMatchesUserRole";
@@ -75,37 +79,26 @@ async function fetchRecordData() {
   const urlTable = await fetchTableMetadata(schemaId, tableId);
   const urlRow = await fetchUrlRow();
 
-  function fallbackToUrlTable() {
-    return { urlTable, urlRow, recordTable: urlTable, recordRow: urlRow };
-  }
+  const own = await fetchOwnType(
+    { table: urlTable, row: urlRow },
+    entityKeysObject
+  );
+  return { urlTable, urlRow, recordTable: own.table, recordRow: own.row };
+}
 
-  const parsed = parseMgTableclass(urlRow.mg_tableclass);
-  if (!parsed || parsed.tableId === tableId) {
-    return fallbackToUrlTable();
-  }
-
-  try {
-    const recordTable = await fetchTableMetadata(
-      parsed.schemaId,
-      parsed.tableId
-    );
-    const recordRow = await fetchRowData(
-      parsed.schemaId,
-      parsed.tableId,
-      entityKeysObject
-    );
-    return { urlTable, urlRow, recordTable, recordRow };
-  } catch (error) {
-    console.error(
-      `Could not load "${parsed.tableId}" for this row, showing "${tableId}" instead.`,
-      error
-    );
-    return fallbackToUrlTable();
-  }
+async function fetchRecordWithColumns() {
+  const record = await fetchRecordData();
+  const { table, schema } = await fetchTableWithModules(record.recordTable);
+  const columns = schema
+    ? columnsOfSelectedModules(table.columns, schema, record.recordRow)
+    : table.columns;
+  return { ...record, columns };
 }
 
 // useAsyncData sets data to undefined when a refresh fails, so keep the last good state.
-let lastGoodRecordData: Awaited<ReturnType<typeof fetchRecordData>> | undefined;
+let lastGoodRecordData:
+  | Awaited<ReturnType<typeof fetchRecordWithColumns>>
+  | undefined;
 
 const {
   data: recordData,
@@ -113,7 +106,7 @@ const {
   refresh,
 } = await useAsyncData(
   `${schemaId}/${tableId}/${keys || JSON.stringify(entityKeysObject)}`,
-  fetchRecordData,
+  fetchRecordWithColumns,
   { default: () => lastGoodRecordData }
 );
 if (recordError.value) {
@@ -136,10 +129,19 @@ const recordTable = computed(() => recordData.value!.recordTable);
 const recordRow = computed(() => recordData.value!.recordRow);
 
 const showEditModal = ref(false);
+const editForm = ref<ITypedRow>();
 const showDeleteModal = ref(false);
 
 function afterRowDeleted() {
   router.push(`/${schemaId}/${tableId}`);
+}
+async function openEditModal() {
+  editForm.value = await fetchOwnType(
+    { table: urlTable.value, row: urlRow.value },
+    entityKeysObject,
+    "canUpdate"
+  );
+  showEditModal.value = true;
 }
 function afterEditClosed() {
   showEditModal.value = false;
@@ -166,7 +168,7 @@ function handleCellClick(event: cellPayload) {
 }
 
 const recordColumns = computed<IColumn[]>(() =>
-  visibleColumns(recordTable.value.columns, {
+  visibleColumns(recordData.value!.columns, {
     term: filterValue.value,
     showMgColumns: isAdmin.value,
   })
@@ -198,7 +200,7 @@ const recordColumns = computed<IColumn[]>(() =>
         <Button
           type="outline"
           icon="edit"
-          @click="showEditModal = true"
+          @click="openEditModal"
           v-if="enableEditing"
           >Edit
         </Button>
@@ -245,12 +247,12 @@ const recordColumns = computed<IColumn[]>(() =>
   />
 
   <EditModal
-    v-if="urlTable && urlRow && showEditModal"
+    v-if="editForm && showEditModal"
     :key="`edit-modal-${useId()}`"
     :showButton="false"
-    :schemaId="schemaId"
-    :metadata="urlTable"
-    :formValues="urlRow"
+    :schemaId="editForm.table.schemaId"
+    :metadata="editForm.table"
+    :formValues="editForm.row"
     :isInsert="false"
     v-model:visible="showEditModal"
     @update:cancelled="afterEditClosed"

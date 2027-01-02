@@ -194,7 +194,9 @@ export default {
       request("graphql", "{_schema{id,label,tables{id,label,tableType}}}")
         .then((data) => {
           this.schema = data._schema.id;
-          this.tables = data._schema.tables;
+          this.tables = data._schema.tables.filter(
+            (table) => table.tableType !== "MODULE"
+          );
         })
         .catch((error) => {
           this.error = error.response.errors[0].message;

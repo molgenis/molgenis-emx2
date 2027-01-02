@@ -67,7 +67,9 @@ const isManager = computed(
 );
 
 const visibleTables = computed<ITableMetaData[]>(() => {
-  const tables = schemaData.value?.data?._schema?.tables ?? [];
+  const tables = (schemaData.value?.data?._schema?.tables ?? []).filter(
+    (table) => table.tableType !== "MODULE"
+  );
   if (isAdmin.value || roles.value.includes("Viewer")) {
     return tables;
   }

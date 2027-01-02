@@ -2,6 +2,7 @@ import { getRowFilter } from "../utils/getRowFilter";
 import type { columnValue, IRow } from "../../../metadata-utils/src/types";
 import fetchTableData from "./fetchTableData";
 import fetchTableMetadata from "./fetchTableMetadata";
+import fetchTableWithModules from "./fetchTableWithModules";
 
 export class RowNotFoundError extends Error {}
 
@@ -14,7 +15,10 @@ export default async (
   const metadata = await fetchTableMetadata(schemaId, tableId);
   const filter = getRowFilter(metadata.columns, rowId);
 
+  const { table } = await fetchTableWithModules(metadata);
+
   const resp = await fetchTableData(schemaId, tableId, {
+    columns: table.columns,
     filter,
     expandLevel,
     limit: 1,
