@@ -8,7 +8,6 @@ import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.TableMetadata.table;
 
 import java.util.List;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.*;
@@ -59,7 +58,7 @@ class TestDiamondInheritance {
         ((SqlSchema) s)
             .getJooq().meta().getSchemas(SCHEMA).get(0).getTable("D").getReferences().stream()
                 .map(Object::toString)
-                .collect(Collectors.toList());
+                .toList();
 
     assertTrue(
         fkDescriptions.stream().anyMatch(desc -> desc.contains("\"B\"")),
@@ -124,13 +123,17 @@ class TestDiamondInheritance {
               .add(column("rootCol").setType(STRING)));
       s.create(table("P1").setInheritNames("Root").add(column("dup").setType(STRING)));
       s.create(table("P2").setInheritNames("Root").add(column("dup").setType(STRING)));
-      s.create(table("Child").setInheritNames("P1", "P2").add(column("childCol").setType(STRING)));
+      TableMetadata child =
+          table("Child").setInheritNames("P1", "P2").add(column("childCol").setType(STRING));
 
-      fail("Should have thrown MolgenisException due to duplicate column 'dup' across parents");
-    } catch (MolgenisException e) {
+      MolgenisException thrown =
+          assertThrows(
+              MolgenisException.class,
+              () -> s.create(child),
+              "Creating a table whose parents both have column 'dup' must be rejected");
       assertTrue(
-          e.getMessage().contains("dup"),
-          "Exception must mention the conflicting column name 'dup', got: " + e.getMessage());
+          thrown.getMessage().contains("dup"),
+          "Exception must mention the conflicting column name 'dup', got: " + thrown.getMessage());
     } finally {
       db.dropSchemaIfExists(dupSchema);
     }
@@ -200,14 +203,14 @@ class TestDiamondInheritance {
           table("Branch1").setInheritNames("Base1").add(column("branch1Col").setType(STRING)),
           table("Branch2").setInheritNames("Base2").add(column("branch2Col").setType(STRING)));
 
+      TableMetadata leaf =
+          table("Leaf")
+              .setInheritNames("Branch1", "Branch2")
+              .add(column("leafCol").setType(STRING));
       MolgenisException thrown =
           assertThrows(
               MolgenisException.class,
-              () ->
-                  s.create(
-                      table("Leaf")
-                          .setInheritNames("Branch1", "Branch2")
-                          .add(column("leafCol").setType(STRING))),
+              () -> s.create(leaf),
               "Creating a table whose parents do not share one root must be rejected");
       assertTrue(
           thrown.getMessage().toLowerCase().contains("multiple roots"),
@@ -272,7 +275,7 @@ class TestDiamondInheritance {
                 .getReferences()
                 .stream()
                 .map(Object::toString)
-                .collect(Collectors.toList());
+                .toList();
     assertTrue(
         childForeignKeys.stream().anyMatch(fk -> fk.contains("\"Alpha\"")),
         "Child must have a FK to cross-schema parent Alpha, found: " + childForeignKeys);
@@ -429,9 +432,10 @@ class TestDiamondInheritance {
     Schema s = buildDiamondViaApi();
 
     SqlTableMetadata dMeta = (SqlTableMetadata) s.getTable("D").getMetadata();
+    Column changed = column("cCol").setType(STRING);
     assertThrows(
         MolgenisException.class,
-        () -> dMeta.alterColumn("cCol", column("cCol").setType(STRING)),
+        () -> dMeta.alterColumn("cCol", changed),
         "Altering a column owned by the 2nd parent (C) must be rejected");
   }
 
@@ -449,9 +453,10 @@ class TestDiamondInheritance {
           table("Child").setInheritNames("P1", "P2").add(column("childCol").setType(STRING)));
 
       SqlTableMetadata p2Meta = (SqlTableMetadata) s.getTable("P2").getMetadata();
+      Column colliding = column("childCol").setType(STRING);
       assertThrows(
           MolgenisException.class,
-          () -> p2Meta.add(column("childCol").setType(STRING)),
+          () -> p2Meta.add(colliding),
           "Adding childCol to P2 must be rejected: childCol already exists in diamond child Child");
     } finally {
       db.dropSchemaIfExists(collSchema);
@@ -464,12 +469,12 @@ class TestDiamondInheritance {
     db.dropSchemaIfExists(selfExtendsSchema);
     Schema s = db.createSchema(selfExtendsSchema);
     try {
+      TableMetadata loop =
+          table("Loop").setInheritNames("Loop").add(column("loopCol").setType(STRING));
       MolgenisException thrown =
           assertThrows(
               MolgenisException.class,
-              () ->
-                  s.create(
-                      table("Loop").setInheritNames("Loop").add(column("loopCol").setType(STRING))),
+              () -> s.create(loop),
               "Creating a table whose inheritance graph closes on itself must be rejected");
       assertTrue(
           thrown.getMessage().toLowerCase().contains("cyclic inheritance detected"),
@@ -577,14 +582,11 @@ class TestDiamondInheritance {
     db.dropSchemaIfExists(missingSchema);
     Schema s = db.createSchema(missingSchema);
     try {
-      MolgenisException thrown =
-          assertThrows(
-              MolgenisException.class,
-              () ->
-                  s.create(
-                      table("Orphan")
-                          .setInheritNames(List.of("Ghost1", "Ghost2"))
-                          .add(column("x").setType(STRING))));
+      TableMetadata orphan =
+          table("Orphan")
+              .setInheritNames(List.of("Ghost1", "Ghost2"))
+              .add(column("x").setType(STRING));
+      MolgenisException thrown = assertThrows(MolgenisException.class, () -> s.create(orphan));
       assertTrue(
           thrown.getMessage().contains("Ghost1") || thrown.getMessage().contains("Ghost2"),
           "Error must mention at least one of the missing parent names, got: "

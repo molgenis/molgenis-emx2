@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -300,18 +301,18 @@ class TestModuleWrites {
     schema.getTable(SAMPLE).insert(sample("1", "kind", BLOOD, "volume", 1));
     Table blood = schema.getTable(BLOOD);
 
-    MolgenisException error =
-        assertThrows(
-            MolgenisException.class,
-            () -> {
-              switch (write) {
-                case "insert" -> blood.insert(sample("2"));
-                case "update" -> blood.update(sample("1", "volume", 2));
-                case "save" -> blood.save(sample("2"));
-                case "delete" -> blood.delete(sample("1"));
-                default -> blood.truncate();
-              }
-            });
+    Row existing = sample("1", "volume", 2);
+    Row added = sample("2");
+    Executable writeToModule =
+        switch (write) {
+          case "insert" -> () -> blood.insert(added);
+          case "update" -> () -> blood.update(existing);
+          case "save" -> () -> blood.save(added);
+          case "delete" -> () -> blood.delete(existing);
+          default -> blood::truncate;
+        };
+
+    MolgenisException error = assertThrows(MolgenisException.class, writeToModule);
 
     assertTrue(error.getMessage().contains("is a module"), error.getMessage());
     assertEquals(List.of("1"), idsIn(schema, BLOOD));
@@ -392,16 +393,14 @@ class TestModuleWrites {
     samples.insert(sample("1", "kind", BLOOD, "volume", 1));
     Row change = sample("insert".equals(write) ? "2" : "1", "mg_tableclass", BLOOD, "volume", 5);
 
-    MolgenisException error =
-        assertThrows(
-            MolgenisException.class,
-            () -> {
-              switch (write) {
-                case "insert" -> samples.insert(change);
-                case "update" -> samples.update(change);
-                default -> samples.save(change);
-              }
-            });
+    Executable writeAsModule =
+        switch (write) {
+          case "insert" -> () -> samples.insert(change);
+          case "update" -> () -> samples.update(change);
+          default -> () -> samples.save(change);
+        };
+
+    MolgenisException error = assertThrows(MolgenisException.class, writeAsModule);
 
     assertTrue(error.getMessage().contains("is a module"), error.getMessage());
     assertEquals(List.of("1"), idsIn(schema, SAMPLE));

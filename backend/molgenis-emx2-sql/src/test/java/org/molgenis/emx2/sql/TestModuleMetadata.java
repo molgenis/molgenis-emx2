@@ -124,9 +124,9 @@ class TestModuleMetadata {
     schema.create(table("Sub").setInheritNames("Root"));
     schema.create(module("Mod", "Root"));
     TableMetadata target = schema.getTable(tableName).getMetadata();
+    Column column = column("kind", MODULE);
 
-    MolgenisException error =
-        assertThrows(MolgenisException.class, () -> target.add(column("kind", MODULE)));
+    MolgenisException error = assertThrows(MolgenisException.class, () -> target.add(column));
     assertTrue(error.getMessage().contains("root table"), error.getMessage());
   }
 
