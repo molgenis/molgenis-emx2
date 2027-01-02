@@ -23,6 +23,7 @@ final class ColumnChanges {
         && Objects.equals(current.getComputed(), changed.getComputed())
         && Objects.equals(current.getRefLabel(), changed.getRefLabel())
         && Objects.equals(current.getFormLabel(), changed.getFormLabel())
+        && Objects.equals(current.getDisplay(), changed.getDisplay())
         && Objects.equals(current.getLabels(), changed.getLabels())
         && Objects.equals(current.getDescriptions(), changed.getDescriptions())
         && Objects.equals(current.getSettings(), changed.getSettings())
