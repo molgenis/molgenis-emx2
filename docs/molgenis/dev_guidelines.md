@@ -173,6 +173,24 @@ A component adds padding only inside a border or background that it draws itself
 
 A component that follows this rule lines up with its neighbours wherever it is placed. A table header with top padding, for example, sits lower than the field label beside it.
 
+### 10. A component is one of three kinds
+
+Each component in `tailwind-components` is exactly one of three kinds. Decide the kind before you write the component, and keep it that kind.
+
+1. **UI component.** It renders its props and emits events. It holds no state beyond what the user types or hovers. Examples: `Button.vue`, `Table.vue`.
+2. **Stateful wrapper.** It holds UI state, such as whether a panel is open, what is selected or what the user searched for, and renders UI components. It does not call the backend. Examples: `SideModal.vue`, `Accordion.vue`.
+3. **EMX2 component.** It knows about the schema or fetches from the backend, and passes the result to the other two kinds. Put the fetch in a composable and keep the component to the wiring. Examples: `TableEMX2.vue`, `input/Ref.vue`.
+
+A component that fetches and also lays out its own markup is two components. Split it: the EMX2 component fetches, and a UI component or a stateful wrapper renders.
+
+Give a new EMX2 component the `EMX2` suffix, as `TableEMX2.vue` and `CellEMX2.vue` have, so a reader sees its kind from its name.
+
+### 11. Code that one feature uses lives in that feature's folder
+
+Put a helper, a type or a composable that only one feature uses next to that feature's components, for example in `components/dashboard/`. The top-level `utils/`, `composables/` and `types/` folders hold only code that two or more features use.
+
+A reader then sees from the folder whether code is shared, and deleting a feature means deleting its folder. Before you add a helper to a feature folder, search `utils/` for one that already does the job.
+
 ## For java development
 
 ### We don't use var
