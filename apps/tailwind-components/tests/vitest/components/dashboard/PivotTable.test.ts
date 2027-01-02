@@ -95,65 +95,6 @@ describe("cells", () => {
       ["B", "–", "–"],
     ]);
   });
-
-  it("hides the rows and columns that hold only dashes when the panel says so, and has no toggle of its own", async () => {
-    const wrapper = mountTable({ hideEmpty: true });
-    expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false);
-    expect(grid(wrapper)).toEqual([["A", "2"]]);
-    expect(wrapper.findAll("thead tr:last-child th").map(headName)).toEqual([
-      "design",
-      "NL",
-    ]);
-  });
-
-  describe("with totals", () => {
-    const totals = { cells: ["2", "–"], total: "2" };
-    const withTotals = (rows: IPivotRow[], over = {}) =>
-      mountTable({
-        hideEmpty: true,
-        totals,
-        rows: rows.map((r) => ({ ...r, total: r.total ?? "0" })),
-        ...over,
-      });
-    const headers = (wrapper: ReturnType<typeof mountTable>) =>
-      wrapper.findAll("thead tr:last-child th").map(headName);
-    const lastRow = (wrapper: ReturnType<typeof mountTable>) =>
-      wrapper
-        .findAll("tbody tr")
-        .at(-1)!
-        .findAll("th, td")
-        .map((cell) => cell.text());
-
-    it("keeps the Total column and the Total row when empty rows and columns go", () => {
-      const wrapper = withTotals([row("A", ["2", null], { total: "2" })]);
-      expect(headers(wrapper)).toEqual(["design", "NL", "Total"]);
-      expect(lastRow(wrapper)).toEqual(["Total", "2", "2"]);
-    });
-
-    it("keeps them when every column is empty, and a total column that still spans something", () => {
-      const wrapper = withTotals([row("A", [null, null], { total: "5" })], {
-        totals: { cells: ["–", "–"], total: "5" },
-      });
-      expect(headers(wrapper)).toEqual(["design", "Total"]);
-      expect(lastRow(wrapper)).toEqual(["Total", "5"]);
-      expect(
-        wrapper
-          .findAll("thead tr:first-child th")
-          .map((th) => th.attributes("colspan"))
-      ).not.toContain("0");
-    });
-
-    it("never hides a row by its total, only by its member cells", () => {
-      const wrapper = withTotals([
-        row("A", ["2", null], { total: "2" }),
-        row("B", [null, null], { total: "7" }),
-      ]);
-      const heads = wrapper
-        .findAll("tbody tr")
-        .map((tr) => tr.find("th").text());
-      expect(heads).toEqual(["A", "Total"]);
-    });
-  });
 });
 
 describe("selecting by the label", () => {

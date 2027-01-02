@@ -394,7 +394,6 @@ watch(
             :rows="rowIndex.rows"
             :totals="totals"
             :overlaps="data.overlaps"
-            :hideEmpty="panel.hideEmpty"
             :hideSubtotals="panel.hideSubtotals"
             :dropEdge="dropEdge"
             :dropReady="dropReady"

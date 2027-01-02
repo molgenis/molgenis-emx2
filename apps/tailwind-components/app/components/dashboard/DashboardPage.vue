@@ -314,12 +314,6 @@ function setView(panel: IDashboardPanel, view: PanelView) {
   replace({ ...next, layout });
 }
 
-function setHideEmpty(panel: IDashboardPanel, on: boolean) {
-  if (panel.kind !== "pivot") return;
-  const { hideEmpty: _was, ...rest } = panel;
-  replace(on ? { ...rest, hideEmpty: true } : rest);
-}
-
 function setSubtotals(panel: IDashboardPanel, on: boolean) {
   if (panel.kind !== "pivot") return;
   const { hideSubtotals: _was, ...rest } = panel;
@@ -1061,7 +1055,6 @@ function hrefOf(panel: CountPanel): string {
             :ready="ready"
             @move="startMove(panel, $event)"
             @view="setView(panel, $event)"
-            @hideEmpty="setHideEmpty(panel, $event)"
             @subtotals="setSubtotals(panel, $event)"
             @hideNone="setHideNone(panel, $event)"
             @showQuery="queryFor = panel.id"

@@ -21,7 +21,6 @@ const props = withDefaults(defineProps<IDashboardPanelControls>(), {
 const emit = defineEmits<{
   move: [event: PointerEvent];
   view: [view: PanelView];
-  hideEmpty: [on: boolean];
   subtotals: [on: boolean];
   hideNone: [on: boolean];
   showQuery: [];
@@ -68,9 +67,6 @@ const subtotalsOn = computed(
 );
 const noneHidden = computed(
   () => props.panel.kind !== "count" && props.panel.hideNone === true
-);
-const hideEmptyOn = computed(
-  () => props.panel.kind === "pivot" && props.panel.hideEmpty === true
 );
 
 function chooseView(view: PanelView) {
@@ -212,17 +208,6 @@ useEventListener(document, "pointerdown", (event: PointerEvent) => {
         @click="choose(() => emit('subtotals', !subtotalsOn))"
       >
         {{ subtotalsOn ? "Hide subtotals" : "Show subtotals" }}
-      </button>
-      <button
-        v-if="tableView"
-        type="button"
-        role="menuitemcheckbox"
-        data-menu="hide-empty"
-        :aria-checked="hideEmptyOn"
-        class="block w-full px-4 py-2 text-left text-heading-sm hover:bg-hover focus:bg-hover"
-        @click="choose(() => emit('hideEmpty', !hideEmptyOn))"
-      >
-        Hide empty rows and columns
       </button>
       <button
         v-if="panel.kind !== 'count'"

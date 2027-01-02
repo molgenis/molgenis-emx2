@@ -165,7 +165,6 @@ const spec = `
 - [ ] Click the rest slice, then Back
 - [ ] Show next 10 as the last row of the bars
 - [ ] Pivot: click a row label for Select, Add level for a new row level, the cross to remove a level, the caret to show or hide sub-rows
-- [ ] Pivot: Hide empty rows and columns
 `;
 </script>
 

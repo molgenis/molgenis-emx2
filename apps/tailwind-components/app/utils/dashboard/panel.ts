@@ -85,14 +85,13 @@ export function asChart(panel: PivotPanel): ChartPanel | null {
 }
 
 export function withoutLevel(panel: PivotPanel, index: number): PivotPanel {
-  const { hideEmpty, columns, ...rest } = panel;
+  const { columns, ...rest } = panel;
   const rows = panel.rows.filter((_, at) => at !== index);
   if (rows.length === 0 && columns) {
     return {
       ...rest,
       rows: [columns],
       selected: { rows: panel.selected.columns, columns: [] },
-      ...(hideEmpty ? { hideEmpty } : {}),
     };
   }
   return {
@@ -103,7 +102,6 @@ export function withoutLevel(panel: PivotPanel, index: number): PivotPanel {
       rows: index === 0 ? [] : panel.selected.rows,
       columns: panel.selected.columns,
     },
-    ...(hideEmpty ? { hideEmpty } : {}),
   };
 }
 
@@ -154,7 +152,6 @@ function isPanel(value: unknown): value is IDashboardPanel {
     (value.columns === undefined || isDimension(value.columns)) &&
     (value.view === undefined || value.view === "count") &&
     isOptionalFlag(value.hideNone) &&
-    (value.hideEmpty === undefined || typeof value.hideEmpty === "boolean") &&
     (value.hideSubtotals === undefined ||
       typeof value.hideSubtotals === "boolean") &&
     isObject(value.selected) &&
@@ -186,7 +183,12 @@ const withLayout = (entry: unknown): unknown =>
 
 const withoutRetired = (entry: unknown): unknown => {
   if (!isObject(entry)) return entry;
-  const { drill: _drill, order: _order, ...rest } = entry;
+  const {
+    drill: _drill,
+    order: _order,
+    hideEmpty: _hideEmpty,
+    ...rest
+  } = entry;
   return rest;
 };
 

@@ -46,14 +46,10 @@ describe("parsePanels", () => {
     expect(parsed).toEqual([chart]);
     expect(parsed[0]).not.toHaveProperty("drill");
   });
-  it("keeps hideEmpty on a pivot, treats a missing one as off, and drops a pivot whose hideEmpty is not a boolean", () => {
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(parsePanels([{ ...pivot, hideEmpty: true }])).toEqual([
-      { ...pivot, hideEmpty: true },
-    ]);
-    expect(parsePanels([pivot])[0]).not.toHaveProperty("hideEmpty");
-    expect(parsePanels([{ ...pivot, hideEmpty: "yes" }])).toEqual([]);
-    expect(errors).toHaveBeenCalledTimes(1);
+  it("ignores a hideEmpty from an old URL or saved dashboard, and does not keep it", () => {
+    const parsed = parsePanels([{ ...pivot, hideEmpty: true }]);
+    expect(parsed).toEqual([pivot]);
+    expect(parsed[0]).not.toHaveProperty("hideEmpty");
   });
 
   it("ignores an order from an old URL or saved dashboard, and does not keep it", () => {
@@ -133,7 +129,6 @@ describe("asTable and asChart", () => {
   it("turns a table with one row level and no column back into a chart and keeps its row selections", () => {
     const table = {
       ...asTable(theChart),
-      hideEmpty: true,
       selected: { rows: ["Lost"], columns: [] },
     };
     expect(canBeChart(table)).toBe(true);
@@ -164,7 +159,6 @@ describe("withoutLevel and withoutColumn", () => {
   const table: Pivot = {
     ...thePivot,
     selected: { rows: ["Lost"], columns: ["Belgium"] },
-    hideEmpty: true,
   };
 
   it("removes a later row level and keeps every selection", () => {
@@ -187,7 +181,6 @@ describe("withoutLevel and withoutColumn", () => {
     expect(next.rows).toEqual([{ path: ["countries"] }]);
     expect(next).not.toHaveProperty("columns");
     expect(next.selected).toEqual({ rows: ["Belgium"], columns: [] });
-    expect(next.hideEmpty).toBe(true);
   });
 
   it("leaves an empty table when nothing is left", () => {

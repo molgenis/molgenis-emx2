@@ -230,15 +230,9 @@ function linesOf(
   nodes: IPivotNode[],
   levels: number,
   depth: number,
-  hideEmpty: boolean,
   hideSubtotals: boolean
 ): IPivotLine[] {
-  const shown = (node: IPivotNode): boolean =>
-    !hideEmpty ||
-    !!node.row.control ||
-    node.row.cells.some((cell) => cell !== null) ||
-    node.children.some(shown);
-  return nodes.filter(shown).flatMap(({ row, children }) => {
+  return nodes.flatMap(({ row, children }) => {
     const left = levels - depth;
     if (row.control) {
       const lead: IPivotLead = {
@@ -258,20 +252,13 @@ function linesOf(
       };
       return [{ key: row.key, lead: [lead], data: row }];
     }
-    const below = linesOf(
-      children,
-      levels,
-      depth + 1,
-      hideEmpty,
-      hideSubtotals
-    );
+    const below = linesOf(children, levels, depth + 1, hideSubtotals);
     const total: IPivotLine = {
       key: `${row.key}-total`,
       lead: [{ row, kind: "total", rowSpan: 1, colSpan: left - 1 }],
       data: row,
     };
-    const visible = children.filter(shown);
-    const single = visible.length === 1;
+    const single = children.length === 1;
     const block =
       (hideSubtotals || single) && below.length > 0 ? below : [...below, total];
     const label: IPivotLead = {
@@ -288,8 +275,7 @@ function linesOf(
 export function layoutRows(
   rows: IPivotRow[],
   levels: number,
-  hideEmpty: boolean,
   hideSubtotals = false
 ): IPivotLine[] {
-  return linesOf(nestRows(rows), levels, 0, hideEmpty, hideSubtotals);
+  return linesOf(nestRows(rows), levels, 0, hideSubtotals);
 }

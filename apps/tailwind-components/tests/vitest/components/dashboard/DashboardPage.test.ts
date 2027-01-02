@@ -1302,7 +1302,6 @@ describe("editing a panel in place", () => {
     expect(menuItem("Show as chart")).toBeUndefined();
     expect(menuItem("Show query")).toBeDefined();
     expect(menuItem("Remove panel")).toBeDefined();
-    expect(menuItem("Hide empty rows and columns")).toBeUndefined();
   });
 
   describe("the view item in the menu", () => {
@@ -1336,7 +1335,6 @@ describe("editing a panel in place", () => {
         table({
           rows: [{ path: ["status"] }],
           selected: { rows: ["Lost"], columns: [] },
-          hideEmpty: true,
         }),
       ]);
       await settle();
@@ -1451,7 +1449,6 @@ describe("editing a panel in place", () => {
 
     it("shows a table as a count and back with its levels, column, selection and options", async () => {
       const original = pivot({
-        hideEmpty: true,
         hideSubtotals: true,
         selected: { rows: ["Longitudinal"], columns: [] },
       });
@@ -1492,7 +1489,6 @@ describe("editing a panel in place", () => {
       const wrapper = mountPage([
         pivot({
           rows: [{ path: ["design"] }, { path: ["status"] }],
-          hideEmpty: true,
           selected: { rows: ["Longitudinal"], columns: [] },
           view: "count",
         }),
@@ -1623,31 +1619,6 @@ describe("editing a panel in place", () => {
   });
 
   describe("the panel menu", () => {
-    it("offers no hide-empty choice on a chart", async () => {
-      const wrapper = mountPage([chart()]);
-      await settle();
-      await openMenu(wrapper, "p1");
-      expect(menuItem("Hide empty rows and columns")).toBeUndefined();
-    });
-
-    it("sets and clears hide-empty on a table, and shows its state", async () => {
-      const wrapper = mountPage([pivot()]);
-      await settle();
-      await openMenu(wrapper, "p2");
-      expect(
-        menuItem("Hide empty rows and columns")!.getAttribute("aria-checked")
-      ).toBe("false");
-      await click(menuItem("Hide empty rows and columns"));
-      expect(lastPanels(wrapper)[0]).toMatchObject({ hideEmpty: true });
-
-      await openMenu(wrapper, "p2");
-      expect(
-        menuItem("Hide empty rows and columns")!.getAttribute("aria-checked")
-      ).toBe("true");
-      await click(menuItem("Hide empty rows and columns"));
-      expect(lastPanels(wrapper)[0]).not.toHaveProperty("hideEmpty");
-    });
-
     it("shows and hides subtotals of a table with two row levels from its menu, and keeps the choice when a level goes and comes back", async () => {
       const wrapper = mountPage([
         pivot({ rows: [{ path: ["design"] }, { path: ["status"] }] }),

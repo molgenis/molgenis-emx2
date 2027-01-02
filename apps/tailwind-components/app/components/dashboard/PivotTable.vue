@@ -19,7 +19,6 @@ interface IPivotTable {
   rows: IPivotRow[];
   totals?: IPivotTotals | null;
   overlaps?: boolean;
-  hideEmpty?: boolean;
   hideSubtotals?: boolean;
   dropEdge?: "rows" | "columns" | null;
   dropReady?: boolean;
@@ -54,21 +53,11 @@ const LABEL_BUTTON = `!h-auto text-left ${LABEL_BOX}`;
 const EMPTY_LABEL = "italic text-input-description";
 
 const visibleColumns = computed(() =>
-  props.columns.flatMap((column, index) =>
-    props.hideEmpty &&
-    props.rows.every((row) => row.control || row.cells[index] === null)
-      ? []
-      : [{ column, index }]
-  )
+  props.columns.map((column, index) => ({ column, index }))
 );
 
 const lines = computed(() =>
-  layoutRows(
-    props.rows,
-    props.levels.length,
-    !!props.hideEmpty,
-    !!props.hideSubtotals
-  )
+  layoutRows(props.rows, props.levels.length, !!props.hideSubtotals)
 );
 
 const hasTotal = computed(() => props.totals?.total !== undefined);

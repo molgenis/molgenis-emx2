@@ -35,7 +35,6 @@ export type IDashboardPanel = { id: string; layout: IDashboardLayout } & (
       kind: "pivot";
       rows: IDashboardDimension[];
       columns?: IDashboardDimension;
-      hideEmpty?: boolean;
       hideSubtotals?: boolean;
       view?: "count";
       hideNone?: boolean;

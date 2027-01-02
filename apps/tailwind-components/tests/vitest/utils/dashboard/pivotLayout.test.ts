@@ -24,13 +24,8 @@ const row = (
 const control = (label: string, depth: number): IPivotRow =>
   row(label, depth, { control: "more", cells: [] });
 
-const shape = (
-  rows: IPivotRow[],
-  levels: number,
-  hideEmpty = false,
-  hideSubtotals = false
-) =>
-  layoutRows(rows, levels, hideEmpty, hideSubtotals).map((line) =>
+const shape = (rows: IPivotRow[], levels: number, hideSubtotals = false) =>
+  layoutRows(rows, levels, hideSubtotals).map((line) =>
     line.lead.map(
       (cell) => `${cell.row.label}:${cell.kind}:${cell.rowSpan}x${cell.colSpan}`
     )
@@ -81,37 +76,9 @@ describe("layoutRows", () => {
   });
 
   it("keeps the data of a Total row as the parent's own", () => {
-    const lines = layoutRows(rows, 2, false);
+    const lines = layoutRows(rows, 2);
     expect(lines[3]!.data).toBe(rows[0]);
     expect(lines[0]!.data).toBe(rows[1]);
-  });
-
-  it("drops empty rows when asked, and shrinks the span of the parent", () => {
-    const empty = [
-      row("A", 0, { open: true }),
-      row("a1", 1, { cells: [null] }),
-      row("a2", 1),
-      row("a3", 1),
-      row("B", 0, { cells: [null] }),
-    ];
-    expect(shape(empty, 2, true)).toEqual([
-      ["A:label:3x1", "a2:label:1x1"],
-      ["a3:label:1x1"],
-      ["A:total:1x1"],
-    ]);
-  });
-
-  it("keeps a parent whose own cells are empty while a sub-row is not", () => {
-    const only = [
-      row("A", 0, { open: true, cells: [null] }),
-      row("a1", 1),
-      row("a2", 1),
-    ];
-    expect(shape(only, 2, true)).toEqual([
-      ["A:label:3x1", "a1:label:1x1"],
-      ["a2:label:1x1"],
-      ["A:total:1x1"],
-    ]);
   });
 });
 
@@ -126,7 +93,7 @@ describe("layoutRows without subtotals", () => {
   ];
 
   it("drops the Total row of an open block and shrinks the span, and keeps a closed row and a leaf as they were", () => {
-    expect(shape(rows, 2, false, true)).toEqual([
+    expect(shape(rows, 2, true)).toEqual([
       ["A:label:3x1", "a1:label:1x1"],
       ["a2:label:1x1"],
       ["more:control:1x1"],
@@ -143,23 +110,10 @@ describe("layoutRows without subtotals", () => {
       row("a1y", 2),
       row("a2", 1),
     ];
-    expect(shape(three, 3, false, true)).toEqual([
+    expect(shape(three, 3, true)).toEqual([
       ["A:label:3x1", "a1:label:2x1", "a1x:label:1x1"],
       ["a1y:label:1x1"],
       ["a2:label:1x2"],
-    ]);
-  });
-
-  it("still drops empty rows, and a block whose sub-rows are all empty goes with them", () => {
-    const empty = [
-      row("A", 0, { open: true, cells: [null] }),
-      row("a1", 1, { cells: [null] }),
-      row("B", 0, { open: true }),
-      row("b1", 1),
-      row("b2", 1, { cells: [null] }),
-    ];
-    expect(shape(empty, 2, true, true)).toEqual([
-      ["B:label:1x1", "b1:label:1x1"],
     ]);
   });
 });
@@ -192,16 +146,6 @@ describe("layoutRows with a block of one visible row", () => {
       ["more:control:1x1"],
       ["A:total:1x1"],
     ]);
-  });
-
-  it("counts rows after hide-empty, so a block left with one row loses its Total", () => {
-    const rows = [
-      row("A", 0, { open: true }),
-      row("a1", 1),
-      row("a2", 1, { cells: [null] }),
-    ];
-    expect(shape(rows, 2, false)).toHaveLength(3);
-    expect(shape(rows, 2, true)).toEqual([["A:label:1x1", "a1:label:1x1"]]);
   });
 
   it("skips the Total of an outer level whose only child is itself a block", () => {
