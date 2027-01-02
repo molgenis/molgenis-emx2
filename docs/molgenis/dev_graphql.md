@@ -1018,10 +1018,12 @@ Each step of a path must be a link, and the last step a column that can be a dim
 | an ontology term | the name of the term | the label of the term, or else its name |
 | a ref | the key of the row | the column `name` of the row, if the table has one, or else the key |
 | an enum or a bool | the value | the value |
-| a bin | its start and its end with a comma between them: `18,65`. An open end is empty: `,18` or `65,` | `18 ≤ x < 65`, `x < 18` or `x ≥ 65` |
+| a bin | its start and its end with a comma between them: `18,65`. An open end is empty: `,18` or `65,` | `18 to 65`, `under 18` or `65 and over` |
 | a year | a bin of one year: `2020-01-01,2021-01-01` | `2020` |
 
 For a datetime, the ends of a bin have a time: `2020-01-01T00:00:00,2021-01-01T00:00:00`.
+
+The label of a bin with dates is `before 2000-01-01`, `2000-01-01 to 2010-01-01` or `from 2010-01-01`. A label writes numbers from 10,000 up with commas. A smaller number has no comma, because it can be a year: `1000 to 10,000`.
 
 For a key with several parts, `name` joins the parts with a comma and a space, in the order of the key columns: `LIFELINES, adults`. To show other columns of a ref, or its key columns one by one, select them through the nested field.
 
@@ -1117,13 +1119,13 @@ A data modeller declares bins on a number, date or period column with the column
 
 ```json
 { "Patients_groupBy": [
-  { "_count": 1, "birthYear": { "name": ",1950", "label": "x < 1950" } },
-  { "_count": 2, "birthYear": { "name": "1950,1970", "label": "1950 ≤ x < 1970" } },
-  { "_count": 1, "birthYear": { "name": "1990,", "label": "x ≥ 1990" } }
+  { "_count": 1, "birthYear": { "name": ",1950", "label": "under 1950" } },
+  { "_count": 2, "birthYear": { "name": "1950,1970", "label": "1950 to 1970" } },
+  { "_count": 1, "birthYear": { "name": "1990,", "label": "1990 and over" } }
 ]}
 ```
 
-A bin includes its start and leaves out its end. `orderby` sorts bins by their start, not by the text of their name. A date or a datetime without `groupBreaks` has a bin for each year.
+A bin includes its start and leaves out its end. So `18 to 65` holds 18, and 65 is in the next bin. `orderby` sorts bins by their start, not by the text of their name. A date or a datetime without `groupBreaks` has a bin for each year.
 
 A query chooses its own bins with `breaks` on `_by`, also on a column without `groupBreaks`:
 
@@ -1137,7 +1139,7 @@ A query chooses its own bins with `breaks` on `_by`, also on a column without `g
 | a date or a datetime | `["2000-01-01", "2010-01-01"]`, or a number of years: `["5 years"]` |
 | a period | `["P0Y", "P18Y", "P65Y"]` |
 
-A period counts in the whole years of its years and months, without its days: `P39Y11M30D` is 39 years. For a period, a label gives the years as numbers: `{ "name": "P18Y,P65Y", "label": "18 ≤ x < 65" }`.
+A period counts in the whole years of its years and months, without its days: `P39Y11M30D` is 39 years. For a period, a label gives the years as numbers: `{ "name": "P18Y,P65Y", "label": "18 to 65" }`.
 
 With a role below **viewer**, each of the `breaks` must be one of the `groupBreaks` of the column. So you can merge the bins of the model, and you cannot split them. The example above needs **viewer**, because 1960 and 1980 are not `groupBreaks` of `birthYear`.
 

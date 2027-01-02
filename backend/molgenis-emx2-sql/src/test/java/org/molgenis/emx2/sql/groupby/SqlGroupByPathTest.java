@@ -395,9 +395,9 @@ class SqlGroupByPathTest {
         s(COUNT),
         by("alive"));
     assertPatients(
-        "{_count:1,by:{name:,18,label:x < 18}},"
-            + "{_count:1,by:{name:18,65,label:18 ≤ x < 65}},"
-            + "{_count:1,by:{name:65,,label:x ≥ 65}},"
+        "{_count:1,by:{name:,18,label:under 18}},"
+            + "{_count:1,by:{name:18,65,label:18 to 65}},"
+            + "{_count:1,by:{name:65,,label:65 and over}},"
             + "{_count:1,by:null}",
         s(COUNT),
         by("age"));
@@ -407,9 +407,9 @@ class SqlGroupByPathTest {
   @CsvSource(
       delimiter = '|',
       value = {
-        "weight | {name:60.5,,label:x ≥ 60.5}",
+        "weight | {name:60.5,,label:60.5 and over}",
         "seen | {name:2019-01-01T00:00:00,2020-01-01T00:00:00,label:2019}",
-        "follow up | {name:,P2Y,label:x < 2}"
+        "follow up | {name:,P2Y,label:under 2}"
       })
   void aBinOfEachType_answersNameAndLabel(String path, String group) {
     String expected = "{_count:1,by:" + group + "},{_count:3,by:null}";
@@ -494,13 +494,14 @@ class SqlGroupByPathTest {
   @CsvSource(
       delimiter = '|',
       value = {
-        "age | 50 | {_count:2,by:{name:,50,label:x < 50}},{_count:1,by:{name:50,,label:x ≥ 50}},{_count:1,by:null}",
-        "samples.volume | 10 | {_count:1,by:{name:,10,label:x < 10}},{_count:1,by:{name:10,,label:x ≥ 10}},{_count:2,by:null}",
-        "weight | 70.5 | {_count:1,by:{name:70.5,,label:x ≥ 70.5}},{_count:3,by:null}",
-        "enrolled | 2019-06-01 | {_count:1,by:{name:,2019-06-01,label:x < 2019-06-01}},{_count:1,by:{name:2019-06-01,,label:x ≥ 2019-06-01}},{_count:2,by:null}",
-        "enrolled | 4 years | {_count:1,by:{name:2016-01-01,2020-01-01,label:2016-01-01 ≤ x < 2020-01-01}},{_count:1,by:{name:2020-01-01,2024-01-01,label:2020-01-01 ≤ x < 2024-01-01}},{_count:2,by:null}",
-        "seen | 2019-05-01T10:00:00 | {_count:1,by:{name:2019-05-01T10:00:00,,label:x ≥ 2019-05-01T10:00:00}},{_count:3,by:null}",
-        "follow up | P1Y | {_count:1,by:{name:P1Y,,label:x ≥ 1}},{_count:3,by:null}"
+        "age | 50 | {_count:2,by:{name:,50,label:under 50}},{_count:1,by:{name:50,,label:50 and over}},{_count:1,by:null}",
+        "age | 1950 | {_count:3,by:{name:,1950,label:under 1950}},{_count:1,by:null}",
+        "samples.volume | 10 | {_count:1,by:{name:,10,label:under 10}},{_count:1,by:{name:10,,label:10 and over}},{_count:2,by:null}",
+        "weight | 70.5 | {_count:1,by:{name:70.5,,label:70.5 and over}},{_count:3,by:null}",
+        "enrolled | 2019-06-01 | {_count:1,by:{name:,2019-06-01,label:before 2019-06-01}},{_count:1,by:{name:2019-06-01,,label:from 2019-06-01}},{_count:2,by:null}",
+        "enrolled | 4 years | {_count:1,by:{name:2016-01-01,2020-01-01,label:2016-01-01 to 2020-01-01}},{_count:1,by:{name:2020-01-01,2024-01-01,label:2020-01-01 to 2024-01-01}},{_count:2,by:null}",
+        "seen | 2019-05-01T10:00:00 | {_count:1,by:{name:2019-05-01T10:00:00,,label:from 2019-05-01T10:00:00}},{_count:3,by:null}",
+        "follow up | P1Y | {_count:1,by:{name:P1Y,,label:1 and over}},{_count:3,by:null}"
       })
   void breaksOfAQuery_replaceTheBinsOfTheModel(String path, String breaks, String expected) {
     assertPatients(expected, s(COUNT), by(path).breaks(breaks));
@@ -509,7 +510,7 @@ class SqlGroupByPathTest {
   @Test
   void breaksOfAQuery_makeBinsThatGroupsCanName() {
     assertPatients(
-        "{_count:2,by:{name:adult,label:adult}},{_count:1,by:{name:,18,label:x < 18}},{_count:1,by:null}",
+        "{_count:2,by:{name:adult,label:adult}},{_count:1,by:{name:,18,label:under 18}},{_count:1,by:null}",
         s(COUNT),
         by("age").breaks("18", "65").groups(group("adult", "18, 65", "65,")));
     assertPatients(
@@ -520,8 +521,8 @@ class SqlGroupByPathTest {
         s(COUNT),
         by("enrolled", "samples.collected").groups(group("early", "2019-01-01,2020-01-01")));
     assertPatients(
-        "{_count:1,by:{name:,18,label:x < 18}},"
-            + "{_count:2,by:{name:18,,label:x ≥ 18}},"
+        "{_count:1,by:{name:,18,label:under 18}},"
+            + "{_count:2,by:{name:18,,label:18 and over}},"
             + "{_count:1,by:null}",
         s(COUNT),
         by("age", "samples.ageAtSampling").breaks("18"));

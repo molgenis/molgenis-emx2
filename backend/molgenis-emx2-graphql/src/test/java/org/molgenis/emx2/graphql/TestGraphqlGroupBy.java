@@ -924,9 +924,9 @@ class TestGraphqlGroupBy {
         execute(dimsGraphql, "{Authors_groupBy{_count weight{name label}}}").get(AUTHORS_GROUP_BY);
     assertEquals(3, weights.size());
     assertEquals(",60.5", weights.at("/0/weight/name").asText());
-    assertEquals("x < 60.5", weights.at("/0/weight/label").asText());
+    assertEquals("under 60.5", weights.at("/0/weight/label").asText());
     assertEquals("60.5,", weights.at("/1/weight/name").asText());
-    assertEquals("x ≥ 60.5", weights.at("/1/weight/label").asText());
+    assertEquals("60.5 and over", weights.at("/1/weight/label").asText());
     assertTrue(isNothing(weights.at("/2/weight")));
   }
 
