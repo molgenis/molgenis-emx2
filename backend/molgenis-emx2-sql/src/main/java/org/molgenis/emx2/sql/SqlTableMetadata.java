@@ -239,7 +239,7 @@ class SqlTableMetadata extends TableMetadata {
     }
     return MetadataUtils.getReferencesToTable(tm.getJooq(), tm.getSchemaName(), tm.getTableName())
         .stream()
-        .filter(ref -> ref.isRef() || ref.isRefArray())
+        .filter(Column::isRefArray)
         .toList();
   }
 

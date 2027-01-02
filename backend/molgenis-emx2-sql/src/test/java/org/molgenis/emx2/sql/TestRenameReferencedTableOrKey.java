@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Column.column;
+import static org.molgenis.emx2.ColumnType.REF;
 import static org.molgenis.emx2.ColumnType.REF_ARRAY;
 import static org.molgenis.emx2.TableMetadata.table;
 
@@ -70,6 +71,31 @@ class TestRenameReferencedTableOrKey {
     schema.migrate(changes);
 
     assertRefArrayWorks("Hospital", "code");
+  }
+
+  @Test
+  void renamingTheReferencedKeyKeepsTheRefWorking() {
+    SchemaMetadata withRef = new SchemaMetadata();
+    withRef.create(
+        table("Visit")
+            .add(column("id").setPkey())
+            .add(column("hospital").setType(REF).setRefTable("Hospital")));
+    schema.migrate(withRef);
+    SchemaMetadata rename = new SchemaMetadata();
+    rename.create(table("Hospital").add(column("code").setOldName("name").setPkey()));
+    schema.migrate(rename);
+
+    Schema current = database.getSchema(SCHEMA_NAME);
+    assertDoesNotThrow(
+        () ->
+            current
+                .getTable("Visit")
+                .insert(new Row().setString("id", "v1").setString("hospital", "h1")));
+    assertForeignKeyRefusal(
+        () ->
+            current
+                .getTable("Visit")
+                .insert(new Row().setString("id", "v2").setString("hospital", "unknown")));
   }
 
   private static TableMetadata patient(String hospitalTable) {
