@@ -207,6 +207,10 @@ export function buildGraphQLFilter(
         break;
       }
 
+      case "in_bin":
+        if (value.length > 0) filterValueObj = { in_bin: value };
+        break;
+
       case "between": {
         const bounds = nonEmptyRanges(value).flatMap(([min, max]) => [
           min ?? null,

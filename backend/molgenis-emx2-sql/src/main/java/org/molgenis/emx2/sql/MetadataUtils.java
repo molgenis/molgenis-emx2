@@ -54,6 +54,8 @@ public final class MetadataUtils {
   private static final Field<String[]> TABLE_SEMANTICS =
       field(name("table_semantics"), VARCHAR.getArrayDataType().nullable(true));
   private static final Field<String> TABLE_TYPE = field(name("table_type"), VARCHAR.nullable(true));
+  private static final Field<String[]> TABLE_INDEXES =
+      field(name("table_indexes"), VARCHAR.nullable(true).getArrayType());
 
   // column
   private static final Field<String> COLUMN_NAME =
@@ -101,6 +103,8 @@ public final class MetadataUtils {
       field(name("defaultValue"), VARCHAR.nullable(true));
   private static final Field<String[]> COLUMN_ALLOWED_VALUES =
       field(name("allowedValues"), VARCHAR.nullable(true).getArrayType());
+  private static final Field<String[]> COLUMN_GROUP_BREAKS =
+      field(name("groupBreaks"), VARCHAR.nullable(true).getArrayType());
 
   // users
   public static final Field<String> USER_NAME = field(name("username"), VARCHAR);
@@ -256,6 +260,7 @@ public final class MetadataUtils {
                         COLUMN_DESCRIPTION,
                         COLUMN_SEMANTICS,
                         COLUMN_ALLOWED_VALUES,
+                        COLUMN_GROUP_BREAKS,
                         COLUMN_VISIBLE,
                         COLUMN_FORM_LABEL,
                         COLUMN_DISPLAY)
@@ -368,6 +373,7 @@ public final class MetadataUtils {
               TABLE_DESCRIPTION,
               TABLE_SEMANTICS,
               TABLE_TYPE,
+              TABLE_INDEXES,
               SETTINGS)
           .values(
               table.getSchema().getName(),
@@ -378,6 +384,7 @@ public final class MetadataUtils {
               table.getDescriptions(),
               table.getSemantics(),
               Objects.toString(table.getTableType(), null),
+              table.getIndexes(),
               table.getSettings())
           .onConflict(TABLE_SCHEMA, TABLE_NAME)
           .doUpdate()
@@ -387,6 +394,7 @@ public final class MetadataUtils {
           .set(TABLE_DESCRIPTION, table.getDescriptions())
           .set(TABLE_SEMANTICS, table.getSemantics())
           .set(TABLE_TYPE, Objects.toString(table.getTableType(), null))
+          .set(TABLE_INDEXES, table.getIndexes())
           .set(SETTINGS, table.getSettings())
           .execute();
     } catch (Exception e) {
@@ -533,6 +541,7 @@ public final class MetadataUtils {
     if (r.get(TABLE_TYPE, String.class) != null) {
       table.setTableType(TableType.valueOf(r.get(TABLE_TYPE, String.class)));
     }
+    table.setIndexes(r.get(TABLE_INDEXES, String[].class));
     return table;
   }
 
@@ -576,6 +585,7 @@ public final class MetadataUtils {
             COLUMN_PROFILES,
             COLUMN_VISIBLE,
             COLUMN_ALLOWED_VALUES,
+            COLUMN_GROUP_BREAKS,
             COLUMN_DISPLAY)
         .values(
             column.getTable().getSchema().getName(),
@@ -603,6 +613,7 @@ public final class MetadataUtils {
             column.getProfiles(),
             column.getVisible(),
             column.getAllowedValues(),
+            column.getGroupBreaks(),
             Objects.toString(column.getDisplay(), null))
         .onConflict(TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME)
         .doUpdate()
@@ -628,6 +639,7 @@ public final class MetadataUtils {
         .set(COLUMN_VISIBLE, column.getVisible())
         .set(COLUMN_DEFAULT, column.getDefaultValue())
         .set(COLUMN_ALLOWED_VALUES, column.getAllowedValues())
+        .set(COLUMN_GROUP_BREAKS, column.getGroupBreaks())
         .set(COLUMN_DISPLAY, Objects.toString(column.getDisplay(), null))
         .execute();
   }
@@ -671,6 +683,7 @@ public final class MetadataUtils {
     c.setVisible(col.get(COLUMN_VISIBLE, String.class));
     c.setDefaultValue(col.get(COLUMN_DEFAULT, String.class));
     c.setAllowedValues(col.get(COLUMN_ALLOWED_VALUES, String[].class));
+    c.setGroupBreaks(col.get(COLUMN_GROUP_BREAKS, String[].class));
     c.setDisplay(
         ColumnDisplay.parse(
             col.get(COLUMN_DISPLAY, String.class), col.get(TABLE_NAME, String.class), c.getName()));

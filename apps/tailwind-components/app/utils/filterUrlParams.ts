@@ -20,6 +20,7 @@ const REF_TYPES = new Set([
 ]);
 
 const MULTI_VALUE_SEPARATOR = "|";
+const BIN_SEPARATOR = ",";
 const RESERVED_PREFIX = "mg_";
 const TABLE_SETTING_PREFIX = "_";
 export const SEARCH_PARAM = `${TABLE_SETTING_PREFIX}search`;
@@ -72,6 +73,7 @@ export function serializeFilterValue(value: IFilterValue): string | null {
       return "null";
 
     case "like":
+    case "in_bin":
       return val.join(MULTI_VALUE_SEPARATOR);
 
     case "equals":
@@ -146,9 +148,16 @@ export function parseFilterValue(
   }
 
   if (RANGE_TYPES.has(columnType)) {
-    const isDateType = columnType.includes("DATE");
+    if (urlValue.includes(BIN_SEPARATOR)) {
+      return {
+        operator: "in_bin",
+        value: urlValue.split(MULTI_VALUE_SEPARATOR),
+      };
+    }
+    const isTextBound =
+      columnType.includes("DATE") || columnType.includes("PERIOD");
     const toBound = (bound: string) =>
-      bound === "" ? null : isDateType ? bound : Number(bound);
+      bound === "" ? null : isTextBound ? bound : Number(bound);
     if (!urlValue.includes("..") && !urlValue.includes(MULTI_VALUE_SEPARATOR)) {
       return { operator: "equals", value: toBound(urlValue) };
     }

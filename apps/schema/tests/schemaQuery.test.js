@@ -49,6 +49,22 @@ test("schema editor query selects the allowed values of a column", () => {
   );
 });
 
+test("schema editor query selects the group breaks of a column", () => {
+  const paths = selectedFieldPaths(utilsSource);
+  assert.ok(
+    paths.includes("_schema.tables.columns.groupBreaks"),
+    `expected _schema.tables.columns.groupBreaks in ${JSON.stringify(paths)}`
+  );
+});
+
+test("schema editor query selects the indexes of a table", () => {
+  const paths = selectedFieldPaths(utilsSource);
+  assert.ok(
+    paths.includes("_schema.tables.indexes"),
+    `expected _schema.tables.indexes in ${JSON.stringify(paths)}`
+  );
+});
+
 test("schema editor query selects the display of a column", () => {
   const paths = selectedFieldPaths(utilsSource);
   assert.ok(

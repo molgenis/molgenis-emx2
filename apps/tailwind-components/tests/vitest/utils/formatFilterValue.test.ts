@@ -59,6 +59,25 @@ describe("formatFilterValue", () => {
     });
   });
 
+  describe("bins", () => {
+    it.each([
+      ["18,65", "18 to 65"],
+      [",18", "under 18"],
+      ["65,", "65 and over"],
+      ["P18Y,P65Y", "18 to 65"],
+      ["1950,1970", "1950 to 1970"],
+      ["9999,10000", "9999 to 10,000"],
+      ["-1234567.12345,", "-1,234,567.12345 and over"],
+      [",2000-01-01", "before 2000-01-01"],
+      ["2000-01-01,2010-01-01", "2000-01-01 to 2010-01-01"],
+      ["2010-01-01T00:00:00,", "from 2010-01-01T00:00:00"],
+    ])("shows %s as %s", (bin, expected) => {
+      expect(
+        formatFilterValue({ operator: "in_bin", value: [bin] }, {})
+      ).toEqual({ displayValue: expected, values: [] });
+    });
+  });
+
   describe("several ranges", () => {
     it("shows a count and lists each range as a - b in the hover", () => {
       const result = formatFilterValue(

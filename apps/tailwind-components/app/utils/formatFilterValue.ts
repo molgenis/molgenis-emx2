@@ -25,6 +25,13 @@ export function formatFilterValue(
       return { displayValue: ranges[0] ?? "", values: [] };
     }
 
+    case "in_bin": {
+      const bins = value.map(formatBin);
+      if (bins.length > 1)
+        return { displayValue: `${bins.length}`, values: bins };
+      return { displayValue: bins[0] ?? "", values: [] };
+    }
+
     case "notNull":
       return { displayValue: "has value", values: [] };
 
@@ -65,6 +72,26 @@ function resolveLabel(
   }
   const strKey = String(value);
   return optionLabels[strKey] ?? strKey;
+}
+
+function formatBin(bin: string): string {
+  const [from = "", to = ""] = bin.split(",");
+  const start = formatBound(from);
+  const end = formatBound(to);
+  if (from && to) return `${start} to ${end}`;
+  if (isDate(from || to)) return from ? `from ${start}` : `before ${end}`;
+  return from ? `${start} and over` : `under ${end}`;
+}
+
+function isDate(bound: string): boolean {
+  return /^\d+-/.test(bound);
+}
+
+/** A number below 10,000 has no separator, because it can be a year. */
+function formatBound(bound: string): string {
+  return bound
+    .replace(/^P(-?\d+)Y$/, "$1")
+    .replace(/^-?\d{5,}/, (whole) => whole.replace(/\B(?=(\d{3})+$)/g, ","));
 }
 
 function formatRange([min, max]: [unknown, unknown]): string {
