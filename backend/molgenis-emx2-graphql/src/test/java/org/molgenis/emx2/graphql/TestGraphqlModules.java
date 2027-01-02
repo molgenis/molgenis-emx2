@@ -2,6 +2,7 @@ package org.molgenis.emx2.graphql;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.ColumnType.INT;
@@ -16,7 +17,10 @@ import java.io.IOException;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.molgenis.emx2.Database;
+import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SchemaMetadata;
 import org.molgenis.emx2.TableMetadata;
@@ -104,6 +108,37 @@ class TestGraphqlModules {
         schema);
     execute("mutation{insert(Created:{id:\"c1\",parts:[\"Part\"],size:\"big\"}){message}}");
     assertEquals("big", execute("{Created{size}}").get("Created").get(0).get("size").asText());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"\"Specimen\",\"Slide\",\"Stain\"", "\"Slide\",\"Stain\",\"Specimen\""})
+  void oneDropMutationDropsARootWithItsSubclassesAndModulesAndTheirRows(String tables)
+      throws IOException {
+    execute(
+        """
+        mutation{change(tables:[
+          {name:"Specimen",columns:[{name:"id",key:1},{name:"stains",columnType:"MODULE_ARRAY"}]},
+          {name:"Slide",inheritNames:["Specimen"]},
+          {name:"Stain",tableType:"MODULE",inheritNames:["Specimen"],columns:[{name:"colour"}]}
+        ]){message}}""");
+    database.clearCache();
+    Schema schema = database.getSchema(SCHEMA_NAME);
+    schema.getTable("Slide").insert(row("id", "x1", "stains", "Stain", "colour", "red"));
+    graphql = new GraphqlExecutor(schema);
+
+    execute("mutation{drop(tables:[" + tables + "]){message}}");
+
+    assertFalse(
+        execute("{_schema{tables{name}}}").toString().contains("Specimen"), "root is dropped");
+  }
+
+  @Test
+  void dropOfAnUnknownTableIsRefused() {
+    MolgenisException refused =
+        assertThrows(
+            MolgenisException.class, () -> execute("mutation{drop(tables:[\"Nope\"]){message}}"));
+
+    assertTrue(refused.getMessage().contains("Nope"), refused.getMessage());
   }
 
   private JsonNode execute(String query) throws IOException {

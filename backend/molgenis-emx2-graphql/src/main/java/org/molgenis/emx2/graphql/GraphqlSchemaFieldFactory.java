@@ -794,11 +794,45 @@ public class GraphqlSchemaFieldFactory {
       Schema schema, DataFetchingEnvironment dataFetchingEnvironment, StringBuilder message) {
     List<String> tables = dataFetchingEnvironment.getArgument(TABLES);
     if (tables != null) {
+      Map<String, List<TableMetadata>> dropTogether = groupWithListedRoot(schema, tables);
       for (String tableName : tables) {
-        schema.dropTable(tableName);
+        if (dropTogether.containsKey(tableName)) {
+          dropInOneMigration(schema, dropTogether.get(tableName));
+        }
         message.append("Dropped table '" + tableName + "'\n");
       }
     }
+  }
+
+  /** A subclass or module that holds rows can only go together with its root table. */
+  private static Map<String, List<TableMetadata>> groupWithListedRoot(
+      Schema schema, List<String> tableNames) {
+    Map<String, List<TableMetadata>> groups = new HashMap<>();
+    for (String tableName : tableNames) {
+      TableMetadata table = schema.getMetadata().getTableMetadata(tableName);
+      if (table == null) {
+        throw new MolgenisException("Cannot drop table '" + tableName + "': table does not exist");
+      }
+      TableMetadata root = table.getRootTable();
+      boolean rootIsListed =
+          root.getSchemaName().equals(table.getSchemaName())
+              && tableNames.contains(root.getTableName());
+      groups
+          .computeIfAbsent(rootIsListed ? root.getTableName() : tableName, k -> new ArrayList<>())
+          .add(table);
+    }
+    return groups;
+  }
+
+  private static void dropInOneMigration(Schema schema, List<TableMetadata> tables) {
+    SchemaMetadata change = new SchemaMetadata();
+    for (TableMetadata table : tables) {
+      TableMetadata dropped = new TableMetadata(table.getTableName());
+      dropped.setInheritNames(table.getInheritNames());
+      dropped.drop();
+      change.create(dropped);
+    }
+    schema.migrate(change);
   }
 
   public GraphQLFieldDefinition.Builder schemaQuery(Schema schema) {
