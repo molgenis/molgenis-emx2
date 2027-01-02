@@ -8,7 +8,7 @@ import {
   loadSamplePaths,
   sampleQuery,
   SAMPLE_ROOTS,
-} from "../../../tailwind-components/app/utils/dashboard/sampleGroupBy";
+} from "../../../tailwind-components/tests/vitest/utils/dashboard/sampleGroupBy";
 import fetchGraphql from "../../../tailwind-components/app/composables/fetchGraphql";
 import type {
   DashboardState,

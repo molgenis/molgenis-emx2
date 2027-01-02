@@ -33,7 +33,6 @@ import type {
 } from "../../utils/dashboard/dimensionNodes";
 import { applyField, type FieldAction } from "../../utils/dashboard/fields";
 import {
-  andFilters,
   buildRootFilter,
   type ResolveDimension,
 } from "../../utils/dashboard/filter";
@@ -50,6 +49,7 @@ import {
 } from "../../utils/dashboard/drag";
 import { layoutSize, snapLayout } from "../../utils/dashboard/resize";
 import Button from "../Button.vue";
+import DashboardConfirm from "./DashboardConfirm.vue";
 import InputListbox from "../input/Listbox.vue";
 import Message from "../Message.vue";
 import Modal from "../Modal.vue";
@@ -100,13 +100,13 @@ const panels = computed({
 });
 const rootField = useTemplateRef<HTMLElement>("rootField");
 const grid = useTemplateRef<HTMLElement>("grid");
-const confirmButton = useTemplateRef<{ $el: HTMLElement }>("confirmButton");
+const confirmButton = useTemplateRef<{ el: HTMLElement }>("confirmButton");
 
 const pathsByRoot = ref<Record<string, IDimensionPath[]>>({});
 const rootErrors = ref<Record<string, string>>({});
 const pendingRoot = ref<string | null>(null);
 const clearing = ref(false);
-const clearConfirm = useTemplateRef<{ $el: HTMLElement }>("clearConfirm");
+const clearConfirm = useTemplateRef<{ el: HTMLElement }>("clearConfirm");
 const clearOpener = useTemplateRef<{ $el: HTMLElement }>("clearOpener");
 const dragging = ref<string | null>(null);
 const queryFor = ref<string | null>(null);
@@ -302,8 +302,8 @@ function setView(panel: IDashboardPanel, view: PanelView) {
     view !== "count" && !isCountView(panel) && panel.kind !== "count"
       ? panel.layout
       : view === "chart" && next.kind === "chart"
-      ? newPanelLayout("chart", resolve(next.dimension))
-      : newPanelLayout(view === "table" ? "pivot" : "count", []);
+      ? newPanelLayout("chart")
+      : newPanelLayout(view === "table" ? "pivot" : "count");
   replace({ ...next, layout });
 }
 
@@ -474,7 +474,7 @@ async function requestRoot(option: { value: string } | null | undefined) {
     return;
   }
   pendingRoot.value = next;
-  focusLater(() => confirmButton.value?.$el);
+  focusLater(() => confirmButton.value?.el);
 }
 
 function confirmRoot() {
@@ -497,7 +497,7 @@ function keepRoot() {
 
 function askClear() {
   clearing.value = true;
-  focusLater(() => clearConfirm.value?.$el);
+  focusLater(() => clearConfirm.value?.el);
 }
 
 function confirmClear() {
@@ -609,7 +609,7 @@ function addField(node: IFieldNode, action: FieldAction) {
   if (!knownPaths.value?.some((entry) => entry.value === value)) {
     addedPaths.value = [...addedPaths.value, node.dimension];
   }
-  const next = applyField(panels.value, node, action, resolve);
+  const next = applyField(panels.value, node, action);
   if (next === panels.value) {
     announcement.value = `${node.dimension.label} cannot be added there`;
     return;
@@ -962,49 +962,29 @@ function hrefOf(panel: CountPanel): string {
       Table {{ root }} does not exist or has no counts. Pick another root table.
     </Message>
 
-    <Modal
+    <DashboardConfirm
       v-if="pendingRoot !== null"
+      ref="confirmButton"
       id="dashboard-root-change"
       title="Change the root table?"
-      size="small"
-      :visible="true"
-      @update:visible="!$event && keepRoot()"
+      :keepLabel="`Keep ${rootLabel}`"
+      confirmLabel="Change root table"
+      @keep="keepRoot"
+      @confirm="confirmRoot"
+      >{{ pendingMessage }}</DashboardConfirm
     >
-      <p class="p-8 text-record-value">{{ pendingMessage }}</p>
-      <template #footer>
-        <div class="py-4 flex justify-end gap-4">
-          <Button type="text" :label="`Keep ${rootLabel}`" @click="keepRoot" />
-          <Button
-            ref="confirmButton"
-            type="primary"
-            label="Change root table"
-            @click="confirmRoot"
-          />
-        </div>
-      </template>
-    </Modal>
 
-    <Modal
+    <DashboardConfirm
       v-if="clearing"
+      ref="clearConfirm"
       id="dashboard-clear"
       title="Clear the dashboard?"
-      size="small"
-      :visible="true"
-      @update:visible="!$event && keepPanels()"
+      keepLabel="Keep panels"
+      confirmLabel="Clear dashboard"
+      @keep="keepPanels"
+      @confirm="confirmClear"
+      >{{ clearMessage }}</DashboardConfirm
     >
-      <p class="p-8 text-record-value">{{ clearMessage }}</p>
-      <template #footer>
-        <div class="py-4 flex justify-end gap-4">
-          <Button type="text" label="Keep panels" @click="keepPanels" />
-          <Button
-            ref="clearConfirm"
-            type="primary"
-            label="Clear dashboard"
-            @click="confirmClear"
-          />
-        </div>
-      </template>
-    </Modal>
 
     <div class="flex flex-col gap-4">
       <div

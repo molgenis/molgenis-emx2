@@ -16,7 +16,7 @@ import {
   loadSamplePaths,
   sampleQuery,
   SAMPLE_ROOTS,
-} from "../../../../app/utils/dashboard/sampleGroupBy";
+} from "../../utils/dashboard/sampleGroupBy";
 import type {
   DashboardState,
   IDashboardPanel,

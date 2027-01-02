@@ -1,8 +1,7 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { IDashboardPanel } from "../../../types/dashboard";
 import type { IFieldNode } from "./dimensionNodes";
-import type { ResolveDimension } from "./filter";
-import { defaultLayout, newPanelLayout } from "./layout";
+import { newPanelLayout } from "./layout";
 import { newPanel } from "./panel";
 
 export type PivotEdge = "rows" | "columns";
@@ -25,25 +24,19 @@ export const fieldTag = (column: IColumn): string =>
 export function applyField(
   panels: IDashboardPanel[],
   node: IFieldNode,
-  action: FieldAction,
-  resolve: ResolveDimension
+  action: FieldAction
 ): IDashboardPanel[] {
   const dimension = { path: node.dimension.path };
   const key = dimension.path.join("/");
   if (action.to === "count" || action.to === "chart") {
     const wanted = action.to === "count" ? "table" : "column";
     if (node.kind !== wanted) return panels;
-    const made = newPanel(
+    const added = newPanel(
       nextPanelId(panels),
       action.to,
       [dimension],
-      defaultLayout(action.to)
+      newPanelLayout(action.to)
     );
-    const layout =
-      made.kind === "chart"
-        ? newPanelLayout("chart", resolve(dimension))
-        : newPanelLayout(action.to, []);
-    const added = { ...made, layout };
     const at = panels.findIndex((panel) => panel.id === action.before);
     return at < 0
       ? [...panels, added]

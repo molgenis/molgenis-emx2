@@ -1,4 +1,5 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
+import { isMultiValuedType } from "../../../../metadata-utils/src/fieldHelpers";
 import { BOOL_LABELS } from "../filterUtils";
 import { hasTermOrder, isBinned, KEY_PREFIX } from "./leaf";
 import type { GroupByValue, IGroupByRow } from "../../../types/dashboard";
@@ -13,17 +14,6 @@ export interface IGroupByGroup {
   count: number;
 }
 
-const LIST_TYPES = new Set<string>([
-  "REF_ARRAY",
-  "REFBACK",
-  "ONTOLOGY_ARRAY",
-  "MULTISELECT",
-  "CHECKBOX",
-  "ENUM_ARRAY",
-  "BOOL_ARRAY",
-  "DATE_ARRAY",
-  "DATETIME_ARRAY",
-]);
 export const NONE_LABEL = "<empty>";
 
 function isGroupByRow(value: GroupByValue | undefined): value is IGroupByRow {
@@ -43,7 +33,7 @@ export function readDimensionValue(
 }
 
 export function isListColumn(column: IColumn): boolean {
-  return LIST_TYPES.has(column.columnType);
+  return isMultiValuedType(column.columnType);
 }
 
 export function classifyPath(columns: IColumn[]): PathKind {

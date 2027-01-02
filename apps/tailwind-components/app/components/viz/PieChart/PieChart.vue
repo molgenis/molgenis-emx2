@@ -5,15 +5,8 @@ import { computed, useTemplateRef, ref, onMounted, watch, nextTick } from "vue";
 import ChartTitle from "../ChartTitle.vue";
 import ChartLegend from "../ChartLegend/ChartLegend.vue";
 
-import { select, selectAll, pie, arc, sort, interpolate } from "d3";
-const d3 = {
-  select,
-  selectAll,
-  pie,
-  arc,
-  sort,
-  interpolate,
-};
+import { select, pie, arc } from "d3";
+const d3 = { select, pie, arc };
 
 import { setChartLegendLayoutCss, defaultColors } from "../../../utils/viz";
 import type { PieCharts, ColorPalette } from "../../../../types/viz";

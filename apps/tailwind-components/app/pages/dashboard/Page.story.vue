@@ -1,14 +1,32 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { onMounted, ref } from "vue";
+import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { DashboardState, IDashboardPanel } from "../../../types/dashboard";
 import Button from "../../components/Button.vue";
 import DashboardPage from "../../components/dashboard/DashboardPage.vue";
+import fetchGraphql from "../../composables/fetchGraphql";
+import fetchMetadata from "../../composables/fetchMetadata";
 import {
-  loadSampleFields,
-  loadSamplePaths,
-  sampleQuery,
-  SAMPLE_ROOTS,
-} from "../../utils/dashboard/sampleGroupBy";
+  loadDimensionPaths,
+  loadFields,
+} from "../../utils/dashboard/dimensionNodes";
+
+const schemaId = "catalogue-demo";
+const rootTables = ref<{ id: string; label: string }[]>([]);
+
+onMounted(async () => {
+  const metadata = await fetchMetadata(schemaId);
+  rootTables.value = metadata.tables
+    .filter((table) => table.tableType === "DATA")
+    .map((table) => ({ id: table.id, label: table.label ?? table.id }));
+});
+
+const query = (text: string, signal: AbortSignal) =>
+  fetchGraphql(schemaId, text, {}, { signal });
+const loadPaths = (rootTableId: string) =>
+  loadDimensionPaths(schemaId, rootTableId);
+const fieldsOf = (rootTableId: string, trail: IColumn[]) =>
+  loadFields(schemaId, rootTableId, trail);
 
 const state = ref<DashboardState>({
   root: null,
@@ -71,8 +89,8 @@ function loadLinked() {
 
 const spec = `
 ## Features
-- The whole dashboard page with no backend. A small in-memory Collections table answers every query, so counts add up and a selection in one panel changes the others.
-- A select at the top picks the root table. Collections and Subpopulations are the two roots. The page holds one root. Changing it while panels exist asks for confirmation on the page, then clears the panels.
+- The whole dashboard page on the catalogue-demo schema. The live backend answers every query, so counts add up and a selection in one panel changes the others.
+- A select at the top picks the root table. Every data table of the schema is a root. The page holds one root. Changing it while panels exist asks for confirmation on the page, then clears the panels.
 - A count tile counts the root, or the distinct rows of a table reached through a link, within the other panels' selections. It makes no selection. Its number links to that table in the table explorer.
 - A panel changes in place. The menu (vertical dots) of a chart starts with Show as table and Show as count, and the menu of a table starts with Show as chart and Show as count. A panel in count view shows one number, the count of root rows that match the other panels' selections, and offers Show as chart and Show as table. Its dimensions and selection stay, and its own selection filters no other panel. A table with more dimensions cannot go back to a chart, and the disabled Show as chart says why. A pivot table has no Total row for a block of one row. A number column with groupBreaks in the model is a field with the tag number. Its groups are bins in value order, such as under 100, 100 to 1,000 and 100,000 and over. Rows with no value show as "<empty>" in italics where the label is its own element. The cross on a row level or on the column header removes that dimension. The menu then holds Hide subtotals or Show subtotals (tables with two or more row levels), Show query and Remove panel.
 - A selection shows as a removable filter in one group. The root and panels are two URL keys.
@@ -95,12 +113,12 @@ const spec = `
 - [ ] Select a slice, then check the other panel and the filter bar
 - [ ] Remove the filter chip, the selection clears
 - [ ] Drag Design onto the chart of Status, its own selection drops
-- [ ] Pick Subpopulations: the page asks first, and Change root table clears the panels
+- [ ] Pick another root table: the page asks first, and Change root table clears the panels
 - [ ] Open the menu of a panel and choose Show query
-- [ ] Add a count tile on Collections and one on Subpopulations, select a slice in a chart, and see both numbers change
+- [ ] Add a count tile on Collections and one on a linked table, select a slice in a chart, and see both numbers change
 - [ ] Load the linked panels: the 2-row chart fills the gap beside the first chart
 - [ ] Drag the corner of a panel to 2 rows and 3 columns, narrow the window, and see it shrink to fit
-- [ ] Open Subpopulations in the fields sidebar and search "countr": the match shows with Subpopulations open
+- [ ] Open a linked table in the fields sidebar and search for one of its fields: the match shows with that table open
 - [ ] Tab into the tree, press Enter on Countries, choose Chart in the Add menu with the keyboard
 - [ ] Drag Status onto the chart of Design: the chart changes to Status
 - [ ] Drag a column onto a pivot row header and onto its column header
@@ -132,10 +150,10 @@ const spec = `
     </div>
     <DashboardPage
       v-model="state"
-      :query="sampleQuery"
-      :rootTables="SAMPLE_ROOTS"
-      :loadPaths="loadSamplePaths"
-      :loadFields="loadSampleFields"
+      :query="query"
+      :rootTables="rootTables"
+      :loadPaths="loadPaths"
+      :loadFields="fieldsOf"
       :tableLink="tableLink"
     />
     <details>

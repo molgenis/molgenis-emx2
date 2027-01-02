@@ -2,7 +2,7 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { IFieldNode } from "../../utils/dashboard/dimensionNodes";
 import { useFieldsTreeState } from "../../composables/useFieldsTreeState";
-import FieldsOpenButton from "../fields/FieldsOpenButton.vue";
+import Button from "../Button.vue";
 import FieldsSideDialog from "../fields/FieldsSideDialog.vue";
 import FieldsTree from "../fields/FieldsTree.vue";
 
@@ -27,8 +27,9 @@ defineEmits<{
 <template>
   <FieldsSideDialog title="Add to dashboard">
     <template #button>
-      <FieldsOpenButton
+      <Button
         type="primary"
+        size="small"
         icon="plus"
         label="Add to dashboard"
         data-fields-open

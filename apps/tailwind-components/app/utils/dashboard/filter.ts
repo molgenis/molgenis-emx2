@@ -1,4 +1,4 @@
-import { isCountView, panelDimensions } from "./panel";
+import { isCountView } from "./panel";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import { isListColumn } from "./dimension";
 import {

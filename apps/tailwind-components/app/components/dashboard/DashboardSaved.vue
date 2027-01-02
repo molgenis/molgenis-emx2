@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, useTemplateRef } from "vue";
 import type { IDashboardDraft } from "../../../types/dashboard";
 import Button from "../Button.vue";
+import DashboardConfirm from "./DashboardConfirm.vue";
 import InputListbox from "../input/Listbox.vue";
 import InputString from "../input/String.vue";
 import InputLabel from "../input/Label.vue";
@@ -40,8 +41,8 @@ const saveButton = useTemplateRef<{ $el: HTMLElement }>("saveButton");
 const saveAsButton = useTemplateRef<{ $el: HTMLElement }>("saveAsButton");
 const renameButton = useTemplateRef<{ $el: HTMLElement }>("renameButton");
 const deleteOpener = useTemplateRef<{ $el: HTMLElement }>("deleteOpener");
-const replaceButton = useTemplateRef<{ $el: HTMLElement }>("replaceButton");
-const deleteButton = useTemplateRef<{ $el: HTMLElement }>("deleteButton");
+const replaceButton = useTemplateRef<{ el: HTMLElement }>("replaceButton");
+const deleteButton = useTemplateRef<{ el: HTMLElement }>("deleteButton");
 
 const busy = ref(false);
 const form = ref<Form | null>(null);
@@ -101,7 +102,7 @@ function pick(option: { value: string | number } | null | undefined) {
     return;
   }
   pendingOpen.value = name;
-  focusLater(() => replaceButton.value?.$el);
+  focusLater(() => replaceButton.value?.el);
 }
 
 function confirmOpen() {
@@ -174,7 +175,7 @@ function cancelForm() {
 function askDelete() {
   form.value = null;
   confirmingDelete.value = true;
-  focusLater(() => deleteButton.value?.$el);
+  focusLater(() => deleteButton.value?.el);
 }
 
 async function confirmDelete() {
@@ -258,53 +259,31 @@ function whenClosed(visible: boolean, close: () => void) {
       }}</Message>
     </div>
 
-    <Modal
+    <DashboardConfirm
       v-if="pendingOpen !== null"
+      ref="replaceButton"
       id="dashboard-replace"
       title="Replace the current panels?"
-      size="small"
-      :visible="true"
-      @update:visible="whenClosed($event, keepPanels)"
+      keepLabel="Keep my panels"
+      confirmLabel="Open dashboard"
+      @keep="keepPanels"
+      @confirm="confirmOpen"
+      >{{ replaceMessage }}</DashboardConfirm
     >
-      <p class="p-8 text-record-value">{{ replaceMessage }}</p>
-      <template #footer>
-        <div class="py-4 flex justify-end gap-4">
-          <Button type="text" label="Keep my panels" @click="keepPanels" />
-          <Button
-            ref="replaceButton"
-            type="primary"
-            label="Open dashboard"
-            @click="confirmOpen"
-          />
-        </div>
-      </template>
-    </Modal>
 
-    <Modal
+    <DashboardConfirm
       v-if="confirmingDelete"
+      ref="deleteButton"
       id="dashboard-delete"
       title="Delete this dashboard?"
-      size="small"
-      :visible="true"
-      @update:visible="whenClosed($event, keepDashboard)"
+      keepLabel="Keep dashboard"
+      confirmLabel="Delete dashboard"
+      :disabled="busy"
+      @keep="keepDashboard"
+      @confirm="confirmDelete"
+      >Delete the dashboard {{ opened }}? Nobody can open it afterwards. The
+      panels on this page stay.</DashboardConfirm
     >
-      <p class="p-8 text-record-value">
-        Delete the dashboard {{ opened }}? Nobody can open it afterwards. The
-        panels on this page stay.
-      </p>
-      <template #footer>
-        <div class="py-4 flex justify-end gap-4">
-          <Button type="text" label="Keep dashboard" @click="keepDashboard" />
-          <Button
-            ref="deleteButton"
-            type="primary"
-            label="Delete dashboard"
-            :disabled="busy"
-            @click="confirmDelete"
-          />
-        </div>
-      </template>
-    </Modal>
 
     <Modal
       v-if="form"

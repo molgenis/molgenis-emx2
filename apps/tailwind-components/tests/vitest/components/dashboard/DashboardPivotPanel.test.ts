@@ -4,7 +4,7 @@ import DashboardPivotPanel from "../../../../app/components/dashboard/DashboardP
 import {
   loadSamplePaths,
   sampleQuery,
-} from "../../../../app/utils/dashboard/sampleGroupBy";
+} from "../../utils/dashboard/sampleGroupBy";
 import type { IDashboardPanel } from "../../../../types/dashboard";
 import { dimension, resolve } from "../../utils/dashboard/fixtures";
 

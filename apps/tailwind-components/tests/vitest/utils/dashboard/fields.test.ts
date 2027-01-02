@@ -43,7 +43,7 @@ const apply = (
   panels: IDashboardPanel[],
   field: IFieldNode,
   action: FieldAction
-) => applyField(panels, field, action, c.resolve);
+) => applyField(panels, field, action);
 
 describe("applyField: the Add menu", () => {
   it("adds a chart, a pivot or a count tile with the next id, the default size and the path", () => {

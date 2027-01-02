@@ -1,7 +1,7 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { IGroupByRow } from "../../../types/dashboard";
 import { isReal, sum, type IAxisGroup, type IRealGroup } from "./axis";
-import { groupId, readDimensionValue } from "./dimension";
+import { groupId } from "./dimension";
 import {
   andFilters,
   groupFilter,

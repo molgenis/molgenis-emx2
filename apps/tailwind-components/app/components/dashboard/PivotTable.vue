@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useResizeObserver } from "@vueuse/core";
-import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import {
   layoutRows,
   type IPivotColumn,
@@ -45,17 +45,12 @@ const emit = defineEmits<{
   removeColumn: [];
 }>();
 
-const root = useTemplateRef<HTMLElement>("root");
 const EMPTY = "–";
 // 7.6px padding around one 16.8px line keeps a one-line label 2rem high, as a tiny Button.
 const LABEL_BOX = "min-h-8 py-[7.6px]";
 const LABEL = `block px-2 text-heading-sm ${LABEL_BOX}`;
 const LABEL_BUTTON = `!h-auto text-left ${LABEL_BOX}`;
 const EMPTY_LABEL = "italic text-input-description";
-
-const visibleColumns = computed(() =>
-  props.columns.map((column, index) => ({ column, index }))
-);
 
 const lines = computed(() =>
   layoutRows(props.rows, props.levels.length, !!props.hideSubtotals)
@@ -76,7 +71,7 @@ function measure() {
 }
 
 useResizeObserver(scroller, measure);
-watch([lines, visibleColumns], () => nextTick(measure));
+watch([lines, () => props.columns], () => nextTick(measure));
 
 const fadeEdges = computed(
   () =>
@@ -96,7 +91,7 @@ const fade = computed(() => {
 </script>
 
 <template>
-  <div ref="root" class="text-record-value text-heading-sm">
+  <div class="text-record-value text-heading-sm">
     <div
       ref="scroller"
       class="overflow-x-auto"
@@ -117,8 +112,8 @@ const fade = computed(() => {
           <tr>
             <td :colspan="levels.length" class="border border-theme"></td>
             <th
-              v-if="visibleColumns.length > 0"
-              :colspan="visibleColumns.length"
+              v-if="columns.length > 0"
+              :colspan="columns.length"
               :aria-labelledby="
                 columnLabel !== null ? `${id}-column-name` : undefined
               "
@@ -167,7 +162,7 @@ const fade = computed(() => {
               </div>
             </th>
             <th
-              v-for="{ column } in visibleColumns"
+              v-for="column in columns"
               :key="column.key"
               scope="col"
               data-drop-edge="columns"
@@ -299,7 +294,7 @@ const fade = computed(() => {
               </th>
             </template>
             <td
-              v-for="{ index } in visibleColumns"
+              v-for="(_column, index) in columns"
               :key="index"
               class="p-2 border border-theme align-top whitespace-nowrap"
             >
@@ -327,7 +322,7 @@ const fade = computed(() => {
               >
             </th>
             <td
-              v-for="{ index } in visibleColumns"
+              v-for="(_column, index) in columns"
               :key="index"
               class="p-2 border border-theme align-top whitespace-nowrap"
             >

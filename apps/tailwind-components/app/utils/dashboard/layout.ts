@@ -1,5 +1,3 @@
-import type { IColumn } from "../../../../metadata-utils/src/types";
-import { chooseChart } from "./dimension";
 import type {
   IDashboardLayout,
   IDashboardPanel,
@@ -17,18 +15,12 @@ export const defaultLayout = (
   ...DEFAULT_LAYOUT[kind],
 });
 
-const PIE: IDashboardLayout = { height: 2, width: 1 };
-const BARS: IDashboardLayout = { height: 2, width: 1 };
-const TABLE: IDashboardLayout = { height: 2, width: 1 };
+const NEW_PANEL: IDashboardLayout = { height: 2, width: 1 };
 
 export const newPanelLayout = (
-  kind: IDashboardPanel["kind"],
-  columns: IColumn[]
-): IDashboardLayout => {
-  if (kind === "pivot") return { ...TABLE };
-  if (kind === "count") return defaultLayout("count");
-  return { ...(chooseChart(columns) === "pie" ? PIE : BARS) };
-};
+  kind: IDashboardPanel["kind"]
+): IDashboardLayout =>
+  kind === "count" ? defaultLayout("count") : { ...NEW_PANEL };
 
 export const isLayout = (value: unknown): value is IDashboardLayout =>
   typeof value === "object" &&

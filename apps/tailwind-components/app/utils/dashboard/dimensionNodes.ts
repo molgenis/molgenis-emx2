@@ -1,7 +1,7 @@
 import type { ColumnType, IColumn } from "../../../../metadata-utils/src/types";
 import fetchGraphql from "../../composables/fetchGraphql";
 import fetchTableMetadata from "../../composables/fetchTableMetadata";
-import { isExcludedColumn } from "../filterUtils";
+import { isExcludedColumn, REF_EXPANDABLE_TYPES } from "../filterUtils";
 import { isBinnable, leafKind, type IGroupByColumn } from "./leaf";
 
 export interface IDimensionPath {
@@ -23,13 +23,6 @@ interface IIntrospection {
 }
 
 const MAX_TABLES = 3;
-const REF_TYPES = new Set<ColumnType>([
-  "REF",
-  "REF_ARRAY",
-  "REFBACK",
-  "SELECT",
-  "MULTISELECT",
-]);
 const KEYED_TYPES = new Set<ColumnType>(["RADIO", "CHECKBOX"]);
 const STRING_KEY_TYPES = new Set<ColumnType>([
   "STRING",
@@ -170,7 +163,7 @@ export async function loadFields(
         dimension: toDimensionPath(trail, await withKeys(leaf, exposed)),
       });
     } else if (
-      REF_TYPES.has(column.columnType) &&
+      REF_EXPANDABLE_TYPES.has(column.columnType) &&
       column.refSchemaId &&
       column.refTableId &&
       groupByTypes[fieldType] &&

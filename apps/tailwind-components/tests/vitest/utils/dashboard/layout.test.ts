@@ -131,7 +131,7 @@ describe("movePanel", () => {
 
 describe("newPanelLayout", () => {
   it("starts a new table as square as a new chart, and a count tile at one cell", () => {
-    expect(newPanelLayout("pivot", [])).toEqual({ height: 2, width: 1 });
-    expect(newPanelLayout("count", [])).toEqual({ height: 1, width: 1 });
+    expect(newPanelLayout("pivot")).toEqual({ height: 2, width: 1 });
+    expect(newPanelLayout("count")).toEqual({ height: 1, width: 1 });
   });
 });

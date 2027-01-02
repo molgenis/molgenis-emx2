@@ -17,16 +17,13 @@ export const isCountView = (panel: IDashboardPanel): boolean =>
 
 export function newPanel(
   id: string,
-  kind: IDashboardPanel["kind"],
+  kind: "chart" | "count",
   dimensions: IDashboardDimension[],
   layout: IDashboardLayout
 ): IDashboardPanel {
-  const [first, second] = dimensions;
+  const [first] = dimensions;
   if (!first) throw new Error("A panel needs a dimension");
   if (kind === "count") return { id, layout, kind, path: first.path };
-  if (kind === "pivot") {
-    return newPivot(id, [first], second, layout);
-  }
   return {
     id,
     layout,
@@ -34,24 +31,6 @@ export function newPanel(
     dimension: first,
     view: "chart",
     selected: [],
-  };
-}
-
-export function newPivot(
-  id: string,
-  rows: IDashboardDimension[],
-  columns: IDashboardDimension | undefined,
-  layout: IDashboardLayout
-): IDashboardPanel {
-  const [first, ...rest] = rows;
-  if (!first) throw new Error("A pivot table needs a row dimension");
-  return {
-    id,
-    layout,
-    kind: "pivot",
-    rows: [first, ...rest],
-    ...(columns ? { columns } : {}),
-    selected: { rows: [], columns: [] },
   };
 }
 

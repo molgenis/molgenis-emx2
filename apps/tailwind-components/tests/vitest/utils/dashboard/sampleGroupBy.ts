@@ -5,12 +5,15 @@ import {
   type FieldNode,
   type SelectionSetNode,
 } from "graphql";
-import type { ColumnType, IColumn } from "../../../../metadata-utils/src/types";
+import type {
+  ColumnType,
+  IColumn,
+} from "../../../../../metadata-utils/src/types";
 import {
   toDimensionPath,
   type IDimensionPath,
   type IFieldNode,
-} from "./dimensionNodes";
+} from "../../../../app/utils/dashboard/dimensionNodes";
 
 type Term = string | null;
 type Value = Term | Value[] | IRow;

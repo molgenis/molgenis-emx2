@@ -1,10 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
-import type {
-  IDashboardDimension,
-  IDashboardPanel,
-} from "../../../types/dashboard";
+import type { IDashboardPanel } from "../../../types/dashboard";
 import {
   useDashboardLoad,
   watchDashboardLoad,
