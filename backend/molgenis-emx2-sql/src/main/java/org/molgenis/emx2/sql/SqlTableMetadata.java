@@ -2,6 +2,8 @@ package org.molgenis.emx2.sql;
 
 import static org.jooq.impl.DSL.*;
 import static org.molgenis.emx2.Constants.MG_TABLECLASS;
+import static org.molgenis.emx2.sql.MetadataUtils.TABLE_NAME;
+import static org.molgenis.emx2.sql.MetadataUtils.TABLE_SCHEMA;
 import static org.molgenis.emx2.sql.MetadataUtils.deleteColumn;
 import static org.molgenis.emx2.sql.MetadataUtils.saveColumnMetadata;
 import static org.molgenis.emx2.sql.SqlColumnExecutor.*;
@@ -14,6 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Stream;
 import org.jooq.DSLContext;
+import org.jooq.Record;
 import org.molgenis.emx2.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -241,10 +244,18 @@ class SqlTableMetadata extends TableMetadata {
     if (!renamesSinglePrimaryKey) {
       return List.of();
     }
-    return MetadataUtils.getReferencesToTable(tm.getJooq(), tm.getSchemaName(), tm.getTableName())
-        .stream()
-        .filter(Column::isRefArray)
-        .toList();
+    List<Column> refs =
+        new ArrayList<>(
+            MetadataUtils.getReferencesToTable(
+                tm.getJooq(), tm.getSchemaName(), tm.getTableName()));
+    for (Record subclass : getInheritingTables(tm.getJooq(), tm)) {
+      refs.addAll(
+          MetadataUtils.getReferencesToTable(
+              tm.getJooq(),
+              subclass.get(TABLE_SCHEMA, String.class),
+              subclass.get(TABLE_NAME, String.class)));
+    }
+    return refs.stream().filter(Column::isRefArray).toList();
   }
 
   @Override

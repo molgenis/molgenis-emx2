@@ -92,28 +92,7 @@ public final class SqlColumnExecutor {
 
       // also apply to subclasses if pkey (using sql otherwise too expensive)
       if (newColumn.isPrimaryKey() && newColumn.getTable().getColumn(MG_TABLECLASS) != null) {
-        TableMetadata rootTable = newColumn.getTable();
-        // retrieve using recursive common table expression (CTE):
-        // https://www.postgresql.org/docs/current/queries-with.html#QUERIES-WITH-RECURSIVE
-        List<Record> tableList =
-            jooq
-                .fetch(
-                    """
-                      WITH RECURSIVE RecursiveCTE AS (
-                          SELECT table_schema,table_name,table_inherits
-                          FROM "MOLGENIS"."table_metadata"
-                          WHERE table_schema={0} AND table_name={1}
-                          UNION ALL
-                          SELECT t.table_schema,t.table_name,t.table_inherits
-                          FROM "MOLGENIS"."table_metadata" t
-                                   JOIN RecursiveCTE r ON r.table_schema = COALESCE(t.import_schema,t.table_schema) AND t.table_inherits = r.table_name
-                      )
-                      SELECT *
-                      FROM RecursiveCTE WHERE table_inherits IS NOT NULL;
-                    """,
-                    rootTable.getSchemaName(), rootTable.getTableName())
-                .stream()
-                .toList();
+        List<Record> tableList = getInheritingTables(jooq, newColumn.getTable());
         for (Record subclassRecord : tableList) {
           jooq.execute(
               "ALTER TABLE {0} RENAME COLUMN {1} TO {2}",
@@ -597,5 +576,29 @@ public final class SqlColumnExecutor {
           .dropDefault()
           .execute();
     }
+  }
+
+  /** Tables that inherit from the given table, at any depth and also across import_schema. */
+  static List<Record> getInheritingTables(DSLContext jooq, TableMetadata rootTable) {
+    // retrieve using recursive common table expression (CTE):
+    // https://www.postgresql.org/docs/current/queries-with.html#QUERIES-WITH-RECURSIVE
+    return jooq
+        .fetch(
+            """
+              WITH RECURSIVE RecursiveCTE AS (
+                  SELECT table_schema,table_name,table_inherits
+                  FROM "MOLGENIS"."table_metadata"
+                  WHERE table_schema={0} AND table_name={1}
+                  UNION ALL
+                  SELECT t.table_schema,t.table_name,t.table_inherits
+                  FROM "MOLGENIS"."table_metadata" t
+                           JOIN RecursiveCTE r ON r.table_schema = COALESCE(t.import_schema,t.table_schema) AND t.table_inherits = r.table_name
+              )
+              SELECT *
+              FROM RecursiveCTE WHERE table_inherits IS NOT NULL;
+            """,
+            rootTable.getSchemaName(), rootTable.getTableName())
+        .stream()
+        .toList();
   }
 }

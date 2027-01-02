@@ -98,6 +98,35 @@ class TestRenameReferencedTableOrKey {
                 .insert(new Row().setString("id", "v2").setString("hospital", "unknown")));
   }
 
+  @Test
+  void renamingTheKeyOfARootTableKeepsRefArraysToItsSubclassWorking() {
+    Schema inherited = database.dropCreateSchema(SCHEMA_NAME + "_subclass");
+    SchemaMetadata initial = new SchemaMetadata();
+    initial.create(table("Organisation").add(column("name").setPkey()));
+    initial.create(table("Hospital").setInheritName("Organisation"));
+    initial.create(patient("Hospital"));
+    inherited.migrate(initial);
+    inherited.getTable("Hospital").insert(new Row().setString("name", "h1"));
+
+    SchemaMetadata rename = new SchemaMetadata();
+    rename.create(table("Organisation").add(column("code").setOldName("name").setPkey()));
+    inherited.migrate(rename);
+
+    Schema current = database.getSchema(SCHEMA_NAME + "_subclass");
+    assertDoesNotThrow(
+        () ->
+            current
+                .getTable("Patient")
+                .insert(new Row().setString("id", "p1").setStringArray("hospitals", "h1")));
+    assertForeignKeyRefusal(
+        () ->
+            current
+                .getTable("Patient")
+                .insert(new Row().setString("id", "p2").setStringArray("hospitals", "unknown")));
+    assertForeignKeyRefusal(
+        () -> current.getTable("Hospital").delete(new Row().setString("code", "h1")));
+  }
+
   private static TableMetadata patient(String hospitalTable) {
     return table("Patient")
         .add(column("id").setPkey())
