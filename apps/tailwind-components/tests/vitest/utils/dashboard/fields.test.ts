@@ -81,17 +81,25 @@ describe("applyField: the Add menu", () => {
 });
 
 describe("applyField: a drop on a panel", () => {
-  it("replaces the dimension of a chart and clears its selection", () => {
-    const [next] = apply([chart], node("column", "design"), {
-      to: "replace",
-      panelId: "p1",
+  it("inserts a new chart at the place of the panel dropped on, and moves that panel and the ones after it on", () => {
+    const next = apply([chart, pivot], node("column", "design"), {
+      to: "chart",
+      before: "p1",
     });
-    expect(next).toMatchObject({
-      id: "p1",
+    expect(next.map((panel) => panel.id)).toEqual(["p3", "p1", "p2"]);
+    expect(next[0]).toMatchObject({
+      kind: "chart",
       dimension: { path: ["design"] },
-      selected: [],
-      layout,
     });
+  });
+
+  it("inserts a count tile for a table field the same way", () => {
+    const next = apply([chart, pivot], node("table", "subpopulations"), {
+      to: "count",
+      before: "p2",
+    });
+    expect(next.map((panel) => panel.id)).toEqual(["p1", "p3", "p2"]);
+    expect(next[1]).toMatchObject({ kind: "count" });
   });
 
   it("adds a row level to a pivot and keeps its selections", () => {
@@ -151,11 +159,6 @@ describe("applyField: a drop on a panel", () => {
       to: "level",
       panelId: "p1",
       edge: "rows",
-    });
-    drop([pivot], node("column", "design"), { to: "replace", panelId: "p2" });
-    drop([chart], node("table", "subpopulations"), {
-      to: "replace",
-      panelId: "p1",
     });
   });
 });

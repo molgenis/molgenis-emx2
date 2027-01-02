@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { ref, computed, useTemplateRef, onMounted, watch } from "vue";
-import { useEventListener } from "@vueuse/core";
+import { useEventListener, useResizeObserver } from "@vueuse/core";
 import type { Selection } from "d3";
 
 import {
@@ -47,12 +47,14 @@ import type {
 } from "../../../../types/viz";
 
 import { vizDelay, vizDurations } from "../../../utils/cms/constants.ts";
+import { snapToRows, stickyBaseline } from "../../../utils/dashboard/barScroll";
 
 interface IColumnChart extends IStatisticalCharts {
   horizontal?: boolean;
   fullLabels?: boolean;
   moreLabel?: string;
   inertIds?: string[];
+  stickyAxis?: boolean;
 }
 
 const props = withDefaults(defineProps<IColumnChart>(), {
@@ -485,6 +487,78 @@ function renderChart() {
 
   renderChartAxes();
   renderColumns();
+  stickAxis();
+}
+
+const scroller = computed(() =>
+  props.stickyAxis
+    ? container.value?.closest<HTMLElement>("[data-chart-scroll]") ?? null
+    : null
+);
+
+function stickAxis() {
+  const box = scroller.value;
+  const svgElement = container.value?.querySelector("svg");
+  const axis = svgElement?.querySelector<SVGGElement>("g.y-axis");
+  if (!box || !svgElement || !axis || !isHorizontal.value) return;
+  const drawn = svgElement.getBoundingClientRect();
+  const scale = drawn.height / props.chartHeight;
+  const top = drawn.top - box.getBoundingClientRect().top + box.scrollTop;
+  const y = stickyBaseline({
+    scrollTop: box.scrollTop - top,
+    viewport: box.clientHeight,
+    scale,
+    topMargin: props.topMargin,
+    bottomMargin: internalBottomMargin.value,
+    baseline: height.value,
+  });
+  const stuck = y < height.value - 0.5;
+  axis.style.transform = stuck ? `translate(0px, ${y}px)` : "";
+  let backdrop = axis.querySelector<SVGRectElement>("rect.axis-backdrop");
+  if (!backdrop) {
+    backdrop = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    backdrop.setAttribute("class", "axis-backdrop");
+    backdrop.style.fill = "var(--background-color-content)";
+    axis.prepend(backdrop);
+  }
+  backdrop.setAttribute("x", String(-internalLeftMargin.value));
+  backdrop.setAttribute("y", "-1");
+  backdrop.setAttribute("width", String(svgElement.viewBox.baseVal.width));
+  backdrop.setAttribute("height", String(internalBottomMargin.value + 1));
+  backdrop.style.display = stuck ? "" : "none";
+  clipAbove(svgElement, stuck ? snapToRows(y, rowEnds()) : null);
+}
+
+function rowEnds(): number[] {
+  const scale = xScale.value;
+  const room = (scale.step() - scale.bandwidth()) / 2;
+  return scale
+    .domain()
+    .map((key: string) => (scale(key) ?? 0) + scale.bandwidth() + room);
+}
+
+function clipAbove(svgElement: SVGSVGElement, line: number | null) {
+  const clipId = `${props.id}-axis-clip`;
+  let rect = svgElement.querySelector<SVGRectElement>(`#${clipId} rect`);
+  if (!rect) {
+    const clip = document.createElementNS(
+      "http://www.w3.org/2000/svg",
+      "clipPath"
+    );
+    clip.id = clipId;
+    rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    rect.setAttribute("x", "-10000");
+    rect.setAttribute("y", "-10000");
+    rect.setAttribute("width", "20000");
+    clip.append(rect);
+    svgElement.prepend(clip);
+  }
+  rect.setAttribute("height", String(10000 + (line ?? 0)));
+  for (const part of ["g.columns", "g.x-axis"]) {
+    const group = svgElement.querySelector<SVGGElement>(`g.chart-area ${part}`);
+    if (line === null) group?.removeAttribute("clip-path");
+    else group?.setAttribute("clip-path", `url(#${clipId})`);
+  }
 }
 
 function onLegendMouseOver(event: string) {
@@ -537,6 +611,10 @@ function onLegendMouseOut() {
 onMounted(() => {
   renderChart();
   useEventListener("resize", renderChart);
+  if (scroller.value) {
+    useEventListener(scroller.value, "scroll", stickAxis);
+    useResizeObserver(scroller.value, stickAxis);
+  }
 });
 
 watch(

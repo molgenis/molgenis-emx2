@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   defaultLayout,
   movePanel,
+  newPanelLayout,
   parseLayout,
 } from "../../../../app/utils/dashboard/layout";
 import { parsePanels } from "../../../../app/utils/dashboard/panel";
@@ -125,5 +126,12 @@ describe("movePanel", () => {
     expect(movePanel(list, "x", 0)).toEqual(list);
     expect(movePanel(list, "a", 3)).toEqual(list);
     expect(movePanel(list, "a", -1)).toEqual(list);
+  });
+});
+
+describe("newPanelLayout", () => {
+  it("starts a new table as square as a new chart, and a count tile at one cell", () => {
+    expect(newPanelLayout("pivot", [])).toEqual({ height: 2, width: 1 });
+    expect(newPanelLayout("count", [])).toEqual({ height: 1, width: 1 });
   });
 });

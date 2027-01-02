@@ -19,7 +19,7 @@ export const defaultLayout = (
 
 const PIE: IDashboardLayout = { height: 2, width: 1 };
 const BARS: IDashboardLayout = { height: 2, width: 1 };
-const TABLE: IDashboardLayout = { height: 2, width: 2 };
+const TABLE: IDashboardLayout = { height: 2, width: 1 };
 
 export const newPanelLayout = (
   kind: IDashboardPanel["kind"],

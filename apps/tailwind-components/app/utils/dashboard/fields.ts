@@ -8,9 +8,8 @@ import { newPanel } from "./panel";
 export type PivotEdge = "rows" | "columns";
 
 export type FieldAction =
-  | { to: "chart" }
-  | { to: "count" }
-  | { to: "replace"; panelId: string }
+  | { to: "chart"; before?: string }
+  | { to: "count"; before?: string }
   | { to: "level"; panelId: string; edge: PivotEdge };
 
 export const MAX_ROW_LEVELS = 3;
@@ -44,17 +43,16 @@ export function applyField(
       made.kind === "chart"
         ? newPanelLayout("chart", resolve(dimension))
         : newPanelLayout(action.to, []);
-    return [...panels, { ...made, layout }];
+    const added = { ...made, layout };
+    const at = panels.findIndex((panel) => panel.id === action.before);
+    return at < 0
+      ? [...panels, added]
+      : [...panels.slice(0, at), added, ...panels.slice(at)];
   }
   if (node.kind !== "column") return panels;
   const target = panels.find((panel) => panel.id === action.panelId);
   const change = (next: IDashboardPanel) =>
     panels.map((panel) => (panel.id === next.id ? next : panel));
-  if (action.to === "replace") {
-    return target?.kind === "chart"
-      ? change({ ...target, dimension, selected: [] })
-      : panels;
-  }
   if (target?.kind !== "pivot") return panels;
   const held = [...target.rows, ...(target.columns ? [target.columns] : [])];
   if (held.some((entry) => entry.path.join("/") === key)) return panels;

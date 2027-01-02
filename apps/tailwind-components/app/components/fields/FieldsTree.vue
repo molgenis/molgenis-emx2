@@ -340,9 +340,22 @@ function onTreeKey(event: KeyboardEvent, row: INodeRow) {
   event.preventDefault();
 }
 
+function hideDragImage(event: DragEvent) {
+  if (!event.dataTransfer?.setDragImage) return;
+  const blank = document.createElement("span");
+  blank.style.position = "fixed";
+  blank.style.top = "-1000px";
+  blank.style.width = "1px";
+  blank.style.height = "1px";
+  document.body.append(blank);
+  event.dataTransfer.setDragImage(blank, 0, 0);
+  requestAnimationFrame(() => blank.remove());
+}
+
 function startDrag(event: DragEvent, node: IFieldNode) {
   event.dataTransfer?.setData("text/plain", node.dimension.label);
   if (event.dataTransfer) event.dataTransfer.effectAllowed = "copy";
+  hideDragImage(event);
   emit("dragStart", node);
 }
 </script>

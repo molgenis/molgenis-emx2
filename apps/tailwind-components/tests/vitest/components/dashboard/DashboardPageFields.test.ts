@@ -142,7 +142,7 @@ describe("DashboardPage fields sidebar", () => {
     });
   });
 
-  it("replaces the dimension of a chart dropped on, and clears its selection", async () => {
+  it("inserts a new chart at the place of the chart dropped on, and leaves that chart and the ones after it", async () => {
     const wrapper = mountPage([chart]);
     await settle();
     await drag(
@@ -150,7 +150,8 @@ describe("DashboardPage fields sidebar", () => {
       within(wrapper, '[data-panel-id="p1"]')
     );
     expect(panelsOf(wrapper)).toMatchObject([
-      { id: "p1", dimension: { path: ["status"] }, selected: [] },
+      { id: "p2", kind: "chart", dimension: { path: ["status"] } },
+      { id: "p1" },
     ]);
   });
 
@@ -169,12 +170,12 @@ describe("DashboardPage fields sidebar", () => {
     });
   });
 
-  it("refuses a table dropped on a chart, and takes a drop with no field in hand for nothing", async () => {
-    const wrapper = mountPage([chart]);
+  it("refuses a table dropped on a table, and takes a drop with no field in hand for nothing", async () => {
+    const wrapper = mountPage([pivot]);
     await settle();
     await drag(
       rowOf(wrapper, "Subpopulations").element,
-      within(wrapper, '[data-panel-id="p1"]')
+      within(wrapper, '[data-panel-id="p2"]')
     );
     expect(wrapper.emitted("update:modelValue")).toBeUndefined();
     expect(

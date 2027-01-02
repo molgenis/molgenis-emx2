@@ -576,6 +576,30 @@ describe("DashboardFieldsSidebar", () => {
     expect(popperShown()).toBe(false);
   });
 
+  it("hides the native drag image, since the page draws its own chip, and only the rows are draggable", async () => {
+    const { wrapper } = await mountOpen();
+    await settle();
+    const setDragImage = vi.fn();
+    await rowOf(wrapper, "Subpopulations").trigger("dragstart", {
+      dataTransfer: {
+        setData: vi.fn(),
+        setDragImage,
+        effectAllowed: "none",
+      },
+    });
+    expect(setDragImage).toHaveBeenCalledTimes(1);
+    const [chip] = setDragImage.mock.calls[0]!;
+    expect((chip as HTMLElement).textContent).toBe("");
+    expect(document.body.contains(chip as HTMLElement)).toBe(true);
+    const draggable = [...document.querySelectorAll("[draggable=true]")];
+    expect(draggable.length).toBeGreaterThan(0);
+    expect(
+      draggable.every((el) => el.getAttribute("role") === "treeitem")
+    ).toBe(true);
+    await afterFrame();
+    expect(document.body.contains(chip as HTMLElement)).toBe(false);
+  });
+
   it("closes the dialogue after Add, so the new panel is in view", async () => {
     const { wrapper, host } = await mountOpen();
     await settle();

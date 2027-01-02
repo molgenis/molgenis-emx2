@@ -306,7 +306,9 @@ function setView(panel: IDashboardPanel, view: PanelView) {
   const next = viewed(panel, view);
   if (!next) return;
   const layout =
-    view === "chart" && next.kind === "chart"
+    view !== "count" && !isCountView(panel) && panel.kind !== "count"
+      ? panel.layout
+      : view === "chart" && next.kind === "chart"
       ? newPanelLayout("chart", resolve(next.dimension))
       : newPanelLayout(view === "table" ? "pivot" : "count", []);
   replace({ ...next, layout });
@@ -599,7 +601,7 @@ watch([panels, rootPaths, root], resolveMissing, { immediate: true });
 const dragField = ref<IFieldNode | null>(null);
 type Hover = FieldAction | { to: "blocked"; panelId: string };
 const dropAction = ref<Hover | null>(null);
-const pointer = ref({ x: 0, y: 0 });
+const pointer = ref<{ x: number; y: number } | null>(null);
 const motion = usePreferredReducedMotion();
 const announcement = ref("");
 
@@ -610,8 +612,6 @@ function describeAdded(node: IFieldNode, action: FieldAction): string {
       return `Added a chart of ${label}`;
     case "count":
       return `Added a count tile of ${label}`;
-    case "replace":
-      return `Changed the chart to ${label}`;
     case "level":
       return `Added ${label} to the pivot table`;
   }
@@ -628,9 +628,11 @@ function addField(node: IFieldNode, action: FieldAction) {
     return;
   }
   const grown = next.length > panels.value.length;
+  const known = new Set(panels.value.map((panel) => panel.id));
+  const added = next.find((panel) => !known.has(panel.id));
   panels.value = next;
   announcement.value = describeAdded(node, action);
-  if (grown) nextTick(() => reveal(next[next.length - 1]!.id));
+  if (grown && added) nextTick(() => reveal(added.id));
 }
 
 function reveal(id: string, tries = 40) {
@@ -661,17 +663,15 @@ function actionFor(
   panel: IDashboardPanel | null,
   edge: string | undefined
 ): Hover {
-  const onPage: FieldAction = { to: node.kind === "table" ? "count" : "chart" };
-  if (!panel) return onPage;
+  const to = node.kind === "table" ? "count" : "chart";
+  if (!panel) return { to };
+  const inPlace = panel.kind === "pivot" && panel.view !== "count";
+  if (!inPlace) return { to, before: panel.id };
   if (node.kind !== "column") return { to: "blocked", panelId: panel.id };
-  if (panel.kind === "chart") return { to: "replace", panelId: panel.id };
-  if (panel.kind === "pivot" && panel.rows.length === 0) {
+  if (panel.rows.length === 0 || edge === "rows") {
     return { to: "level", panelId: panel.id, edge: "rows" };
   }
-  if (panel.kind === "pivot" && (edge === "rows" || edge === "columns")) {
-    return { to: "level", panelId: panel.id, edge };
-  }
-  return onPage;
+  return { to: "level", panelId: panel.id, edge: "columns" };
 }
 
 function actionAt(element: Element | null): Hover | null {
@@ -685,14 +685,21 @@ function actionAt(element: Element | null): Hover | null {
   );
 }
 
+function insertsPossible(panel: IDashboardPanel): boolean {
+  const node = dragField.value;
+  return !!node && "before" in actionFor(node, panel, "rows");
+}
+
 function canDropOn(panel: IDashboardPanel): boolean {
   const node = dragField.value;
   if (!node) return false;
-  const { to } = actionFor(node, panel, "rows");
-  return to === "replace" || to === "level";
+  const action = actionFor(node, panel, "rows");
+  return action.to === "level" || "before" in action;
 }
 
 function endDrag() {
+  overRoom.value = false;
+  pointer.value = null;
   dragField.value = null;
   dropAction.value = null;
 }
@@ -701,8 +708,13 @@ useEventListener(document, "pointermove", () => {
   if (dragField.value) endDrag();
 });
 
+const overRoom = ref(false);
+
 function onDragOver(event: DragEvent) {
   const action = actionAt(event.target as Element | null);
+  overRoom.value = !!(event.target as Element | null)?.closest(
+    "[data-drop-room]"
+  );
   dropAction.value = action;
   pointer.value = { x: event.clientX ?? 0, y: event.clientY ?? 0 };
   if (!action) return;
@@ -738,36 +750,51 @@ function onDrop(event: DragEvent) {
   else addField(node, action);
 }
 
-const dropsOnPage = computed(
-  () => dropAction.value?.to === "chart" || dropAction.value?.to === "count"
-);
+const dropsOnPage = computed(() => {
+  const action = dropAction.value;
+  return (action?.to === "chart" || action?.to === "count") && !action.before;
+});
+
+function insertsAt(action: Hover | null): string | null {
+  return (action?.to === "chart" || action?.to === "count") && action.before
+    ? action.before
+    : null;
+}
+
+const HINT = "Drop on a panel or beside the panels";
 
 const cue = computed(() => {
-  const action = dropAction.value;
   const node = dragField.value;
-  if (!action || !node) return null;
-  const position = {
-    style: cuePlacement(pointer.value, {
-      width: window.innerWidth,
-      height: window.innerHeight,
-    }),
-  };
+  const at = pointer.value;
+  if (!node || !at) return null;
+  const action = dropAction.value;
+  const style = cuePlacement(at, {
+    width: window.innerWidth,
+    height: window.innerHeight,
+  });
+  const name = `${node.dimension.label}${
+    node.kind === "table" ? " (table)" : ""
+  }`;
+  if (!action) return { style, name, result: HINT, warning: false };
   if (action.to === "blocked") {
-    return { ...position, text: refusal(node), warning: true };
+    return {
+      style,
+      name,
+      result: "A table cannot group this panel",
+      warning: true,
+    };
   }
-  const label = node.dimension.label;
-  const text = {
-    level: `Add ${label} as ${
+  const here = "before" in action && action.before ? " here" : "";
+  const result = {
+    level: `Add as ${
       action.to === "level" && action.edge === "columns"
         ? "column"
         : "row level"
     }`,
-    replace: `Show ${label}`,
-    chart: `New chart of ${label}`,
-    pivot: `New pivot table of ${label}`,
-    count: `New count tile of ${label}`,
+    chart: "New chart",
+    count: "New count tile",
   }[action.to];
-  return { ...position, text, warning: false };
+  return { style, name, result: `${result}${here}`, warning: false };
 });
 
 function edgeOf(panel: IDashboardPanel) {
@@ -1096,15 +1123,13 @@ function hrefOf(panel: CountPanel): string {
               @pointerdown.prevent="startResize(panel, $event, 'height')"
             ></span>
             <div
-              v-if="
-                dropAction?.to === 'replace' && dropAction.panelId === panel.id
-              "
-              data-drop-replace
+              v-if="insertsAt(dropAction) === panel.id"
+              data-drop-insert
               aria-hidden="true"
               class="pointer-events-none absolute inset-0 z-20 rounded-alt border-2 border-current bg-hover"
             ></div>
             <div
-              v-else-if="panel.kind === 'chart' && canDropOn(panel)"
+              v-else-if="insertsPossible(panel)"
               data-drop-target
               aria-hidden="true"
               class="pointer-events-none absolute inset-0 z-20 rounded-alt border border-dashed border-current"
@@ -1207,6 +1232,17 @@ function hrefOf(panel: CountPanel): string {
             </section>
           </div>
         </div>
+        <div
+          v-if="root !== null && dragField"
+          data-drop-room
+          aria-hidden="true"
+          class="mt-4 h-44 rounded-alt border-2"
+          :class="
+            overRoom && dropsOnPage
+              ? 'border-solid border-current bg-hover'
+              : 'border-dashed border-current'
+          "
+        ></div>
       </div>
     </div>
 
@@ -1216,13 +1252,18 @@ function hrefOf(panel: CountPanel): string {
       v-if="cue"
       data-drop-cue
       aria-hidden="true"
-      class="pointer-events-none fixed z-40 max-w-80 rounded-alt border-2 border-current px-2 py-1 text-body-sm font-bold shadow-md"
-      :class="
-        cue.warning ? 'bg-invalid text-invalid' : 'bg-content text-record-value'
-      "
+      class="pointer-events-none fixed z-40 max-w-80 rounded-alt border-2 border-current bg-content px-2 py-1 text-body-sm shadow-md"
       :style="cue.style"
     >
-      {{ cue.text }}
+      <p data-drop-cue-name class="font-bold text-record-value">
+        {{ cue.name }}
+      </p>
+      <p
+        data-drop-cue-result
+        :class="cue.warning ? 'font-bold text-invalid' : 'text-record-value'"
+      >
+        {{ cue.result }}
+      </p>
     </div>
 
     <Modal

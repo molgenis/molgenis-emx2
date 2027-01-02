@@ -31,6 +31,7 @@ import {
   buildTotalQuery,
   GROUP_BY_PAGE_SIZE,
 } from "../../utils/dashboard/query";
+import { barsBox } from "../../utils/dashboard/barScroll";
 import { pieLayout } from "../../utils/dashboard/pieLayout";
 import { countTitle } from "../../utils/dashboard/pivot";
 import { categoricalColors, mutedColor } from "../../utils/viz";
@@ -154,6 +155,13 @@ const barsHeight = computed(() =>
 );
 
 const chartKind = computed(() => chooseChart(props.columns));
+const barsArea = computed(() =>
+  barsBox(
+    barsHeight.value,
+    areaRoom.value,
+    barData.value.length + (data.value?.axis.hasMore ? 1 : 0)
+  )
+);
 const chartId = computed(() =>
   `dashboard-chart-${props.panel.id}`.replace(/[^\w-]/g, "")
 );
@@ -314,14 +322,9 @@ const barData = computed(() =>
       <slot name="actions" />
     </header>
 
-    <div
-      ref="chartWrap"
-      class="relative isolate min-h-0 flex flex-col"
-      :class="chartKind === 'pie' ? 'flex-1' : 'flex-initial'"
-    >
+    <div ref="chartWrap" class="relative isolate min-h-0 flex flex-1 flex-col">
       <div
-        class="relative min-h-0 flex flex-col overflow-auto"
-        :class="chartKind === 'pie' ? 'flex-1' : 'flex-initial'"
+        class="relative min-h-0 flex flex-1 flex-col overflow-auto"
         role="region"
         tabindex="0"
         :aria-label="`${title}, content`"
@@ -338,13 +341,25 @@ const barData = computed(() =>
             :style="
               chartKind === 'pie'
                 ? { '--legend-max': `${pieRoomOf?.legendMax ?? 72}px` }
-                : { height: `${barsHeight}px` }
+                : { height: `${barsArea.height}px` }
             "
           >
             <div
               ref="chartBox"
               class="overflow-auto"
               :class="chartKind === 'pie' ? 'relative' : 'absolute inset-0'"
+              :data-chart-scroll="chartKind !== 'pie' ? '' : undefined"
+              :role="
+                chartKind !== 'pie' && barsArea.scrolls ? 'region' : undefined
+              "
+              :aria-label="
+                chartKind !== 'pie' && barsArea.scrolls
+                  ? `Bars of ${title}`
+                  : undefined
+              "
+              :tabindex="
+                chartKind !== 'pie' && barsArea.scrolls ? 0 : undefined
+              "
               :style="
                 chartKind === 'pie' ? { maxHeight: `${areaRoom}px` } : undefined
               "
@@ -405,7 +420,8 @@ const barData = computed(() =>
                   :moreLabel="data.axis.hasMore ? moreLabel : undefined"
                   @more-clicked="page(GROUP_BY_PAGE_SIZE)"
                   :topMargin="8"
-                  :chartHeight="barsHeight"
+                  stickyAxis
+                  :chartHeight="barsArea.chart"
                 />
               </div>
             </div>
@@ -438,6 +454,9 @@ const barData = computed(() =>
 <style scoped>
 .chart :deep([id$="-context-title"]) {
   display: none;
+}
+.chart :deep(.bars) {
+  gap: 0;
 }
 .chart :deep(.bars svg[id]) {
   width: 100%;
