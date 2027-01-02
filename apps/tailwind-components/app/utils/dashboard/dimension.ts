@@ -83,21 +83,8 @@ function groupOf(value: GroupByValue): { id: string | null; label: string } {
   }
   return {
     id: name,
-    label:
-      numberBinLabel(name) ??
-      (typeof value.label === "string" ? value.label : name),
+    label: typeof value.label === "string" ? value.label : name,
   };
-}
-
-const NUMBER_BIN = /^(-?\d+(?:\.\d+)?)?,(-?\d+(?:\.\d+)?)?$/;
-
-function numberBinLabel(name: string): string | null {
-  const [, from, to] = NUMBER_BIN.exec(name) ?? [];
-  if (from === undefined && to === undefined) return null;
-  const show = (end: string) => Number(end).toLocaleString("en-US");
-  if (from === undefined) return `under ${show(to!)}`;
-  if (to === undefined) return `${show(from)} and over`;
-  return `${show(from)} to ${show(to)}`;
 }
 
 export function uniqueKey(taken: Set<string>, label: string): string {

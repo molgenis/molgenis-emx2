@@ -166,7 +166,7 @@ describe("mapGroups", () => {
       [
         {
           _count: 40,
-          subpopulations: { ageMax: { name: "1,12", label: "x" } },
+          subpopulations: { ageMax: { name: "1,12", label: "1 to 12" } },
         },
         { _count: 21, subpopulations: {} },
         { _count: 81 },
@@ -192,29 +192,27 @@ describe("mapGroups", () => {
       [{ key: "2001", label: "2001", id: "2001-01-01,2002-01-01", count: 2 }],
     ],
     [
-      "a number bin reads in words, and its id stays the bin name",
+      "a number bin shows the label the backend returns, and its id stays the bin name",
       [
-        { _count: 1, participants: { name: ",100", label: "x < 100" } },
+        { _count: 1, participants: { name: ",100", label: "under 100" } },
+        { _count: 2, participants: { name: "100,1000", label: "100 to 1000" } },
         {
-          _count: 2,
-          participants: { name: "100,1000", label: "100 ≤ x < 1000" },
+          _count: 3,
+          participants: { name: "1000,10000", label: "1000 to 10,000" },
         },
-        { _count: 3, participants: { name: "1000,10000", label: "x" } },
-        { _count: 4, participants: { name: "100000,", label: "x ≥ 100000" } },
+        {
+          _count: 4,
+          participants: { name: "100000,", label: "100,000 and over" },
+        },
         { _count: 5 },
       ],
       ["participants"],
       [
         { key: "under 100", label: "under 100", id: ",100", count: 1 },
+        { key: "100 to 1000", label: "100 to 1000", id: "100,1000", count: 2 },
         {
-          key: "100 to 1,000",
-          label: "100 to 1,000",
-          id: "100,1000",
-          count: 2,
-        },
-        {
-          key: "1,000 to 10,000",
-          label: "1,000 to 10,000",
+          key: "1000 to 10,000",
+          label: "1000 to 10,000",
           id: "1000,10000",
           count: 3,
         },
