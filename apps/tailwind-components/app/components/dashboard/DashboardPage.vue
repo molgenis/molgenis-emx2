@@ -50,6 +50,7 @@ import {
 import { layoutSize, snapLayout } from "../../utils/dashboard/resize";
 import Button from "../Button.vue";
 import DashboardConfirm from "./DashboardConfirm.vue";
+import DashboardPanelFrame from "./DashboardPanelFrame.vue";
 import InputListbox from "../input/Listbox.vue";
 import Message from "../Message.vue";
 import Modal from "../Modal.vue";
@@ -1163,39 +1164,26 @@ function hrefOf(panel: CountPanel): string {
                 </template>
               </DashboardPivotPanel>
             </template>
-            <section
+            <DashboardPanelFrame
               v-else
-              class="flex h-full flex-wrap content-start items-start gap-x-4 gap-y-1 border border-theme rounded-alt p-4 bg-content text-record-value"
-              :aria-label="titleOf(panel)"
+              :title="titleOf(panel)"
+              :waiting="loading"
+              :error="loading ? null : problemOf(panel)"
+              :retryable="!!rootError"
+              @retry="retry"
             >
-              <p v-if="loading" role="status" class="mr-auto">
-                Loading {{ titleOf(panel) }}
-              </p>
-              <Message
-                v-else
-                :id="`dashboard-panel-${panel.id}-problem`"
-                class="mr-auto"
-                invalid
-              >
-                {{ problemOf(panel) }}
-              </Message>
-              <Button
-                v-if="rootError"
-                type="text"
-                size="small"
-                label="Try again"
-                @click="retry"
-              />
-              <Button
-                v-if="!loading && !rootError"
-                type="secondary"
-                size="small"
-                label="Remove"
-                :aria-label="`Remove ${titleOf(panel)}`"
-                @click="remove(panel.id)"
-              />
-              <ReuseActions :panel="panel" :ready="false" />
-            </section>
+              <template #actions>
+                <Button
+                  v-if="!loading && !rootError"
+                  type="secondary"
+                  size="small"
+                  label="Remove"
+                  :aria-label="`Remove ${titleOf(panel)}`"
+                  @click="remove(panel.id)"
+                />
+                <ReuseActions :panel="panel" :ready="false" />
+              </template>
+            </DashboardPanelFrame>
           </div>
         </div>
         <div

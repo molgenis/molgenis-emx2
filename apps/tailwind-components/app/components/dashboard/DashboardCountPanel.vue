@@ -10,8 +10,7 @@ import { readCount } from "../../utils/dashboard/count";
 import type { ExplorerLink } from "../../utils/dashboard/explorer";
 import type { GroupByFilter } from "../../utils/dashboard/filter";
 import { buildCountQuery } from "../../utils/dashboard/query";
-import Button from "../Button.vue";
-import Message from "../Message.vue";
+import DashboardPanelFrame from "./DashboardPanelFrame.vue";
 
 type CountPanel = Extract<IDashboardPanel, { kind: "count" }>;
 
@@ -99,36 +98,25 @@ watch(
 </script>
 
 <template>
-  <section
-    class="flex flex-col h-full border border-theme rounded-alt p-3 bg-content text-record-value"
-    :aria-label="label"
-    :aria-busy="loading"
+  <DashboardPanelFrame
+    :title="label"
+    :busy="loading"
+    :waiting="data === null && !error"
+    :error="error"
+    @retry="load()"
   >
-    <header class="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2 shrink-0">
-      <h3 class="text-record-heading font-bold min-w-32 flex-1 break-words">
-        {{ label }}
-      </h3>
-      <slot name="actions" />
-    </header>
-
-    <div class="min-h-0 flex-1 flex flex-col overflow-auto">
-      <div v-if="error" role="alert">
-        <Message :id="`${tileId}-error`" invalid>{{ error }}</Message>
-        <Button type="text" size="small" label="Try again" @click="load()" />
-      </div>
-      <NuxtLink
-        v-else-if="data !== null"
-        :to="target"
-        class="flex flex-1 flex-col items-center justify-center gap-1 rounded-alt hover:bg-hover"
-      >
-        <span class="text-heading-7xl font-bold text-title-contrast">{{
-          data.count
-        }}</span>
-        <span class="text-link underline text-center text-body-sm">{{
-          linkText
-        }}</span>
-      </NuxtLink>
-      <p v-else role="status">Loading</p>
-    </div>
-  </section>
+    <template #actions><slot name="actions" /></template>
+    <NuxtLink
+      v-if="data !== null"
+      :to="target"
+      class="flex flex-1 flex-col items-center justify-center gap-1 rounded-alt hover:bg-hover"
+    >
+      <span class="text-heading-7xl font-bold text-title-contrast">{{
+        data.count
+      }}</span>
+      <span class="text-link underline text-center text-body-sm">{{
+        linkText
+      }}</span>
+    </NuxtLink>
+  </DashboardPanelFrame>
 </template>

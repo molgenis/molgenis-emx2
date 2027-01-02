@@ -60,9 +60,10 @@ describe("DashboardCountPanel", () => {
     expect(link.attributes("href")).toBe("/catalogue-demo/Subpopulations");
     expect(link.text()).toContain("64");
     expect(link.text()).toContain("Subpopulations");
-    expect(wrapper.get("section").attributes("aria-label")).toBe(
-      "Subpopulations"
+    expect(wrapper.get("section").attributes("aria-labelledby")).toBe(
+      wrapper.get("h3").attributes("id")
     );
+    expect(wrapper.get("h3").text()).toBe("Subpopulations");
   });
 
   it("has no logo in the background", async () => {

@@ -274,7 +274,7 @@ describe("total and title", () => {
     expect(region.attributes("aria-label")).toBe(
       "Count of collections grouped by status, content"
     );
-    expect(region.text()).toContain("Total: 100");
+    expect(wrapper.get("footer").text()).toContain("Total: 100");
   });
 
   it("shows 0 when the groupBy returns no groups", async () => {

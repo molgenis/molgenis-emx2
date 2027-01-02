@@ -36,9 +36,8 @@ import {
 import { withoutColumn, withoutLevel } from "../../utils/dashboard/panel";
 import { GROUP_BY_PAGE_SIZE } from "../../utils/dashboard/query";
 import Button from "../Button.vue";
-import Message from "../Message.vue";
+import DashboardPanelFrame from "./DashboardPanelFrame.vue";
 import DashboardHiddenNote from "./DashboardHiddenNote.vue";
-import DashboardWatermark from "./DashboardWatermark.vue";
 import PivotTable from "./PivotTable.vue";
 
 type PivotPanel = Extract<IDashboardPanel, { kind: "pivot" }>;
@@ -366,97 +365,73 @@ watch(
 </script>
 
 <template>
-  <section
-    class="flex flex-col h-full border border-theme rounded-alt p-3 bg-content text-record-value"
-    :aria-labelledby="`${panelId}-title`"
-    :aria-busy="loading"
+  <DashboardPanelFrame
+    :title="shownTitle"
+    :busy="loading"
+    :waiting="panel.rows.length > 0 && !data && !error"
+    :error="panel.rows.length === 0 ? null : error"
+    :footer="!!data"
+    @retry="load()"
   >
-    <header class="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2 shrink-0">
-      <h3
-        :id="`${panelId}-title`"
-        class="text-record-heading font-bold min-w-32 flex-1 break-words"
-      >
-        {{ shownTitle }}
-      </h3>
-      <slot name="actions" />
-    </header>
-
-    <div class="relative isolate min-h-0 flex-initial flex flex-col">
+    <template #actions><slot name="actions" /></template>
+    <p
+      v-if="panel.rows.length === 0"
+      data-empty-table
+      class="text-body-sm text-input-description"
+    >
+      This table has no fields. Drop a field here, or pick one from the fields
+      list.
+    </p>
+    <template v-else-if="data">
       <div
-        class="relative min-h-0 flex-initial overflow-auto"
-        role="region"
-        tabindex="0"
-        :aria-label="`${shownTitle}, content`"
+        v-for="{ at, noun, whole } in axes.filter((a) => a.whole !== null)"
+        :key="noun"
+        class="flex items-center gap-4 mb-2"
       >
-        <p
-          v-if="panel.rows.length === 0"
-          data-empty-table
-          class="text-body-sm text-input-description"
-        >
-          This table has no fields. Drop a field here, or pick one from the
-          fields list.
-        </p>
-
-        <div v-else-if="error" role="alert">
-          <Message :id="`${panelId}-error`" invalid>{{ error }}</Message>
-          <Button type="text" size="small" label="Try again" @click="load()" />
-        </div>
-
-        <template v-else-if="data">
-          <div
-            v-for="{ at, noun, whole } in axes.filter((a) => a.whole !== null)"
-            :key="noun"
-            class="flex items-center gap-4 mb-2"
-          >
-            <p>{{ noun }} within the other {{ whole }} of {{ data.total }}</p>
-            <Button
-              type="text"
-              size="small"
-              :label="`Back to previous ${noun.toLowerCase()}`"
-              :disabled="loading"
-              @click="step(-GROUP_BY_PAGE_SIZE, at)"
-            />
-          </div>
-          <PivotTable
-            :id="panelId"
-            :caption="title"
-            :levels="data.levelLabels"
-            :columnLabel="data.columnLabel"
-            :busy="loading"
-            :columns="tableColumns"
-            :rows="rowIndex.rows"
-            :totals="totals"
-            :overlaps="data.overlaps"
-            :hideSubtotals="panel.hideSubtotals"
-            :dropEdge="dropEdge"
-            :dropReady="dropReady"
-            @selectRow="selectRow"
-            @selectColumn="selectColumn"
-            @toggleRow="toggleRow"
-            @zoomRow="pageRow($event, GROUP_BY_PAGE_SIZE)"
-            @backRow="pageRow($event, -GROUP_BY_PAGE_SIZE)"
-            @zoomColumn="step(GROUP_BY_PAGE_SIZE)"
-            @removeLevel="emit('update:panel', withoutLevel(panel, $event))"
-            @removeColumn="emit('update:panel', withoutColumn(panel))"
+        <p>{{ noun }} within the other {{ whole }} of {{ data.total }}</p>
+        <Button
+          type="text"
+          size="small"
+          :label="`Back to previous ${noun.toLowerCase()}`"
+          :disabled="loading"
+          @click="step(-GROUP_BY_PAGE_SIZE, at)"
+        />
+      </div>
+      <PivotTable
+        :id="panelId"
+        :caption="title"
+        :levels="data.levelLabels"
+        :columnLabel="data.columnLabel"
+        :busy="loading"
+        :columns="tableColumns"
+        :rows="rowIndex.rows"
+        :totals="totals"
+        :overlaps="data.overlaps"
+        :hideSubtotals="panel.hideSubtotals"
+        :dropEdge="dropEdge"
+        :dropReady="dropReady"
+        @selectRow="selectRow"
+        @selectColumn="selectColumn"
+        @toggleRow="toggleRow"
+        @zoomRow="pageRow($event, GROUP_BY_PAGE_SIZE)"
+        @backRow="pageRow($event, -GROUP_BY_PAGE_SIZE)"
+        @zoomColumn="step(GROUP_BY_PAGE_SIZE)"
+        @removeLevel="emit('update:panel', withoutLevel(panel, $event))"
+        @removeColumn="emit('update:panel', withoutColumn(panel))"
+      />
+      <div class="flex gap-4 mt-2">
+        <template v-for="(axis, i) in axes" :key="i">
+          <Button
+            v-if="axis.hasMore"
+            type="text"
+            size="small"
+            :label="`Show more ${axis.noun.toLowerCase()}`"
+            :disabled="loading"
+            @click="step(GROUP_BY_PAGE_SIZE, axis.at)"
           />
-          <div class="flex gap-4 mt-2">
-            <template v-for="(axis, i) in axes" :key="i">
-              <Button
-                v-if="axis.hasMore"
-                type="text"
-                size="small"
-                :label="`Show more ${axis.noun.toLowerCase()}`"
-                :disabled="loading"
-                @click="step(GROUP_BY_PAGE_SIZE, axis.at)"
-              />
-            </template>
-          </div>
-          <DashboardHiddenNote v-if="includesHidden" class="sticky left-0" />
-          <div class="sticky left-0 h-10">
-            <DashboardWatermark />
-          </div>
         </template>
       </div>
-    </div>
-  </section>
+    </template>
+    <template v-if="includesHidden" #note><DashboardHiddenNote /></template>
+  </DashboardPanelFrame>
 </template>

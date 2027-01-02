@@ -36,10 +36,9 @@ import { pieLayout } from "../../utils/dashboard/pieLayout";
 import { countTitle } from "../../utils/dashboard/pivot";
 import { categoricalColors, mutedColor } from "../../utils/viz";
 import Button from "../Button.vue";
-import Message from "../Message.vue";
 import DashboardHiddenMark from "./DashboardHiddenMark.vue";
 import DashboardHiddenNote from "./DashboardHiddenNote.vue";
-import DashboardWatermark from "./DashboardWatermark.vue";
+import DashboardPanelFrame from "./DashboardPanelFrame.vue";
 import PieChart from "../viz/PieChart/PieChart.vue";
 import ColumnChart from "../viz/ColumnChart/ColumnChart.vue";
 import ChartLegend from "../viz/ChartLegend/ChartLegend.vue";
@@ -81,19 +80,10 @@ const { data, error, loading, log, run } = useDashboardLoad<IPanelData>(
 const chartArea = useTemplateRef<HTMLElement>("chartArea");
 const chartBox = useTemplateRef<HTMLElement>("chartBox");
 const pieRoot = ref<HTMLElement | null>(null);
-const chartWrap = useTemplateRef<HTMLElement>("chartWrap");
-const totalRow = useTemplateRef<HTMLElement>("totalRow");
+const frame = useTemplateRef<{ body: HTMLElement | null }>("frame");
 const { width: areaWidth } = useElementSize(chartArea);
-const { height: wrapHeight } = useElementSize(chartWrap);
-const { height: totalHeight } = useElementSize(totalRow);
-const TOTAL_ROW_SPACE = 48;
-const areaRoom = computed(() =>
-  Math.max(
-    0,
-    wrapHeight.value -
-      (totalHeight.value > 0 ? totalHeight.value + 8 : TOTAL_ROW_SPACE)
-  )
-);
+const { height: bodyHeight } = useElementSize(() => frame.value?.body);
+const areaRoom = computed(() => Math.max(0, bodyHeight.value));
 const pieSlot = useTemplateRef<HTMLElement>("pieSlot");
 const { width: pieSlotWidth } = useElementSize(pieSlot);
 const { height: pieRootHeight } = useElementSize(pieRoot);
@@ -324,148 +314,121 @@ const barData = computed(() =>
 </script>
 
 <template>
-  <section
-    class="flex flex-col h-full border border-theme rounded-alt p-3 bg-content text-record-value"
-    :aria-label="title"
-    :aria-busy="loading"
+  <DashboardPanelFrame
+    ref="frame"
+    :title="title"
+    :busy="loading"
+    :waiting="!data && !error"
+    :error="error"
+    :footer="!!data"
+    @retry="load()"
   >
-    <header class="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2 shrink-0">
-      <h3 class="text-record-heading font-bold min-w-32 flex-1 break-words">
-        {{ title }}
-      </h3>
-      <slot name="actions" />
-    </header>
-
-    <div ref="chartWrap" class="relative isolate min-h-0 flex flex-1 flex-col">
+    <template #actions><slot name="actions" /></template>
+    <template v-if="data">
       <div
-        class="relative min-h-0 flex flex-1 flex-col overflow-auto"
-        role="region"
-        tabindex="0"
-        :aria-label="`${title}, content`"
+        ref="chartArea"
+        class="chart relative isolate min-h-24 flex-none"
+        :style="
+          chartKind === 'pie'
+            ? { '--legend-max': `${pieRoomOf?.legendMax ?? 72}px` }
+            : { height: `${barsArea.height}px` }
+        "
       >
-        <div v-if="error" role="alert">
-          <Message :id="`${chartId}-error`" invalid>{{ error }}</Message>
-          <Button type="text" size="small" label="Try again" @click="load()" />
-        </div>
-
-        <template v-else-if="data">
+        <div
+          ref="chartBox"
+          class="overflow-auto"
+          :class="chartKind === 'pie' ? 'relative' : 'absolute inset-0'"
+          :data-chart-scroll="chartKind !== 'pie' ? '' : undefined"
+          :role="chartKind !== 'pie' && barsArea.scrolls ? 'region' : undefined"
+          :aria-label="
+            chartKind !== 'pie' && barsArea.scrolls
+              ? `Bars of ${title}`
+              : undefined
+          "
+          :tabindex="chartKind !== 'pie' && barsArea.scrolls ? 0 : undefined"
+          :style="
+            chartKind === 'pie' ? { maxHeight: `${areaRoom}px` } : undefined
+          "
+        >
           <div
-            ref="chartArea"
-            class="chart relative isolate min-h-24 flex-none"
-            :style="
-              chartKind === 'pie'
-                ? { '--legend-max': `${pieRoomOf?.legendMax ?? 72}px` }
-                : { height: `${barsArea.height}px` }
-            "
+            v-if="chartKind === 'pie'"
+            class="flex items-center gap-3"
+            :class="legendBeside ? '' : 'flex-col'"
           >
             <div
-              ref="chartBox"
-              class="overflow-auto"
-              :class="chartKind === 'pie' ? 'relative' : 'absolute inset-0'"
-              :data-chart-scroll="chartKind !== 'pie' ? '' : undefined"
-              :role="
-                chartKind !== 'pie' && barsArea.scrolls ? 'region' : undefined
-              "
-              :aria-label="
-                chartKind !== 'pie' && barsArea.scrolls
-                  ? `Bars of ${title}`
-                  : undefined
-              "
-              :tabindex="
-                chartKind !== 'pie' && barsArea.scrolls ? 0 : undefined
-              "
-              :style="
-                chartKind === 'pie' ? { maxHeight: `${areaRoom}px` } : undefined
-              "
+              ref="pieSlot"
+              :class="legendBeside ? 'min-w-0 flex-1' : 'w-full'"
             >
-              <div
-                v-if="chartKind === 'pie'"
-                class="flex items-center gap-3"
-                :class="legendBeside ? '' : 'flex-col'"
-              >
-                <div
-                  ref="pieSlot"
-                  :class="legendBeside ? 'min-w-0 flex-1' : 'w-full'"
-                >
-                  <PieChart
-                    data-pie-root
-                    :key="`${legendBeside}-${Math.round(pieSlotWidth)}`"
-                    :legendIsEnabled="!legendBeside"
-                    :id="chartId"
-                    :title="title"
-                    :margins="PIE_MARGIN"
-                    :labelGap="18"
-                    :showLabels="false"
-                    :height="pieHeight"
-                    :data="pieData"
-                    :colorPalette="pieColors"
-                    :outlinedKeys="outlinedKeys"
-                    :mutedKeys="emptyKeys"
-                    :showValuesAsPercentages="false"
-                    :clickEventsAreEnabled="true"
-                    @slice-clicked="pick(Object.keys($event)[0] ?? '')"
-                  />
-                </div>
-                <ChartLegend
-                  v-if="legendBeside"
-                  :legendId="chartId"
-                  :data="pieColors"
-                  :mutedKeys="emptyKeys"
-                  stackLegend
-                  class="max-w-[45%] shrink-0 overflow-y-auto"
-                  :style="{ maxHeight: `${areaRoom}px` }"
-                />
-              </div>
-              <div v-else>
-                <ColumnChart
-                  class="bars"
-                  :id="chartId"
-                  :chartType="{ name: 'ColumnChart' }"
-                  :chartTitle="title"
-                  :chartData="barData"
-                  :inertIds="inertIds"
-                  :fillColor="BAR_COLOR"
-                  :enableClickEvents="true"
-                  @column-clicked="pick($event.id)"
-                  x="xValue"
-                  y="yValue"
-                  :horizontal="true"
-                  :fullLabels="true"
-                  :moreLabel="data.axis.hasMore ? moreLabel : undefined"
-                  @more-clicked="page(GROUP_BY_PAGE_SIZE)"
-                  :topMargin="8"
-                  stickyAxis
-                  :chartHeight="barsArea.chart"
-                />
-              </div>
+              <PieChart
+                data-pie-root
+                :key="`${legendBeside}-${Math.round(pieSlotWidth)}`"
+                :legendIsEnabled="!legendBeside"
+                :id="chartId"
+                :title="title"
+                :margins="PIE_MARGIN"
+                :labelGap="18"
+                :showLabels="false"
+                :height="pieHeight"
+                :data="pieData"
+                :colorPalette="pieColors"
+                :outlinedKeys="outlinedKeys"
+                :mutedKeys="emptyKeys"
+                :showValuesAsPercentages="false"
+                :clickEventsAreEnabled="true"
+                @slice-clicked="pick(Object.keys($event)[0] ?? '')"
+              />
             </div>
-          </div>
-
-          <div
-            ref="totalRow"
-            class="relative flex flex-wrap items-baseline gap-x-4 gap-y-1 mt-2 min-h-10 pr-28 shrink-0"
-          >
-            <DashboardWatermark />
-            <p>
-              Total: {{ data.total }}<DashboardHiddenMark v-if="noneHidden" />
-            </p>
-            <p v-if="data.axis.whole !== null">
-              Within the other {{ data.axis.whole }} of {{ data.total }}
-            </p>
-            <Button
-              v-if="data.axis.whole !== null"
-              type="text"
-              size="tiny"
-              label="Back"
-              :disabled="loading"
-              @click="page(-GROUP_BY_PAGE_SIZE)"
+            <ChartLegend
+              v-if="legendBeside"
+              :legendId="chartId"
+              :data="pieColors"
+              :mutedKeys="emptyKeys"
+              stackLegend
+              class="max-w-[45%] shrink-0 overflow-y-auto"
+              :style="{ maxHeight: `${areaRoom}px` }"
             />
-            <DashboardHiddenNote v-if="noneHidden" class="basis-full" />
           </div>
-        </template>
+          <div v-else>
+            <ColumnChart
+              class="bars"
+              :id="chartId"
+              :chartType="{ name: 'ColumnChart' }"
+              :chartTitle="title"
+              :chartData="barData"
+              :inertIds="inertIds"
+              :fillColor="BAR_COLOR"
+              :enableClickEvents="true"
+              @column-clicked="pick($event.id)"
+              x="xValue"
+              y="yValue"
+              :horizontal="true"
+              :fullLabels="true"
+              :moreLabel="data.axis.hasMore ? moreLabel : undefined"
+              @more-clicked="page(GROUP_BY_PAGE_SIZE)"
+              :topMargin="8"
+              stickyAxis
+              :chartHeight="barsArea.chart"
+            />
+          </div>
+        </div>
       </div>
-    </div>
-  </section>
+    </template>
+    <template #footer>
+      <p>Total: {{ data?.total }}<DashboardHiddenMark v-if="noneHidden" /></p>
+      <p v-if="data && data.axis.whole !== null">
+        Within the other {{ data.axis.whole }} of {{ data.total }}
+      </p>
+      <Button
+        v-if="data && data.axis.whole !== null"
+        type="text"
+        size="tiny"
+        label="Back"
+        :disabled="loading"
+        @click="page(-GROUP_BY_PAGE_SIZE)"
+      />
+    </template>
+    <template v-if="noneHidden" #note><DashboardHiddenNote /></template>
+  </DashboardPanelFrame>
 </template>
 
 <style scoped>
