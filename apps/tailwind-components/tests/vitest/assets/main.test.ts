@@ -39,10 +39,13 @@ describe(".surface-inverted in main.css", () => {
 });
 
 describe(".surface-content in main.css", () => {
-  it("repoints text buttons and neutral icons to the contrast colour", () => {
+  it("repoints text buttons, inline buttons and neutral icons to colours made for the content surface", () => {
     const rule = surfaceRule(".surface-content");
     expect(rule).toContain(
       "--text-color-button-text: var(--text-color-title-contrast);"
+    );
+    expect(rule).toContain(
+      "--text-color-button-inline: var(--text-color-button-outline);"
     );
     expect(rule).toContain(
       "--text-color-icon-neutral: var(--text-color-title-contrast);"
