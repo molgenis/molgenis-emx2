@@ -37,6 +37,8 @@ import { countTitle } from "../../utils/dashboard/pivot";
 import { categoricalColors, mutedColor } from "../../utils/viz";
 import Button from "../Button.vue";
 import Message from "../Message.vue";
+import DashboardHiddenMark from "./DashboardHiddenMark.vue";
+import DashboardHiddenNote from "./DashboardHiddenNote.vue";
 import DashboardWatermark from "./DashboardWatermark.vue";
 import PieChart from "../viz/PieChart/PieChart.vue";
 import ColumnChart from "../viz/ColumnChart/ColumnChart.vue";
@@ -179,7 +181,6 @@ function load() {
         root,
         columns: props.columns,
         filter: props.filter,
-        dropNone: props.panel.hideNone === true,
       },
       offset.value,
       cache
@@ -212,8 +213,21 @@ watchDashboardLoad(
 
 watch(log, () => emit("log", log.value), { immediate: true });
 
+const hidingNone = computed(() => props.panel.hideNone === true);
+
 const groups = computed(
-  () => data.value?.axis.groups.filter((group) => !group.hidden) ?? []
+  () =>
+    data.value?.axis.groups.filter(
+      (group) => !group.hidden && !(hidingNone.value && group.kind === "none")
+    ) ?? []
+);
+
+const noneHidden = computed(
+  () =>
+    hidingNone.value &&
+    (data.value?.axis.groups ?? []).some(
+      (group) => group.kind === "none" && group.count > 0
+    )
 );
 
 watch(groups, () => emit("labels", labelsOf(groups.value)), {
@@ -432,7 +446,9 @@ const barData = computed(() =>
             class="relative flex flex-wrap items-baseline gap-x-4 gap-y-1 mt-2 min-h-10 pr-28 shrink-0"
           >
             <DashboardWatermark />
-            <p>Total: {{ data.total }}</p>
+            <p>
+              Total: {{ data.total }}<DashboardHiddenMark v-if="noneHidden" />
+            </p>
             <p v-if="data.axis.whole !== null">
               Within the other {{ data.axis.whole }} of {{ data.total }}
             </p>
@@ -444,6 +460,7 @@ const barData = computed(() =>
               :disabled="loading"
               @click="page(-GROUP_BY_PAGE_SIZE)"
             />
+            <DashboardHiddenNote v-if="noneHidden" class="basis-full" />
           </div>
         </template>
       </div>

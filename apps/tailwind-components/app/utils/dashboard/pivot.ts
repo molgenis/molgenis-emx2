@@ -50,6 +50,7 @@ export interface IPivotRow {
   open: boolean | null;
   cells: (string | null)[];
   total: string | null;
+  hiddenNone?: boolean;
 }
 
 export interface IPivotLead {
@@ -73,6 +74,8 @@ interface IPivotNode {
 export interface IPivotTotals {
   cells: (string | null)[];
   total?: string | null;
+  cellsHidden?: boolean[];
+  totalHidden?: boolean;
 }
 
 export const ALL_COLUMN: IRealGroup = {

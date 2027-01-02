@@ -8,6 +8,7 @@ import {
   type IPivotTotals,
 } from "../../utils/dashboard/pivot";
 import Button from "../Button.vue";
+import DashboardHiddenMark from "./DashboardHiddenMark.vue";
 
 interface IPivotTable {
   id: string;
@@ -170,7 +171,7 @@ const fade = computed(() => {
               :key="column.key"
               scope="col"
               data-drop-edge="columns"
-              class="p-0 border border-theme font-normal align-top whitespace-nowrap"
+              class="p-0 border border-theme font-normal align-top"
               :class="{
                 'bg-hover': column.selected,
                 [outlineOf('columns')]: true,
@@ -308,7 +309,8 @@ const fade = computed(() => {
               v-if="hasTotal"
               class="p-2 border border-theme align-top whitespace-nowrap"
             >
-              {{ line.data.control ? "" : line.data.total ?? EMPTY }}
+              {{ line.data.control ? "" : line.data.total ?? EMPTY
+              }}<DashboardHiddenMark v-if="line.data.hiddenNone" />
             </td>
           </tr>
           <tr v-if="totals">
@@ -329,13 +331,15 @@ const fade = computed(() => {
               :key="index"
               class="p-2 border border-theme align-top whitespace-nowrap"
             >
-              {{ totals.cells[index] ?? EMPTY }}
+              {{ totals.cells[index] ?? EMPTY
+              }}<DashboardHiddenMark v-if="totals.cellsHidden?.[index]" />
             </td>
             <td
               v-if="hasTotal"
               class="p-2 border border-theme align-top whitespace-nowrap"
             >
-              {{ totals.total ?? EMPTY }}
+              {{ totals.total ?? EMPTY
+              }}<DashboardHiddenMark v-if="totals.totalHidden" />
             </td>
           </tr>
         </tbody>

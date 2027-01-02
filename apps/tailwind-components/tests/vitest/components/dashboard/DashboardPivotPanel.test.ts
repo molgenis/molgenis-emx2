@@ -836,6 +836,69 @@ describe("a year row level", () => {
     });
     await flushPromises();
     expect(hiding.text()).toContain("2002");
-    expect(hiding.text()).not.toContain("<empty>");
+    expect(hiding.findAll("th").map((th) => th.text())).not.toContain(
+      "<empty>"
+    );
+  });
+});
+
+describe("Hide <empty> keeps every total and marks the ones that include hidden counts", () => {
+  const hiding = (over: Partial<PivotPanel> = {}) =>
+    pivotPanel({ hideNone: true, ...over });
+  const marks = (wrapper: VueWrapper) =>
+    wrapper.findAll("[data-hidden-mark]").length;
+  const rowOf = (wrapper: VueWrapper, label: string) =>
+    wrapper
+      .findAll("tbody tr")
+      .find((tr) => tr.find("th").text().startsWith(label))!;
+  const cellsOf = (tr: ReturnType<typeof rowOf>) =>
+    tr.findAll("td").map((td) => td.text().replace(/\s*includes.*$/, ""));
+
+  it("puts a star on the total of a row whose hidden <empty> column holds counts, and the footnote under the table", async () => {
+    const wrapper = mountPanel(fakeGroupBy().query, { panel: hiding() });
+    await flushPromises();
+    const a = rowOf(wrapper, "A");
+    expect(cellsOf(a)).toEqual(["25", "5", "40*"]);
+    expect(a.findAll("td").at(-1)!.find("[data-hidden-mark]").exists()).toBe(
+      true
+    );
+    expect(wrapper.find("[data-hidden-note]").text()).toBe(
+      "* includes <empty>, hidden"
+    );
+    expect(
+      wrapper
+        .findAll("tbody tr")
+        .some((tr) => tr.find("th").text() === "<empty>")
+    ).toBe(false);
+  });
+
+  it("marks the column totals and the grand total when a hidden <empty> row holds counts, and not a row that holds none", async () => {
+    const wrapper = mountPanel(fakeGroupBy({ designs }).query, {
+      panel: hiding(),
+    });
+    await flushPromises();
+    expect(marks(rowOf(wrapper, "A") as unknown as VueWrapper)).toBe(0);
+    const total = rowOf(wrapper, "Total");
+    expect(total.findAll("td").map((td) => td.text().slice(0, 3))).toEqual([
+      "50*",
+      "20*",
+      "100",
+    ]);
+    expect(wrapper.find("[data-hidden-note]").exists()).toBe(true);
+  });
+
+  it("shows no star and no footnote while <empty> is shown", async () => {
+    const wrapper = mountPanel(fakeGroupBy().query);
+    await flushPromises();
+    expect(marks(wrapper)).toBe(0);
+    expect(wrapper.find("[data-hidden-note]").exists()).toBe(false);
+  });
+
+  it("gives a star a text for a screen reader, so it is not read as a bare star", async () => {
+    const wrapper = mountPanel(fakeGroupBy().query, { panel: hiding() });
+    await flushPromises();
+    expect(wrapper.get("[data-hidden-mark] .sr-only").text()).toBe(
+      "includes empty values, hidden"
+    );
   });
 });

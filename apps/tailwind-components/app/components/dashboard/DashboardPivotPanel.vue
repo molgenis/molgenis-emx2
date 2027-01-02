@@ -40,6 +40,7 @@ import { withoutColumn, withoutLevel } from "../../utils/dashboard/panel";
 import { GROUP_BY_PAGE_SIZE } from "../../utils/dashboard/query";
 import Button from "../Button.vue";
 import Message from "../Message.vue";
+import DashboardHiddenNote from "./DashboardHiddenNote.vue";
 import DashboardWatermark from "./DashboardWatermark.vue";
 import PivotTable from "./PivotTable.vue";
 
@@ -112,7 +113,6 @@ function load() {
         filter: props.filter,
         offsets: pages.value,
         columnOffset: columnOffset.value,
-        dropNone: props.panel.hideNone === true,
       },
       cache
     );
@@ -181,7 +181,12 @@ const rowIndex = computed(() => {
   ): IPivotRow[] => {
     const block = blocks?.get(atKey(at));
     if (!block) return [];
-    const columns = block.columns.filter((column) => !column.hidden);
+    const columns = block.columns.filter(
+      (column) => !column.hidden && !noneGroup(column)
+    );
+    const hiddenColumns = block.columns.filter(
+      (column) => !column.hidden && noneGroup(column)
+    );
     const control = (kind: "more" | "back", label: string): IPivotRow => ({
       key: JSON.stringify([at, null, kind]),
       label: `${label} under ${under}`,
@@ -195,7 +200,7 @@ const rowIndex = computed(() => {
       total: null,
     });
     const rows = block.rows
-      .filter((row) => !row.hidden)
+      .filter((row) => !row.hidden && !noneGroup(row))
       .flatMap((row) => {
         const key = JSON.stringify([at, row.key]);
         index.set(key, { depth, row });
@@ -203,6 +208,14 @@ const rowIndex = computed(() => {
         const hasBelow =
           below !== null && (blocks?.get(atKey(below))?.rows.length ?? 0) > 0;
         const open = hasBelow ? !closed.value.includes(key) : null;
+        const hiddenNone =
+          hiddenColumns.some(
+            (column) => (block.cells.get(cellKey(row, column)) ?? 0) > 0
+          ) ||
+          (below !== null &&
+            (blocks?.get(atKey(below))?.rows ?? []).some(
+              (child) => noneGroup(child) && child.count > 0
+            ));
         const rowTotal =
           zoomed.value.columns !== null
             ? sumRoots(block.cells, [row], columns)
@@ -220,6 +233,7 @@ const rowIndex = computed(() => {
             formatCount(block.cells.get(cellKey(row, column)))
           ),
           total: formatCount(rowTotal),
+          ...(hiddenNone ? { hiddenNone } : {}),
         };
         return [
           mine,
@@ -241,7 +255,7 @@ const rowIndex = computed(() => {
 
 const tableColumns = computed<IPivotColumn[]>(() =>
   (topBlock.value?.columns ?? [])
-    .filter((column) => !column.hidden)
+    .filter((column) => !column.hidden && !noneGroup(column))
     .map((column) => ({
       key: column.key,
       label: column.label,
@@ -252,12 +266,28 @@ const tableColumns = computed<IPivotColumn[]>(() =>
     }))
 );
 
+const noneGroup = (group: { kind: string }) =>
+  props.panel.hideNone === true && group.kind === "none";
+
+const includesHidden = computed(
+  () =>
+    rowIndex.value.rows.some((row) => row.hiddenNone) ||
+    totals.value?.totalHidden === true ||
+    totals.value?.cellsHidden?.some(Boolean) === true
+);
+
 const totals = computed<IPivotTotals | null>(() => {
   const current = data.value;
   const top = topBlock.value;
   if (!current || !top) return null;
-  const rows = top.rows.filter((row) => !row.hidden);
-  const columns = top.columns.filter((column) => !column.hidden);
+  const rows = top.rows.filter((row) => !row.hidden && !noneGroup(row));
+  const columns = top.columns.filter(
+    (column) => !column.hidden && !noneGroup(column)
+  );
+  const hiddenRows = top.rows.filter((row) => !row.hidden && noneGroup(row));
+  const hiddenColumns = top.columns.filter(
+    (column) => !column.hidden && noneGroup(column)
+  );
   const { rows: zoomedRows, columns: zoomedColumns } = zoomed.value;
   const grand =
     zoomedRows !== null && zoomedColumns !== null
@@ -269,6 +299,12 @@ const totals = computed<IPivotTotals | null>(() => {
         zoomedRows !== null ? sumRoots(top.cells, rows, [column]) : column.count
       )
     ),
+    cellsHidden: columns.map((column) =>
+      hiddenRows.some((row) => (top.cells.get(cellKey(row, column)) ?? 0) > 0)
+    ),
+    totalHidden:
+      hiddenRows.some((row) => row.count > 0) ||
+      hiddenColumns.some((column) => column.count > 0),
     ...(current.columns ? { total: formatCount(grand) } : {}),
   };
 });
@@ -418,6 +454,7 @@ watch(
               />
             </template>
           </div>
+          <DashboardHiddenNote v-if="includesHidden" class="sticky left-0" />
           <div class="sticky left-0 h-10">
             <DashboardWatermark />
           </div>

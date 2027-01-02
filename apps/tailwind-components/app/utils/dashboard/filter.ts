@@ -77,18 +77,6 @@ export function buildRootFilter(
   );
 }
 
-export const noneFilterOf = (
-  panel: IDashboardPanel,
-  resolve: ResolveDimension
-): GroupByFilter | undefined =>
-  panel.kind !== "count" && panel.hideNone === true
-    ? andFilters(
-        ...panelDimensions(panel).map((dimension) =>
-          hasValueFilter(resolve(dimension))
-        )
-      )
-    : undefined;
-
 function leafFilter(leaf: IGroupByColumn, id: string) {
   switch (leafKind(leaf)) {
     case "term":

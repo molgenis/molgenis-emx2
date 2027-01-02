@@ -48,7 +48,6 @@ export interface IPivotSpec {
   filter?: GroupByFilter;
   offsets: Record<string, number>;
   columnOffset: number;
-  dropNone?: boolean;
 }
 
 interface IParent extends ILevelParent {
@@ -66,7 +65,7 @@ export async function loadPivot(
   const { root, levels, columns, filter } = spec;
   const readAxis = async (axisColumns: IColumn[], offset: number) => {
     const plan = planAxis(
-      { root, columns: axisColumns, filter, dropNone: spec.dropNone },
+      { root, columns: axisColumns, filter },
       offset,
       cache
     );
@@ -106,7 +105,6 @@ export async function loadPivot(
         columns: level,
         above: levels.slice(0, depth),
         offsets: spec.offsets,
-        dropNone: spec.dropNone,
       },
       parents,
       groupByRows(answer.pairs, root),

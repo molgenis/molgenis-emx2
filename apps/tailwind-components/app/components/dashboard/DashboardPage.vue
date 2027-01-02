@@ -35,7 +35,6 @@ import { applyField, type FieldAction } from "../../utils/dashboard/fields";
 import {
   andFilters,
   buildRootFilter,
-  noneFilterOf,
   type ResolveDimension,
 } from "../../utils/dashboard/filter";
 import {
@@ -220,13 +219,7 @@ const isReady = (panel: IDashboardPanel) =>
 const filters = computed(() => {
   const ready = panels.value.filter(isReady);
   return Object.fromEntries(
-    ready.map((panel) => [
-      panel.id,
-      andFilters(
-        buildRootFilter(ready, panel.id, resolve),
-        noneFilterOf(panel, resolve)
-      ),
-    ])
+    ready.map((panel) => [panel.id, buildRootFilter(ready, panel.id, resolve)])
   );
 });
 

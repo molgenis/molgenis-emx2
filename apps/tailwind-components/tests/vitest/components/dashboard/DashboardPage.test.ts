@@ -125,7 +125,7 @@ const textTotal = (
 ): number => {
   const totalLine = section
     ?.findAll("p")
-    .find((p) => /^Total: \d+$/.test(p.text()));
+    .find((p) => /^Total: \d+\*?/.test(p.text()));
   const line = /Total: (\d+)/.exec(totalLine?.text() ?? "");
   if (line) return Number(line[1]);
   const cells = section?.findAll("tbody tr:last-child td") ?? [];
@@ -1395,7 +1395,7 @@ describe("editing a panel in place", () => {
   });
 
   describe("<empty> hidden on request", () => {
-    it("keeps the records with no value by default, drops them from the panel that hides <empty> only, and Show brings them back", async () => {
+    it("keeps the records with no value by default, hides the <empty> group of the panel that hides it without changing any total, and Show brings it back", async () => {
       const wrapper = mountPage([
         chart(),
         chart({ id: "p4", dimension: { path: ["design"] } }),
@@ -1409,8 +1409,14 @@ describe("editing a panel in place", () => {
       await click(menuItem("Hide <empty>"));
       expect(lastPanels(wrapper)[0]).toMatchObject({ hideNone: true });
       expect(lastPanels(wrapper)[1]).not.toHaveProperty("hideNone");
-      expect(total("p1")).toBeLessThan(all[0]!);
+      expect(total("p1")).toBe(all[0]);
       expect(total("p4")).toBe(all[1]);
+      expect(
+        wrapper.find('[data-panel-id="p1"] [data-hidden-mark]').exists()
+      ).toBe(true);
+      expect(
+        wrapper.find('[data-panel-id="p4"] [data-hidden-mark]').exists()
+      ).toBe(false);
 
       await openMenu(wrapper, "p1");
       expect(menuItem("Hide <empty>")).toBeUndefined();

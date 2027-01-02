@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   groupFilter,
   buildRootFilter,
-  noneFilterOf,
 } from "../../../../app/utils/dashboard/filter";
 import type { IDashboardPanel } from "../../../../types/dashboard";
 import * as c from "./fixtures";
@@ -262,53 +261,5 @@ describe("buildRootFilter", () => {
     expect(
       buildRootFilter([pivot, chart("b", ["status"], [])], "b", resolve)
     ).toEqual(longitudinal);
-  });
-});
-
-describe("hiding <empty> by default", () => {
-  const resolve = (dimension: { path: string[] }) => cols(...dimension.path);
-  const pivot = {
-    id: "p",
-    kind: "pivot",
-    layout: { height: 4, width: 2 },
-    rows: [c.dimension("design"), c.dimension("subpopulations", "countries")],
-    columns: c.dimension("countries"),
-    selected: { rows: [], columns: [] },
-  } as IDashboardPanel;
-
-  it("asks a panel with hideNone for a value on each of its own dimensions, in chart, table and count view", () => {
-    const hiding = (panel: IDashboardPanel) =>
-      ({ ...panel, hideNone: true } as IDashboardPanel);
-    expect(noneFilterOf(hiding(chart("a", ["status"], [])), resolve)).toEqual({
-      status: { _is_null: false },
-    });
-    expect(
-      noneFilterOf(
-        hiding({
-          ...chart("a", ["status"], []),
-          view: "count",
-        } as IDashboardPanel),
-        resolve
-      )
-    ).toEqual({ status: { _is_null: false } });
-    expect(noneFilterOf(hiding(pivot), resolve)).toEqual({
-      _and: [
-        { design: { _is_null: false } },
-        { subpopulations: { countries: { _is_null: false } } },
-        { countries: { _is_null: false } },
-      ],
-    });
-  });
-
-  it("asks nothing of a panel without hideNone, and nothing of a count tile", () => {
-    const shown = chart("a", ["status"], []);
-    expect(noneFilterOf(shown, resolve)).toBeUndefined();
-    const tile = {
-      id: "t",
-      kind: "count",
-      layout: { height: 1, width: 1 },
-      path: [],
-    } as IDashboardPanel;
-    expect(noneFilterOf(tile, resolve)).toBeUndefined();
   });
 });

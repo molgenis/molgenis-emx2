@@ -806,6 +806,24 @@ describe("dates", () => {
     expect(barNames(wrapper)).toEqual(["2001", "2002", "2003"]);
   });
 
+  it("puts a star on the Total of bars whose hidden <empty> bar holds counts", async () => {
+    const wrapper = mountPanel(
+      dateGroupBy().query,
+      { panel: { ...datePanel, hideNone: true } },
+      "collectionStartActual"
+    );
+    await flushPromises();
+    expect(barNames(wrapper)).toEqual(["2001", "2002", "2003"]);
+    expect(
+      wrapper
+        .findAll("p")
+        .find((p) => p.text().startsWith("Total:"))!
+        .find("[data-hidden-mark]")
+        .exists()
+    ).toBe(true);
+    expect(wrapper.find("[data-hidden-note]").exists()).toBe(true);
+  });
+
   it("draws every year as horizontal bars with no rest, and a click selects it", async () => {
     const groupBy = dateGroupBy();
     const wrapper = mountPanel(
@@ -823,5 +841,43 @@ describe("dates", () => {
     expect(wrapper.emitted("update:panel")).toEqual([
       [{ ...datePanel, selected: ["2002-01-01,2003-01-01"] }],
     ]);
+  });
+});
+
+describe("Hide <empty> keeps the total and marks it", () => {
+  const totalLine = (wrapper: VueWrapper) =>
+    wrapper.findAll("p").find((p) => p.text().startsWith("Total:"))!;
+
+  it("puts a star on the Total of a pie whose hidden <empty> group holds counts, with the footnote, and draws no <empty> slice", async () => {
+    const hiding = mountPanel(statusGroupBy().query, {
+      panel: chartPanel({ hideNone: true }),
+    });
+    await flushPromises();
+    expect(totalLine(hiding).text()).toMatch(/^Total: 100\*/);
+    expect(totalLine(hiding).find("[data-hidden-mark]").exists()).toBe(true);
+    expect(hiding.get("[data-hidden-note]").text()).toBe(
+      "* includes <empty>, hidden"
+    );
+    expect(
+      Object.keys(hiding.getComponent(PieChart).props("data") ?? {})
+    ).not.toContain("<empty>");
+  });
+
+  it("shows no star and no footnote while <empty> is shown, or when no record is empty", async () => {
+    const showing = mountPanel(statusGroupBy().query);
+    await flushPromises();
+    expect(totalLine(showing).text()).toBe("Total: 100");
+    expect(showing.find("[data-hidden-note]").exists()).toBe(false);
+    const full = mountPanel(
+      fakeGroupBy({
+        total: 100,
+        withValue: 100,
+        field: "status",
+        groups: statusGroups,
+      }).query,
+      { panel: chartPanel({ hideNone: true }) }
+    );
+    await flushPromises();
+    expect(full.find("[data-hidden-mark]").exists()).toBe(false);
   });
 });
