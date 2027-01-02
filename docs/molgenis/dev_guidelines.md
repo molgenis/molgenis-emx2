@@ -191,6 +191,28 @@ Put a helper, a type or a composable that only one feature uses next to that fea
 
 A reader then sees from the folder whether code is shared, and deleting a feature means deleting its folder. Before you add a helper to a feature folder, search `utils/` for one that already does the job.
 
+### 12. A composed component uses components, not classes
+
+A UI component is either a base component or a composed one. This is a second question, next to its kind in rule 10.
+
+1. **Base component.** It writes HTML elements and Tailwind classes. Examples: `Button.vue`, `Container.vue`, `ButtonBar.vue`, `DashboardPanelFrame.vue`.
+2. **Composed component.** It puts other components together and writes no classes of its own. Example: a dashboard panel that puts a chart inside `DashboardPanelFrame.vue`.
+
+Layout is a base component too. When a composed component needs a stack, a row or a grid, use a layout component. If none fits, add one to `tailwind-components` with a small set of named spacings, not a free `gap` value. The spacing, the borders and the type then live in one place, and pages that use the same components line up.
+
+```diff
+  <!-- a composed component -->
+- <div class="flex flex-col gap-3 p-3 border rounded-base">
+-   <h3 class="text-heading-lg">{{ title }}</h3>
+-   <slot />
+- </div>
++ <DashboardPanelFrame :title="title">
++   <slot />
++ </DashboardPanelFrame>
+```
+
+This rule applies to new components. Change an existing component when you work on it for another reason.
+
 ## For java development
 
 ### We don't use var
