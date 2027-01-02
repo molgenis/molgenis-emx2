@@ -18,7 +18,7 @@ const emit = defineEmits(["update:modelValue", "focus"]);
 
 <template>
   <select
-    :modelValue="modelValue"
+    :value="modelValue"
     @change="
       $event.target &&
         $emit('update:modelValue', ($event.target as HTMLSelectElement).value)

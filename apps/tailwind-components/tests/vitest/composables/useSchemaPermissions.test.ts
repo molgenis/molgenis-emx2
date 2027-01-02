@@ -118,6 +118,29 @@ describe("useSchemaPermissions", () => {
     expect(permissions.rowLevelRoles.value).toEqual(["DragonKeeper"]);
   });
 
+  it("should provide the admin flag and the names of the schema roles to those who manage", async () => {
+    fetchMock
+      .mockResolvedValueOnce(sessionResponse([], true))
+      .mockResolvedValueOnce(schemaRolesResponse());
+
+    const permissions = await useSchemaPermissions("pet store");
+
+    expect(permissions.admin.value).toBe(true);
+    expect(permissions.schemaRoleNames.value).toEqual([
+      "DragonKeeper",
+      "Viewer",
+    ]);
+  });
+
+  it("should provide no role names and no admin flag to users who cannot manage", async () => {
+    fetchMock.mockResolvedValueOnce(sessionResponse(["Editor"]));
+
+    const permissions = await useSchemaPermissions("pet store");
+
+    expect(permissions.admin.value).toBe(false);
+    expect(permissions.schemaRoleNames.value).toEqual([]);
+  });
+
   it("should provide no permissions without a schema", async () => {
     const permissions = await useSchemaPermissions(undefined);
 

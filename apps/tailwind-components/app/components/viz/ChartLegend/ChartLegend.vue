@@ -47,7 +47,13 @@
             v-model="legendSelections"
             @change="$emit('legend-item-clicked', legendSelections)"
           />
-          <span class="fill-chart-text">{{ key }}</span>
+          <span
+            class="fill-chart-text"
+            :class="{
+              'italic text-input-description': mutedKeys.includes(key),
+            }"
+            >{{ key }}</span
+          >
         </label>
       </div>
       <div
@@ -65,6 +71,7 @@
           class="text-chart-text"
           :class="{
             'hover:cursor-pointer': enableHovering,
+            'italic !text-input-description': mutedKeys.includes(key),
           }"
         >
           {{ key }}
@@ -87,6 +94,7 @@ interface ILegendProps {
   enableHovering?: boolean;
   enableMultiSelect?: boolean;
   markerType?: LegendMarkerType;
+  mutedKeys?: string[];
 }
 
 withDefaults(defineProps<ILegendProps>(), {
@@ -95,6 +103,7 @@ withDefaults(defineProps<ILegendProps>(), {
   enableHovering: false,
   enableMultiSelect: true,
   markerType: "circle",
+  mutedKeys: () => [],
 });
 
 const emit = defineEmits<{

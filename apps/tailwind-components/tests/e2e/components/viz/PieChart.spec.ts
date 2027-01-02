@@ -12,8 +12,8 @@ test.describe("PieChart:", { tag: "@tw-components @tw-viz" }, () => {
   });
 
   test("segments and labels are rendered", async ({ page }) => {
+    await expect(page.locator("g.pie-group path")).toHaveCount(4);
     const segments = await page.locator("g.pie-group path").all();
-    expect(segments.length).toEqual(4);
     expect(await segments[0].getAttribute("class")).toContain(
       "stroke-chart-paths"
     );
@@ -41,12 +41,13 @@ test.describe("PieChart:", { tag: "@tw-components @tw-viz" }, () => {
   test("hovering legend item emphasizes corresponding segment", async ({
     page,
   }) => {
+    await expect(page.locator("g.pie-group path")).toHaveCount(4);
     const firstLegendItem = await page.locator(
       "ul.list-style-none li div[data-value='Group A']"
     );
     await firstLegendItem.hover();
 
     const segment = await page.locator(".pie-group[data-group='Group A'] path");
-    expect(await segment.getAttribute("class")).toContain("scale-125");
+    await expect(segment).toHaveClass(/scale-125/);
   });
 });

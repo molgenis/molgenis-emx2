@@ -1,7 +1,8 @@
 import type { IChartPalette, IChartData } from "../../../types/cms";
 
-import { scaleOrdinal, schemeBlues } from "d3";
-const d3 = { scaleOrdinal, schemeBlues };
+import { scaleOrdinal } from "d3";
+import { defaultPalette } from "../viz";
+const d3 = { scaleOrdinal };
 
 interface ChartColorPaletteGeneratorProps {
   data: IChartData[];
@@ -36,8 +37,7 @@ export function ColorPaletteGenerator({
     domains = palette.domains;
     colors = palette.colors;
   } else if (!colorPalette && isGroupedChart) {
-    const length = domains.length === 2 ? 3 : domains.length;
-    colors = d3.schemeBlues[length as number] as string[];
+    colors = defaultPalette(domains.length);
   } else if (!colorPalette && hasRowLevelColors) {
     const dataRowColors = data
       .map((row) => {

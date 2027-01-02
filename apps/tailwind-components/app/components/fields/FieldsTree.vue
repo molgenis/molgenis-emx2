@@ -1,0 +1,529 @@
+<script setup lang="ts">
+import {
+  computed,
+  nextTick,
+  onMounted,
+  reactive,
+  ref,
+  useId,
+  watch,
+} from "vue";
+import type { IColumn } from "../../../../metadata-utils/src/types";
+import { describeError } from "../../composables/useDashboardLoad";
+import {
+  useFieldsTreeState,
+  type FieldsTreeState,
+} from "../../composables/useFieldsTreeState";
+import { fieldTag, type IFieldNode } from "../../utils/dimensionNodes";
+import BaseIcon from "../BaseIcon.vue";
+import Button from "../Button.vue";
+import ButtonText from "../button/Text.vue";
+import InputCheckboxIcon from "../input/CheckboxIcon.vue";
+import InputSearch from "../input/Search.vue";
+
+interface IFieldsTree {
+  rootLabel: string;
+  load: (trail: IColumn[]) => Promise<IFieldNode[]>;
+  rowAction?: "add" | "select";
+  state?: FieldsTreeState;
+}
+
+interface INodeRow {
+  type: "node";
+  key: string;
+  node: IFieldNode;
+  depth: number;
+  open: boolean | null;
+  size: number;
+  position: number;
+  label: string;
+  description: string | undefined;
+  tag: string | null;
+}
+
+interface IStatusRow {
+  type: "status";
+  key: string;
+  depth: number;
+  text: string;
+  retry: IFieldNode | null;
+}
+
+interface IHiddenRow {
+  type: "hidden";
+  key: string;
+  depth: number;
+  count: number;
+  node: IFieldNode;
+}
+
+const props = withDefaults(defineProps<IFieldsTree>(), { rowAction: "add" });
+const selecting = computed(() => props.rowAction === "select");
+const selection = defineModel<Set<string>>({ default: () => new Set() });
+const canSelect = (row: INodeRow) =>
+  selecting.value && (row.node.selectable ?? row.node.kind === "column");
+
+function toggleSelected(row: INodeRow) {
+  const next = new Set(selection.value);
+  if (!next.delete(row.key)) next.add(row.key);
+  selection.value = next;
+}
+
+defineExpose({ loadedNodes: () => Object.values(loaded).flat() });
+
+const emit = defineEmits<{
+  add: [node: IFieldNode];
+  dragStart: [node: IFieldNode];
+  dragEnd: [];
+}>();
+
+const uid = useId();
+const { term, scrollTop, loaded, failed, expanded, revealed } =
+  props.state ?? useFieldsTreeState();
+const activeKey = ref("/");
+const loading = reactive<Record<string, boolean>>({});
+const tree = ref<HTMLElement | null>(null);
+const frame = ref<HTMLElement | null>(null);
+const rootNode = computed<IFieldNode>(() => ({
+  kind: "table",
+  dimension: { value: "/", label: props.rootLabel, path: [], columns: [] },
+}));
+
+const keyOf = (node: IFieldNode) => node.dimension.value;
+const labelOf = (node: IFieldNode) =>
+  node.dimension.columns.at(-1)?.label ?? props.rootLabel;
+const descriptionOf = (node: IFieldNode) =>
+  node.dimension.columns.at(-1)?.description;
+
+const inflight = new Map<string, Promise<void>>();
+
+function ensure(node: IFieldNode): Promise<void> {
+  const key = keyOf(node);
+  if (loaded[key]) return Promise.resolve();
+  const running = inflight.get(key);
+  if (running) return running;
+  loading[key] = true;
+  delete failed[key];
+  const request = props
+    .load(node.dimension.columns)
+    .then(
+      (nodes) => {
+        loaded[key] = nodes;
+      },
+      (reason) => {
+        console.error(`The fields of ${labelOf(node)} did not load`, reason);
+        failed[key] = describeError(reason);
+      }
+    )
+    .finally(() => {
+      loading[key] = false;
+      inflight.delete(key);
+    });
+  inflight.set(key, request);
+  return request;
+}
+
+const SEARCH_TABLES = 3;
+const searching = ref(false);
+
+async function loadForSearch() {
+  if (searching.value) return;
+  searching.value = true;
+  try {
+    let level = [rootNode.value];
+    for (let depth = 0; depth < SEARCH_TABLES; depth++) {
+      await Promise.all(level.map(ensure));
+      level = level
+        .flatMap((node) => loaded[keyOf(node)] ?? [])
+        .filter((node) => node.kind === "table");
+    }
+  } finally {
+    searching.value = false;
+  }
+}
+
+onMounted(async () => {
+  await ensure(rootNode.value);
+  await nextTick();
+  if (frame.value) frame.value.scrollTop = scrollTop.value;
+});
+
+const needle = computed(() => term.value.trim().toLowerCase());
+
+watch(needle, (next) => {
+  Object.keys(revealed).forEach((key) => delete revealed[key]);
+  announcement.value = "";
+  if (next !== "") loadForSearch();
+});
+
+function hits(node: IFieldNode): boolean {
+  return [labelOf(node), descriptionOf(node)].some((text) =>
+    text?.toLowerCase().includes(needle.value)
+  );
+}
+
+function reaches(node: IFieldNode): boolean {
+  return hits(node) || (loaded[keyOf(node)]?.some(reaches) ?? false);
+}
+
+function isOpen(node: IFieldNode): boolean {
+  const key = keyOf(node);
+  return (
+    !!expanded[key] ||
+    (needle.value !== "" && (loaded[key]?.some(reaches) ?? false))
+  );
+}
+
+const announcement = ref("");
+
+function reveal(row: IHiddenRow) {
+  const key = keyOf(row.node);
+  revealed[key] = true;
+  announcement.value = `Showing all fields of ${labelOf(row.node)}`;
+  focusRow(key);
+}
+
+const rows = computed<(INodeRow | IStatusRow | IHiddenRow)[]>(() => {
+  const out: (INodeRow | IStatusRow | IHiddenRow)[] = [];
+  const status = (
+    key: string,
+    depth: number,
+    text: string,
+    retry: IFieldNode | null = null
+  ) => out.push({ type: "status", key: `${key}#status`, depth, text, retry });
+  const walk = (nodes: IFieldNode[], depth: number, everyone: boolean) => {
+    const shown = everyone ? nodes : nodes.filter(reaches);
+    shown.forEach((node, index) => {
+      const key = keyOf(node);
+      const expandable = node.kind === "table";
+      const open = expandable ? isOpen(node) : null;
+      out.push({
+        type: "node",
+        key,
+        node,
+        depth,
+        open,
+        size: shown.length,
+        position: index + 1,
+        label: labelOf(node),
+        description: descriptionOf(node),
+        tag: node.dimension.columns.at(-1)
+          ? fieldTag(node.dimension.columns.at(-1)!)
+          : null,
+      });
+      if (!open) return;
+      if (loading[key]) status(key, depth + 1, "Loading");
+      else if (failed[key]) status(key, depth + 1, failed[key], node);
+      else if (loaded[key]?.length === 0) {
+        status(key, depth + 1, "Nothing here to group on");
+      } else {
+        const children = loaded[key] ?? [];
+        const everyone = needle.value === "" || !!revealed[key];
+        walk(children, depth + 1, everyone);
+        const count = everyone
+          ? 0
+          : children.filter((child) => !reaches(child)).length;
+        if (count > 0) {
+          out.push({
+            type: "hidden",
+            key: `${key}#hidden`,
+            depth: depth + 1,
+            count,
+            node,
+          });
+        }
+      }
+    });
+  };
+  walk([rootNode.value], 0, true);
+  if (
+    needle.value !== "" &&
+    out.filter((row) => row.type === "node").length === 1 &&
+    !searching.value
+  ) {
+    out.push({
+      type: "status",
+      key: "none#status",
+      depth: 1,
+      text: "No field matches",
+      retry: null,
+    });
+  }
+  return out;
+});
+
+const nodeRows = computed(() =>
+  rows.value.filter((row): row is INodeRow => row.type === "node")
+);
+
+const tabKey = computed(() =>
+  nodeRows.value.some((row) => row.key === activeKey.value)
+    ? activeKey.value
+    : "/"
+);
+
+function hintOf(row: INodeRow): string | undefined {
+  if (selecting.value) return undefined;
+  return row.node.kind === "table"
+    ? "Press Enter to add a count tile. Press the right arrow to open it."
+    : "Press Enter to add a chart.";
+}
+
+function describedBy(row: INodeRow): string | undefined {
+  const ids = [
+    row.description && `${uid}-description-${row.key}`,
+    hintOf(row) && `${uid}-hint-${row.key}`,
+  ].filter(Boolean);
+  return ids.length ? ids.join(" ") : undefined;
+}
+
+function activate(row: INodeRow) {
+  activeKey.value = row.key;
+  if (canSelect(row)) toggleSelected(row);
+  else if (row.open !== null) toggle(row);
+}
+
+function toggle(row: INodeRow) {
+  const key = row.key;
+  expanded[key] = !row.open;
+  if (expanded[key]) ensure(row.node);
+}
+
+async function focusRow(key: string) {
+  activeKey.value = key;
+  await nextTick();
+  tree.value
+    ?.querySelector<HTMLElement>(`[data-field-key="${CSS.escape(key)}"]`)
+    ?.focus();
+}
+
+function onTreeKey(event: KeyboardEvent, row: INodeRow) {
+  const list = nodeRows.value;
+  const at = list.findIndex((entry) => entry.key === row.key);
+  const move = (target: INodeRow | undefined) => {
+    if (target) focusRow(target.key);
+  };
+  switch (event.key) {
+    case "ArrowDown":
+      move(list[at + 1]);
+      break;
+    case "ArrowUp":
+      move(list[at - 1]);
+      break;
+    case "Home":
+      move(list[0]);
+      break;
+    case "End":
+      move(list.at(-1));
+      break;
+    case "ArrowRight":
+      if (row.open === false) toggle(row);
+      else if (row.open) move(list[at + 1]);
+      break;
+    case "ArrowLeft":
+      if (row.open) toggle(row);
+      else move(list.slice(0, at).findLast((entry) => entry.depth < row.depth));
+      break;
+    case " ":
+      if (!canSelect(row)) return;
+      toggleSelected(row);
+      break;
+    case "Enter":
+      if (canSelect(row)) toggleSelected(row);
+      else if (!selecting.value) emit("add", row.node);
+      else if (row.open !== null) toggle(row);
+      break;
+    default:
+      return;
+  }
+  event.preventDefault();
+}
+
+function hideDragImage(event: DragEvent) {
+  if (!event.dataTransfer?.setDragImage) return;
+  const blank = document.createElement("span");
+  blank.style.position = "fixed";
+  blank.style.top = "-1000px";
+  blank.style.width = "1px";
+  blank.style.height = "1px";
+  document.body.append(blank);
+  event.dataTransfer.setDragImage(blank, 0, 0);
+  requestAnimationFrame(() => blank.remove());
+}
+
+function startDrag(event: DragEvent, node: IFieldNode) {
+  event.dataTransfer?.setData("text/plain", node.dimension.label);
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = "copy";
+  hideDragImage(event);
+  emit("dragStart", node);
+}
+</script>
+
+<template>
+  <div class="flex h-full min-h-0 min-w-0 flex-col gap-2">
+    <p
+      role="status"
+      :class="searching && needle !== '' ? 'text-body-sm' : 'sr-only'"
+    >
+      {{
+        searching && needle !== ""
+          ? "Loading more levels to search"
+          : announcement
+      }}
+    </p>
+    <div
+      data-fields-frame
+      ref="frame"
+      class="min-h-0 flex-1 overflow-y-auto border border-theme rounded-alt bg-content text-record-value"
+      @scroll="scrollTop = frame?.scrollTop ?? 0"
+    >
+      <div
+        data-fields-search
+        class="sticky top-0 z-10 border-b border-b-theme bg-content"
+      >
+        <label :for="`${uid}-search`" class="sr-only">Search fields</label>
+        <InputSearch
+          :id="`${uid}-search`"
+          v-model="term"
+          size="small"
+          flush
+          placeholder="Search fields, three tables deep"
+        />
+      </div>
+      <div
+        ref="tree"
+        role="tree"
+        :aria-label="`Fields of ${rootLabel}`"
+        :aria-multiselectable="selecting ? true : undefined"
+      >
+        <template v-for="row in rows" :key="row.key">
+          <div
+            v-if="row.type === 'node'"
+            role="treeitem"
+            :data-field-key="row.key"
+            :aria-level="row.depth + 1"
+            :aria-setsize="row.size"
+            :aria-posinset="row.position"
+            :aria-expanded="row.open ?? undefined"
+            :aria-labelledby="`${uid}-label-${row.key}`"
+            :aria-checked="canSelect(row) ? selection.has(row.key) : undefined"
+            :aria-describedby="describedBy(row)"
+            :tabindex="tabKey === row.key ? 0 : -1"
+            :draggable="!selecting"
+            class="group/row flex items-start gap-1 py-1 pr-1 hover:bg-hover focus:bg-hover"
+            :class="
+              selecting
+                ? 'cursor-pointer'
+                : 'cursor-grab active:cursor-grabbing'
+            "
+            :style="{ paddingLeft: `${row.depth + 0.25}rem` }"
+            @click="activate(row)"
+            @keydown.self="onTreeKey($event, row)"
+            @dragstart="startDrag($event, row.node)"
+            @dragend="emit('dragEnd')"
+          >
+            <span
+              class="mt-1 flex w-4 shrink-0 justify-center"
+              aria-hidden="true"
+              @click.stop="row.open !== null && toggle(row)"
+            >
+              <BaseIcon
+                v-if="row.open !== null"
+                :name="row.open ? 'caret-down' : 'caret-right'"
+                :width="16"
+              />
+            </span>
+            <span
+              v-if="selecting"
+              aria-hidden="true"
+              class="mt-0.5 flex w-5 shrink-0 justify-center"
+            >
+              <InputCheckboxIcon
+                v-if="canSelect(row)"
+                class="!mr-0"
+                :checked="selection.has(row.key)"
+              />
+            </span>
+            <span class="flex min-w-0 flex-1 flex-col">
+              <span class="flex flex-wrap items-start gap-x-2">
+                <span
+                  :id="`${uid}-label-${row.key}`"
+                  class="min-w-0 break-words text-heading-sm font-bold"
+                  >{{ row.label }}</span
+                >
+                <span
+                  v-if="row.tag"
+                  aria-hidden="true"
+                  class="shrink-0 rounded-alt border border-theme px-1 text-body-xs text-input-description"
+                  >{{ row.tag }}</span
+                >
+              </span>
+              <span
+                v-if="row.description"
+                :id="`${uid}-description-${row.key}`"
+                :title="row.description"
+                class="truncate text-body-xs text-input-description"
+                >{{ row.description }}</span
+              >
+              <span
+                v-if="hintOf(row)"
+                :id="`${uid}-hint-${row.key}`"
+                class="sr-only"
+                >{{ hintOf(row) }}</span
+              >
+            </span>
+            <span
+              v-if="!selecting"
+              class="shrink-0 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover/row:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-focus-within/row:opacity-100"
+            >
+              <Button
+                type="text"
+                size="tiny"
+                icon="drag"
+                iconOnly
+                :label="`Add ${row.label} to the dashboard`"
+                data-field-add
+                :aria-label="`Add ${row.label} to the dashboard`"
+                :tabindex="-1"
+                @click.stop="emit('add', row.node)"
+              />
+            </span>
+          </div>
+          <div
+            v-else-if="row.type === 'hidden'"
+            role="treeitem"
+            data-hidden-line
+            :aria-level="row.depth + 1"
+            class="flex items-center gap-1 py-1 pr-1"
+            :style="{ paddingLeft: `${row.depth + 1.5}rem` }"
+          >
+            <span class="text-body-sm italic text-input-description"
+              >{{ row.count }} field{{ row.count !== 1 ? "s" : "" }} hidden by
+              search</span
+            >
+            <ButtonText class="text-input underline" @click.stop="reveal(row)">
+              (show)
+            </ButtonText>
+          </div>
+          <div
+            v-else
+            role="treeitem"
+            :aria-disabled="row.retry ? undefined : true"
+            :aria-level="row.depth + 1"
+            class="flex items-center gap-2 py-1 pr-1 text-body-sm text-input-description"
+            :style="{ paddingLeft: `${row.depth + 1.5}rem` }"
+          >
+            <span>{{ row.text }}</span>
+            <Button
+              v-if="row.retry"
+              type="text"
+              size="tiny"
+              label="Try again"
+              @click="ensure(row.retry)"
+            />
+          </div>
+        </template>
+      </div>
+    </div>
+  </div>
+</template>

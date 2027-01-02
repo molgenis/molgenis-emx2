@@ -12,6 +12,7 @@ const props = withDefaults(
     buttonAlignment?: "left" | "center" | "right";
     includeFooter?: boolean;
     type?: INotificationType;
+    fullHeight?: boolean;
   }>(),
   {
     show: false,
@@ -20,6 +21,7 @@ const props = withDefaults(
     buttonAlignment: "center",
     includeFooter: true,
     type: "info",
+    fullHeight: false,
   }
 );
 
@@ -76,6 +78,8 @@ const buttonAlignmentSet = {
 };
 const buttonAlignmentClass = buttonAlignmentSet[props.buttonAlignment];
 
+const padded = computed(() => !["success", "error"].includes(props.type));
+
 const bgClass = computed(() => {
   switch (props.type) {
     case "light":
@@ -106,10 +110,13 @@ const bgClass = computed(() => {
     <slot name="button"></slot>
     <template #popper="{ hide }">
       <div
-        :class="`fixed top-8 calc-remaining-max-height overflow-hidden ${bgClass} ${roundedClass} ${fullScreenClass}`"
+        :class="[
+          `fixed top-8 calc-remaining-max-height overflow-hidden ${bgClass} ${roundedClass} ${fullScreenClass}`,
+          { 'h-[calc(100dvh-4rem)]': fullHeight },
+        ]"
       >
-        <div>
-          <div>
+        <div :class="{ 'flex h-full flex-col': fullHeight }">
+          <div :class="{ 'min-h-0 flex-1': fullHeight }">
             <button
               @click="hide()"
               class="absolute top-7 right-7 z-10"
@@ -122,16 +129,21 @@ const bgClass = computed(() => {
             </button>
 
             <div
-              class="overflow-auto calc-remaining-max-height"
+              class="calc-remaining-max-height"
               :class="{
-                'pb-12': !['success', 'error'].includes(type),
+                'h-full overflow-hidden': fullHeight,
+                'overflow-auto': !fullHeight,
+                'pb-12': padded && !fullHeight,
               }"
             >
               <slot :hide="hide"></slot>
             </div>
           </div>
 
-          <div v-if="includeFooter" class="absolute inset-x-0 bottom-0">
+          <div
+            v-if="includeFooter"
+            :class="fullHeight ? 'shrink-0' : 'absolute inset-x-0 bottom-0'"
+          >
             <div
               :class="`flex items-center ${buttonAlignmentClass} px-6 bg-modal-footer h-modal-footer`"
             >
@@ -147,6 +159,7 @@ const bgClass = computed(() => {
 <style>
 .calc-remaining-max-height {
   max-height: calc(100vh - 4rem);
+  max-height: calc(100dvh - 4rem);
 }
 
 body.no-scroll {

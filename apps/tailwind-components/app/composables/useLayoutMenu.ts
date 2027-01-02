@@ -33,6 +33,7 @@ export async function useLayoutMenu(
 
   const defaultSchemaMenu = computed<MenuItem[]>(() => [
     { label: "Tables", location: `/${schema.value}` },
+    { label: "Dashboard", location: `/${schema.value}/dashboard` },
     {
       label: "Schema",
       location: `${schema.value}/schema`,
