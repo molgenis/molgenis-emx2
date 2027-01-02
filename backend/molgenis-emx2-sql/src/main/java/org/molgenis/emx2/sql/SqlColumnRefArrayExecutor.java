@@ -303,7 +303,7 @@ final class SqlColumnRefArrayExecutor {
             + "\nBEGIN"
             + "\n\tPERFORM pg_advisory_xact_lock_shared("
             + TARGET_TABLE_LOCK_SPACE
-            + ", (SELECT tgconstrrelid::int FROM pg_trigger WHERE tgrelid = TG_RELID AND tgname = TG_NAME));"
+            + ", {12}::regclass::oid::int);"
             + "\n\tFOR error_row IN SELECT {1} EXCEPT SELECT {2} FROM {3} WHERE {10} LOOP"
             // exclude if only refLink fields are set
             + "\n\t\tIF {11} THEN"
@@ -336,12 +336,13 @@ final class SqlColumnRefArrayExecutor {
         // 10
         keyword(exceptFilter),
         // 11
-        keyword(nonRefLinkFieldsAreNotNull));
+        keyword(nonRefLinkFieldsAreNotNull),
+        // 12
+        inline(jooq.render(toTable)));
 
     // add the trigger
     jooq.execute(
         "CREATE CONSTRAINT TRIGGER {0} "
-            // FROM {3} sets tgconstrrelid, the save-side lock key; without it no lock is taken
             + "\n\tAFTER INSERT OR UPDATE OF {1} ON {2} FROM {3}"
             + "\n\tDEFERRABLE INITIALLY IMMEDIATE "
             + "\n\tFOR EACH ROW EXECUTE PROCEDURE {4}()",
