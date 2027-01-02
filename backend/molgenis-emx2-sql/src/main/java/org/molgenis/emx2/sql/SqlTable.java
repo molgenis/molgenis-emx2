@@ -286,7 +286,7 @@ public class SqlTable implements Table {
       // Validate
       rowProcessor.validateAndCompute(updatePreview);
 
-      count.set(count.get() + table.updateBatch(table, updatePreview, updateColumns));
+      count.set(count.get() + table.updateBatch(updatePreview, updateColumns));
 
     } else if (SAVE.equals(transactionType) || INSERT.equals(transactionType)) {
       List<Column> insertColumns = getInsertColumns(table, columnsProvided);
@@ -462,19 +462,44 @@ public class SqlTable implements Table {
     return this.tableListener;
   }
 
+  /** All ancestors root first, then this table; a diamond contains the shared root only once. */
+  private List<SqlTable> getInheritanceChain() {
+    List<SqlTable> result = new ArrayList<>();
+    for (TableMetadata ancestor : getMetadata().getAncestorsRootFirst()) {
+      result.add(db.getSchema(ancestor.getSchemaName()).getTable(ancestor.getTableName()));
+    }
+    result.add(this);
+    return result;
+  }
+
+  private boolean isRoot() {
+    return getMetadata().getInheritNames().isEmpty();
+  }
+
   private List<Record> insertBatch(
       List<Row> rows, boolean updateOnConflict, List<Column> updateColumns) {
-    boolean inherit = getMetadata().getInheritName() != null;
-    if (inherit) {
-      insertIntoInheritedTable(rows, updateOnConflict, updateColumns);
-    }
+    List<Record> records = Collections.emptyList();
+    for (SqlTable current : getInheritanceChain()) {
+      List<Column> columns = getLocalStoredColumns(current, updateColumns);
+      if (columns.isEmpty()) {
+        continue;
+      }
+      records = current.insertLocalBatch(rows, updateOnConflict, columns);
 
-    List<Column> columns = getLocalStoredColumns(this, updateColumns);
-    if (columns.isEmpty()) {
-      return Collections.emptyList();
+      List<Column> autoIdColumns =
+          current.getMetadata().getPrimaryKeyColumns().stream()
+              .filter(c -> AUTO_ID.equals(c.getColumnType()))
+              .toList();
+      for (int i = 0; i < records.size(); i++) {
+        copyRecordValuesIntoRows(rows.get(i), records.get(i), autoIdColumns);
+      }
     }
+    return records;
+  }
 
-    MgDefaults mgDefaults = inherit ? null : MgDefaults.of(this);
+  private List<Record> insertLocalBatch(
+      List<Row> rows, boolean updateOnConflict, List<Column> columns) {
+    MgDefaults mgDefaults = isRoot() ? MgDefaults.of(this) : null;
 
     InsertValuesStepN<Record> step = createInsertStep(columns);
     addRowsToInsertStep(step, rows, columns, mgDefaults);
@@ -483,21 +508,6 @@ public class SqlTable implements Table {
     }
 
     return step.returningResult(getMetadata().getPrimaryKeyFields()).fetch();
-  }
-
-  private void insertIntoInheritedTable(
-      List<Row> rows, boolean updateOnConflict, List<Column> updateColumns) {
-    SqlTable inheritedTable = getInheritedTable();
-    List<Record> records = inheritedTable.insertBatch(rows, updateOnConflict, updateColumns);
-
-    List<Column> autoIdColumns =
-        inheritedTable.getMetadata().getPrimaryKeyColumns().stream()
-            .filter(c -> AUTO_ID.equals(c.getColumnType()))
-            .toList();
-
-    for (int i = 0; i < records.size(); i++) {
-      copyRecordValuesIntoRows(rows.get(i), records.get(i), autoIdColumns);
-    }
   }
 
   private InsertValuesStepN<Record> createInsertStep(List<Column> columns) {
@@ -597,28 +607,28 @@ public class SqlTable implements Table {
     return table.getSchema().getDatabase().getActiveUsername();
   }
 
-  private int updateBatch(SqlTable table, List<Row> rows, List<Column> updateColumns) {
-    boolean inherit = table.getMetadata().getInheritName() != null;
+  private int updateBatch(List<Row> rows, List<Column> updateColumns) {
     int count = 0;
-    if (inherit) {
-      SqlTable inheritedTable = table.getInheritedTable();
-      count = inheritedTable.updateBatch(inheritedTable, rows, updateColumns);
+    for (SqlTable current : getInheritanceChain()) {
+      List<Column> columns = getLocalStoredColumns(current, updateColumns);
+      if (!columns.isEmpty()) {
+        count = current.updateLocalBatch(rows, columns);
+      }
     }
+    return count;
+  }
 
-    List<Column> columns = getLocalStoredColumns(table, updateColumns);
-    if (columns.isEmpty()) {
-      return count;
-    }
-    List<Column> pkeyFields = table.getMetadata().getPrimaryKeyColumns();
+  private int updateLocalBatch(List<Row> rows, List<Column> columns) {
+    List<Column> pkeyFields = getMetadata().getPrimaryKeyColumns();
 
     // create batch of updates
     List<UpdateConditionStep> list = new ArrayList();
     LocalDateTime now = LocalDateTime.now();
-    Username activeUser = getActiveUser(table);
-    boolean mayOverrideMgValues = mayOverrideMgValues(table);
+    Username activeUser = getActiveUser(this);
+    boolean mayOverrideMgValues = mayOverrideMgValues(this);
     for (Row row : rows) {
       Map<String, Object> values = getSelectedRowValues(columns, row);
-      if (!inherit) {
+      if (isRoot()) {
         putMgValue(values, MG_UPDATEDBY, mayOverrideMgValues, activeUser.value());
         putMgValue(values, MG_UPDATEDON, mayOverrideMgValues, now);
         if (mayOverrideMgValues) {
@@ -630,14 +640,10 @@ public class SqlTable implements Table {
       }
 
       list.add(
-          table
-              .getJooq()
-              .update(table.getJooqTable())
-              .set(values)
-              .where(table.getUpdateCondition(row, pkeyFields)));
+          getJooq().update(getJooqTable()).set(values).where(getUpdateCondition(row, pkeyFields)));
     }
 
-    return Arrays.stream(table.getJooq().batch(list).execute()).reduce(Integer::sum).getAsInt();
+    return Arrays.stream(getJooq().batch(list).execute()).reduce(Integer::sum).getAsInt();
   }
 
   private static boolean allRowsProvide(List<Row> rows, String columnName) {
@@ -723,7 +729,7 @@ public class SqlTable implements Table {
             nrDeleted.addAndGet(deleteBatch(table, batch));
 
             // finally delete in superclass
-            if (table.getMetadata().getInheritName() != null) {
+            if (!table.isRoot()) {
               table.getInheritedTable().delete(rows);
             }
 
@@ -809,14 +815,19 @@ public class SqlTable implements Table {
    */
   private List<Row> getRowsByRowKey(Collection<Row> keyColumns, boolean skipBinaryData) {
     List<Row> localRows = getLocalRowsByRowKey(keyColumns, skipBinaryData);
-    SqlTable inheritedTable = getInheritedTable();
-    if (inheritedTable == null || localRows.isEmpty()) {
+    if (isRoot() || localRows.isEmpty()) {
       return localRows;
     }
     List<Column> primaryKeyColumns = getMetadata().getPrimaryKeyColumns();
-    List<Row> inheritedRows = inheritedTable.getRowsByRowKey(localRows, skipBinaryData);
-    // local values win over the inherited ones, the key columns are identical in both
-    return merge(pair(localRows, inheritedRows, primaryKeyColumns), primaryKeyColumns);
+    List<Row> result = localRows;
+    for (SqlTable current : getInheritanceChain().reversed()) {
+      if (current != this) {
+        List<Row> inheritedRows = current.getLocalRowsByRowKey(localRows, skipBinaryData);
+        // local values win over the inherited ones, the key columns are identical in both
+        result = merge(pair(result, inheritedRows, primaryKeyColumns), primaryKeyColumns);
+      }
+    }
+    return result;
   }
 
   /**

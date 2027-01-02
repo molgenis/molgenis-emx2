@@ -513,9 +513,9 @@ class TableInheritanceTest extends RdfServiceTestRunner {
     void testTableClassColumnPresentInSchema() {
       // Precondition: Ensures the mg_tableclass tests are not trivially passing.
       assertNotNull(tableInherTest.getTable("Root").getMetadata().getLocalColumn(MG_TABLECLASS));
-      assertNotNull(tableInherTest.getTable("Child").getMetadata().getLocalColumn(MG_TABLECLASS));
+      assertNotNull(tableInherTest.getTable("Child").getMetadata().getColumn(MG_TABLECLASS));
       assertNotNull(
-          tableInherExtTest.getTable("ExternalChild").getMetadata().getLocalColumn(MG_TABLECLASS));
+          tableInherExtTest.getTable("ExternalChild").getMetadata().getColumn(MG_TABLECLASS));
     }
 
     @Test

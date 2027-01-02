@@ -36,9 +36,8 @@ public final class TableSort {
         boolean depends = false;
 
         for (TableMetadata other : todo) {
-          if (current.getInheritName() != null
-              && current.getImportSchema() == null
-              && other.equals(current.getInheritedTable())) {
+          if (current.getImportSchema() == null
+              && current.getInheritNames().contains(other.getTableName())) {
             depends = true;
             break;
           }

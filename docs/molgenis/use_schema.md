@@ -500,6 +500,25 @@ You can reuse table definitions, and make more specialized tables using 'tableEx
 Should contain the value of an existing tableName. When providing tableExtends, the column with 'columnName' should be empty. It means the columns defined in
 that tableName will be added to this table. In addition, rows added to this table, will also be visible in the table that is extended.
 
+To extend several tables, list their names separated by commas. In a CSV file, put quotes around the list. The table gets the columns of every parent, and its
+rows are visible in every parent.
+
+All parents must share one root table. In this example the root table is Animal: Swimmer and Runner extend Animal, and Amphibian extends both. The four tables
+are connected like a diamond, so this is also called 'diamond inheritance'.
+
+| tableName | tableExtends   | columnName | key |
+| --------- | -------------- | ---------- | --- |
+| Animal    |                |            |     |
+| Animal    |                | name       | 1   |
+| Swimmer   | Animal         |            |     |
+| Swimmer   |                | depth      |     |
+| Runner    | Animal         |            |     |
+| Runner    |                | speed      |     |
+| Amphibian | Swimmer,Runner |            |     |
+
+- Two parents cannot define a column with the same name.
+- A 'refSchema' applies to every parent in the list.
+
 ## molgenis_ontologies
 
 ## Cross schema references/extends
