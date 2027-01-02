@@ -5,15 +5,20 @@ import static org.jooq.impl.DSL.name;
 import static org.molgenis.emx2.sql.SqlColumnExecutor.validateColumn;
 import static org.molgenis.emx2.sql.SqlTableMetadataExecutor.getJooqTable;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.jooq.ConstraintForeignKeyOnStep;
 import org.jooq.DSLContext;
 import org.jooq.Name;
+import org.jooq.Record;
 import org.molgenis.emx2.Column;
+import org.molgenis.emx2.Reference;
 
 /** Create ref constraints. Might be composite key so therefore using Column...column parameters. */
 public final class SqlColumnRefExecutor {
+  private static final int MAX_IDENTIFIER_BYTES = 63;
+
   private SqlColumnRefExecutor() {
     // hide
   }
@@ -24,6 +29,45 @@ public final class SqlColumnRefExecutor {
         .execute();
     // expensive???
     jooq.execute("DROP INDEX IF EXISTS {0}", name(column.getSchemaName(), getIndexName(column)));
+  }
+
+  /**
+   * The key follows a table rename by itself, but its name holds the table name and may be stale.
+   */
+  public static void renameRefConstraint(DSLContext jooq, Column column, String newRefTableName) {
+    String newName = getRefConstraintName(column, newRefTableName);
+    String[] columnNames =
+        column.getReferences().stream().map(Reference::getColumnName).toArray(String[]::new);
+    Record constraintRecord =
+        jooq.fetchOne(
+            """
+            SELECT c.conname FROM pg_constraint c
+            WHERE c.contype = 'f' AND c.conrelid = ?::regclass AND c.confrelid = ?::regclass
+              AND c.conkey::int[] = (SELECT array_agg(a.attnum::int ORDER BY a.attnum)
+                                     FROM pg_attribute a
+                                     WHERE a.attrelid = c.conrelid AND a.attname = ANY(?::text[]))
+            """,
+            jooq.render(getJooqTable(column.getTable()).getQualifiedName()),
+            jooq.render(name(column.getRefSchemaName(), column.getRefTableName())),
+            columnNames);
+    if (constraintRecord == null) {
+      return;
+    }
+    String currentName = constraintRecord.get(0, String.class);
+    if (!currentName.equals(truncateToIdentifier(newName))) {
+      jooq.execute(
+          "ALTER TABLE {0} RENAME CONSTRAINT {1} TO {2}",
+          getJooqTable(column.getTable()), name(currentName), name(newName));
+    }
+  }
+
+  private static String truncateToIdentifier(String constraintName) {
+    byte[] bytes = constraintName.getBytes(StandardCharsets.UTF_8);
+    int length = Math.min(bytes.length, MAX_IDENTIFIER_BYTES);
+    while (length > 0 && length < bytes.length && (bytes[length] & 0xC0) == 0x80) {
+      length--;
+    }
+    return new String(bytes, 0, length, StandardCharsets.UTF_8);
   }
 
   public static void createRefConstraints(DSLContext jooq, Column refColumn) {
@@ -92,12 +136,15 @@ public final class SqlColumnRefExecutor {
         + "_FKINDEX";
   }
 
-  private static String getRefConstraintName(Column... column) {
-    Column column1 = column[0];
-    return column1.getTable().getTableName()
+  private static String getRefConstraintName(Column column) {
+    return getRefConstraintName(column, column.getRefTableName());
+  }
+
+  private static String getRefConstraintName(Column column, String refTableName) {
+    return column.getTable().getTableName()
         + "."
-        + List.of(column).stream().map(Column::getName).collect(Collectors.joining(","))
+        + column.getName()
         + " REFERENCES "
-        + column1.getRefTableName();
+        + refTableName;
   }
 }

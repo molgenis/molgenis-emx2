@@ -26,7 +26,6 @@ final class ColumnChanges {
         && Objects.equals(current.getDisplay(), changed.getDisplay())
         && Objects.equals(current.getLabels(), changed.getLabels())
         && Objects.equals(current.getDescriptions(), changed.getDescriptions())
-        && Objects.equals(current.getSettings(), changed.getSettings())
         && Arrays.equals(semanticsOf(current), semanticsOf(changed))
         && Arrays.equals(current.getProfiles(), changed.getProfiles())
         && Arrays.equals(current.getAllowedValues(), changed.getAllowedValues());

@@ -22,7 +22,8 @@ import org.slf4j.LoggerFactory;
 
 public final class Migrations {
   // version the current software needs to work
-  private static final int SOFTWARE_DATABASE_VERSION = 41;
+  private static final int SOFTWARE_DATABASE_VERSION = 42;
+  private static final int REF_ARRAY_LOCK_VERSION = 42;
   public static final int MAX_EXECUTION_TIME_FOR_LONG_JOBS_IN_SECONDS = 180;
   private static Logger logger = LoggerFactory.getLogger(Migrations.class);
 
@@ -31,11 +32,10 @@ public final class Migrations {
   }
 
   public static synchronized void initOrMigrate(SqlDatabase db) {
+    int version = getVersion(db.getJooq());
     db.tx(
         // transaction ensures migration succeeds completely or is rolled back completely
         tdb -> {
-          int version = getVersion(db.getJooq());
-
           // -1 getVersion indicates schema does not exist
           if (version < 0) {
             init(((SqlDatabase) tdb).getJooq());
@@ -258,9 +258,17 @@ public final class Migrations {
             executeMigrationFile(tdb, "migration40.sql", "add column_metadata.display");
           }
 
-          // if success, update version to SOFTWARE_DATABASE_VERSION
-          updateDatabaseVersion((SqlDatabase) tdb, SOFTWARE_DATABASE_VERSION);
+          // a crash in the rebuild below leaves 41, so later steps here rerun: keep them idempotent
+          updateDatabaseVersion(
+              (SqlDatabase) tdb,
+              version < REF_ARRAY_LOCK_VERSION
+                  ? REF_ARRAY_LOCK_VERSION - 1
+                  : SOFTWARE_DATABASE_VERSION);
         });
+
+    if (version < REF_ARRAY_LOCK_VERSION && rebuildRefArrayChecks(db)) {
+      updateDatabaseVersion(db, SOFTWARE_DATABASE_VERSION);
+    }
   }
 
   private static void executeMigration7(SqlDatabase tdb, String message) {
@@ -329,6 +337,68 @@ public final class Migrations {
       throw new MolgenisException("Execute migration failed", e);
     } finally {
       jooq.settings().setQueryTimeout(MAX_EXECUTION_TIME_IN_SECONDS);
+    }
+  }
+
+  /**
+   * Rebuilds the check functions and triggers of every ref_array column, so they take the lock.
+   * Runs outside the migration transaction: one transaction per column keeps the lock table small.
+   * Returns whether every column was rebuilt.
+   */
+  private static boolean rebuildRefArrayChecks(SqlDatabase db) {
+    List<Column> columns = refArrayColumns(db);
+    int failed = 0;
+    DSLContext jooq = db.getJooq();
+    try {
+      jooq.settings().setQueryTimeout(MAX_EXECUTION_TIME_FOR_LONG_JOBS_IN_SECONDS);
+      for (Column column : columns) {
+        if (!rebuildRefArrayCheck(db, column)) {
+          failed++;
+        }
+      }
+    } finally {
+      jooq.settings().setQueryTimeout(MAX_EXECUTION_TIME_IN_SECONDS);
+    }
+    int rebuilt = columns.size() - failed;
+    if (failed > 0) {
+      logger.warn(
+          "migration 42 rebuilt {} ref_array checks, {} failed and keep the check without the lock;"
+              + " the rebuild runs again at the next start",
+          rebuilt,
+          failed);
+      return false;
+    }
+    logger.info("migration 42 rebuilt {} ref_array checks so they take the lock", rebuilt);
+    return true;
+  }
+
+  private static List<Column> refArrayColumns(SqlDatabase db) {
+    return db.getSchemaNames().stream()
+        .flatMap(schemaName -> db.getSchema(schemaName).getMetadata().getTables().stream())
+        .flatMap(table -> table.getStoredColumns().stream())
+        .filter(column -> !column.isInherited() && column.isRefArray())
+        .toList();
+  }
+
+  /** A column that cannot be rebuilt keeps its old check, so the server still starts. */
+  private static boolean rebuildRefArrayCheck(SqlDatabase db, Column column) {
+    try {
+      db.getJooq()
+          .transaction(
+              config -> {
+                DSLContext jooq = using(config);
+                SqlColumnRefArrayExecutor.removeRefArrayConstraints(jooq, column);
+                SqlColumnRefArrayExecutor.createRefArrayConstraints(jooq, column);
+              });
+      return true;
+    } catch (RuntimeException e) {
+      logger.warn(
+          "migration 42 could not rebuild the ref_array check of column {}.{}.{}: {}",
+          column.getSchemaName(),
+          column.getTableName(),
+          column.getName(),
+          e.getMessage());
+      return false;
     }
   }
 
