@@ -5,6 +5,7 @@ import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.time.Period;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.Temporal;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -25,6 +26,7 @@ public sealed interface GroupBreaks
     permits GroupBreaksByValue, GroupBreaksByWholeYears, GroupBreaksByYears {
 
   Pattern PERIOD = Pattern.compile("([1-9]\\d{0,3}) years?");
+  Pattern FIVE_OR_MORE_DIGITS = Pattern.compile("^-?\\d{5,}");
 
   /** The number of the bin that holds the value. A higher value never has a lower number. */
   Field<Integer> binNumber(Field<?> value);
@@ -55,11 +57,14 @@ public sealed interface GroupBreaks
     Object lower = lowerBound(binNumber);
     Object upper = upperBound(binNumber);
     if (lower == null) {
-      return "x < " + toLabelText(upper);
+      return (upper instanceof Temporal ? "before " : "under ") + toLabelText(upper);
     }
-    return upper == null
-        ? "x ≥ " + toLabelText(lower)
-        : toLabelText(lower) + " ≤ x < " + toLabelText(upper);
+    if (upper == null) {
+      return lower instanceof Temporal
+          ? "from " + toLabelText(lower)
+          : toLabelText(lower) + " and over";
+    }
+    return toLabelText(lower) + " to " + toLabelText(upper);
   }
 
   /** Also true for a date without {@code groupBreaks}, because that has a break every year. */
@@ -203,7 +208,12 @@ public sealed interface GroupBreaks
     };
   }
 
+  /** A number below 10,000 has no separator, because it can be a year. */
   private static String toLabelText(Object bound) {
-    return bound instanceof Period period ? String.valueOf(period.getYears()) : toText(bound);
+    String text =
+        bound instanceof Period period ? String.valueOf(period.getYears()) : toText(bound);
+    return FIVE_OR_MORE_DIGITS
+        .matcher(text)
+        .replaceFirst(digits -> digits.group().replaceAll("\\B(?=(\\d{3})+$)", ","));
   }
 }
