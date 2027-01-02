@@ -154,7 +154,8 @@ class TestModulePermissions {
 
     assertEquals(List.of(1), volumes(USER_A, SAMPLE));
     Table samples = as(USER_A, SAMPLE);
-    assertThrows(MolgenisException.class, () -> samples.update(row("id", "s1", "volume", 9)));
+    Row change = row("id", "s1", "volume", 9);
+    assertThrows(MolgenisException.class, () -> samples.update(change));
 
     assertEquals(List.of(1), volumesAsAdmin());
   }
