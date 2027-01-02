@@ -8,6 +8,7 @@ import static org.molgenis.emx2.ColumnType.REF;
 import static org.molgenis.emx2.ColumnType.REF_ARRAY;
 import static org.molgenis.emx2.TableMetadata.table;
 
+import org.jooq.impl.DSL;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -124,6 +125,46 @@ class TestRenameReferencedTableOrKey {
                 .getSchema(SCHEMA_NAME)
                 .getTable("Visit")
                 .insert(new Row().setString("id", "v1").setString("hospital", "not a key")));
+  }
+
+  @Test
+  void renamingTheReferencedTableRepairsAForeignKeyStillNamedAfterAnOlderTableName() {
+    SchemaMetadata withRef = new SchemaMetadata();
+    withRef.create(
+        table("Visit")
+            .add(column("id").setPkey())
+            .add(column("hospital").setType(REF).setRefTable("Hospital")));
+    schema.migrate(withRef);
+    ((SqlDatabase) database)
+        .getJooq()
+        .execute(
+            "ALTER TABLE {0} RENAME CONSTRAINT {1} TO {2}",
+            DSL.name(SCHEMA_NAME, "Visit"),
+            DSL.name("Visit.hospital REFERENCES Hospital"),
+            DSL.name("Visit.hospital REFERENCES Legacy"));
+
+    SchemaMetadata rename = new SchemaMetadata();
+    rename.create(table("Clinic").setOldName("Hospital").add(column("name").setPkey()));
+    schema.migrate(rename);
+
+    Schema current = database.getSchema(SCHEMA_NAME);
+    assertForeignKeyRefusal(
+        () ->
+            current
+                .getTable("Visit")
+                .insert(new Row().setString("id", "v1").setString("hospital", "unknown")));
+    SchemaMetadata retype = new SchemaMetadata();
+    retype.create(
+        table("Visit")
+            .add(column("id").setPkey())
+            .add(column("hospital").setType(ColumnType.STRING)));
+    schema.migrate(retype);
+    assertDoesNotThrow(
+        () ->
+            database
+                .getSchema(SCHEMA_NAME)
+                .getTable("Visit")
+                .insert(new Row().setString("id", "v2").setString("hospital", "not a key")));
   }
 
   @Test

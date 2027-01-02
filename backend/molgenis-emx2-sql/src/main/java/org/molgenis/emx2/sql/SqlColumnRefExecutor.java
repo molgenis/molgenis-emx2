@@ -11,7 +11,9 @@ import java.util.stream.Collectors;
 import org.jooq.ConstraintForeignKeyOnStep;
 import org.jooq.DSLContext;
 import org.jooq.Name;
+import org.jooq.Record;
 import org.molgenis.emx2.Column;
+import org.molgenis.emx2.Reference;
 
 /** Create ref constraints. Might be composite key so therefore using Column...column parameters. */
 public final class SqlColumnRefExecutor {
@@ -30,15 +32,32 @@ public final class SqlColumnRefExecutor {
   }
 
   /**
-   * PostgreSQL follows a table rename in the key itself, but the name of the key holds the table.
+   * The key follows a table rename by itself, but its name holds the table name and may be stale.
    */
   public static void renameRefConstraint(DSLContext jooq, Column column, String newRefTableName) {
-    String oldName = truncateToIdentifier(getRefConstraintName(column));
-    String newName = truncateToIdentifier(getRefConstraintName(column, newRefTableName));
-    if (!oldName.equals(newName)) {
+    String newName = getRefConstraintName(column, newRefTableName);
+    String[] columnNames =
+        column.getReferences().stream().map(Reference::getColumnName).toArray(String[]::new);
+    Record constraintRecord =
+        jooq.fetchOne(
+            """
+            SELECT c.conname FROM pg_constraint c
+            WHERE c.contype = 'f' AND c.conrelid = ?::regclass AND c.confrelid = ?::regclass
+              AND c.conkey::int[] = (SELECT array_agg(a.attnum::int ORDER BY a.attnum)
+                                     FROM pg_attribute a
+                                     WHERE a.attrelid = c.conrelid AND a.attname = ANY(?::text[]))
+            """,
+            jooq.render(getJooqTable(column.getTable()).getQualifiedName()),
+            jooq.render(name(column.getRefSchemaName(), column.getRefTableName())),
+            columnNames);
+    if (constraintRecord == null) {
+      return;
+    }
+    String currentName = constraintRecord.get(0, String.class);
+    if (!currentName.equals(truncateToIdentifier(newName))) {
       jooq.execute(
           "ALTER TABLE {0} RENAME CONSTRAINT {1} TO {2}",
-          getJooqTable(column.getTable()), name(oldName), name(newName));
+          getJooqTable(column.getTable()), name(currentName), name(newName));
     }
   }
 

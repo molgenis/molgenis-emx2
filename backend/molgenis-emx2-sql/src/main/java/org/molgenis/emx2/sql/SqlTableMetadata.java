@@ -183,10 +183,10 @@ class SqlTableMetadata extends TableMetadata {
             .toList();
 
     // rename table and triggers
-    SqlTableMetadataExecutor.executeAlterName(tm.getJooq(), tm, newName);
     incomingRefs.stream()
         .filter(Column::isRef)
-        .forEach(ref -> renameRefConstraint(tm.getJooq(), ref, newName));
+        .forEach(ref -> renameRefConstraint(tm.getJooq(), currentColumn(db, ref), newName));
+    SqlTableMetadataExecutor.executeAlterName(tm.getJooq(), tm, newName);
 
     // update metadata
     MetadataUtils.alterTableName(tm.getJooq(), tm, newName);
@@ -229,12 +229,14 @@ class SqlTableMetadata extends TableMetadata {
   private static void createIncomingRefConstraints(Database db, List<Column> refs) {
     DSLContext jooq = ((SqlDatabase) db).getJooq();
     for (Column ref : refs) {
-      Column current =
-          db.getSchemaMetadata(ref.getSchemaName())
-              .getTableMetadata(ref.getTableName())
-              .getLocalColumn(ref.getName());
-      executeCreateRefConstraints(jooq, current);
+      executeCreateRefConstraints(jooq, currentColumn(db, ref));
     }
+  }
+
+  private static Column currentColumn(Database db, Column ref) {
+    return db.getSchemaMetadata(ref.getSchemaName())
+        .getTableMetadata(ref.getTableName())
+        .getLocalColumn(ref.getName());
   }
 
   private static List<Column> incomingRefsWhenPrimaryKeyRenamed(
