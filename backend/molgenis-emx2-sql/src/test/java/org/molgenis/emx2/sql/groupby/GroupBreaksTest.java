@@ -172,41 +172,41 @@ class GroupBreaksTest {
         Arguments.of(
             "number breaks: outer bins open, a break opens the bin it starts",
             "age",
-            "[{\"_count\":1,\"age\":{\"name\":\",18\",\"label\":\"x < 18\"}},"
-                + "{\"_count\":2,\"age\":{\"name\":\"18,65\",\"label\":\"18 ≤ x < 65\"}},"
-                + "{\"_count\":1,\"age\":{\"name\":\"65,\",\"label\":\"x ≥ 65\"}},"
+            "[{\"_count\":1,\"age\":{\"name\":\",18\",\"label\":\"under 18\"}},"
+                + "{\"_count\":2,\"age\":{\"name\":\"18,65\",\"label\":\"18 to 65\"}},"
+                + "{\"_count\":1,\"age\":{\"name\":\"65,\",\"label\":\"65 and over\"}},"
                 + "{\"_count\":2,\"age\":null}]"),
         Arguments.of(
             "decimal breaks, typed as decimals",
             "weight",
-            "[{\"_count\":1,\"weight\":{\"name\":\",50.5\",\"label\":\"x < 50.5\"}},"
-                + "{\"_count\":1,\"weight\":{\"name\":\"50.5,80\",\"label\":\"50.5 ≤ x < 80\"}},"
-                + "{\"_count\":1,\"weight\":{\"name\":\"80,\",\"label\":\"x ≥ 80\"}},"
+            "[{\"_count\":1,\"weight\":{\"name\":\",50.5\",\"label\":\"under 50.5\"}},"
+                + "{\"_count\":1,\"weight\":{\"name\":\"50.5,80\",\"label\":\"50.5 to 80\"}},"
+                + "{\"_count\":1,\"weight\":{\"name\":\"80,\",\"label\":\"80 and over\"}},"
                 + "{\"_count\":3,\"weight\":null}]"),
         Arguments.of(
             "long breaks beyond the int range",
             "big",
-            "[{\"_count\":1,\"big\":{\"name\":\",10000000000\",\"label\":\"x < 10000000000\"}},"
-                + "{\"_count\":2,\"big\":{\"name\":\"10000000000,\",\"label\":\"x ≥ 10000000000\"}},"
+            "[{\"_count\":1,\"big\":{\"name\":\",10000000000\",\"label\":\"under 10,000,000,000\"}},"
+                + "{\"_count\":2,\"big\":{\"name\":\"10000000000,\",\"label\":\"10,000,000,000 and over\"}},"
                 + "{\"_count\":3,\"big\":null}]"),
         Arguments.of(
             "date breaks",
             "seen",
-            "[{\"_count\":1,\"seen\":{\"name\":\",2000-01-01\",\"label\":\"x < 2000-01-01\"}},"
-                + "{\"_count\":1,\"seen\":{\"name\":\"2000-01-01,2010-01-01\",\"label\":\"2000-01-01 ≤ x < 2010-01-01\"}},"
-                + "{\"_count\":1,\"seen\":{\"name\":\"2010-01-01,\",\"label\":\"x ≥ 2010-01-01\"}},"
+            "[{\"_count\":1,\"seen\":{\"name\":\",2000-01-01\",\"label\":\"before 2000-01-01\"}},"
+                + "{\"_count\":1,\"seen\":{\"name\":\"2000-01-01,2010-01-01\",\"label\":\"2000-01-01 to 2010-01-01\"}},"
+                + "{\"_count\":1,\"seen\":{\"name\":\"2010-01-01,\",\"label\":\"from 2010-01-01\"}},"
                 + "{\"_count\":3,\"seen\":null}]"),
         Arguments.of(
             "datetime breaks keep the time part",
             "stamp",
-            "[{\"_count\":1,\"stamp\":{\"name\":\",2000-01-01T00:00:00\",\"label\":\"x < 2000-01-01T00:00:00\"}},"
-                + "{\"_count\":2,\"stamp\":{\"name\":\"2000-01-01T00:00:00,\",\"label\":\"x ≥ 2000-01-01T00:00:00\"}},"
+            "[{\"_count\":1,\"stamp\":{\"name\":\",2000-01-01T00:00:00\",\"label\":\"before 2000-01-01T00:00:00\"}},"
+                + "{\"_count\":2,\"stamp\":{\"name\":\"2000-01-01T00:00:00,\",\"label\":\"from 2000-01-01T00:00:00\"}},"
                 + "{\"_count\":3,\"stamp\":null}]"),
         Arguments.of(
             "date period of five years",
             "born",
-            "[{\"_count\":2,\"born\":{\"name\":\"2000-01-01,2005-01-01\",\"label\":\"2000-01-01 ≤ x < 2005-01-01\"}},"
-                + "{\"_count\":1,\"born\":{\"name\":\"2005-01-01,2010-01-01\",\"label\":\"2005-01-01 ≤ x < 2010-01-01\"}},"
+            "[{\"_count\":2,\"born\":{\"name\":\"2000-01-01,2005-01-01\",\"label\":\"2000-01-01 to 2005-01-01\"}},"
+                + "{\"_count\":1,\"born\":{\"name\":\"2005-01-01,2010-01-01\",\"label\":\"2005-01-01 to 2010-01-01\"}},"
                 + "{\"_count\":3,\"born\":null}]"),
         Arguments.of(
             "datetime without breaks stays per year and keeps the time part",
@@ -374,15 +374,15 @@ class GroupBreaksTest {
             row("id", "no age"));
     assertEquals(
         GROUP_BY
-            + "{\"_count\":1,\"age\":{\"name\":\"P0Y,P1Y\",\"label\":\"0 ≤ x < 1\"}},"
-            + "{\"_count\":2,\"age\":{\"name\":\"P1Y,P40Y\",\"label\":\"1 ≤ x < 40\"}},"
-            + "{\"_count\":1,\"age\":{\"name\":\"P40Y,\",\"label\":\"x ≥ 40\"}},"
+            + "{\"_count\":1,\"age\":{\"name\":\"P0Y,P1Y\",\"label\":\"0 to 1\"}},"
+            + "{\"_count\":2,\"age\":{\"name\":\"P1Y,P40Y\",\"label\":\"1 to 40\"}},"
+            + "{\"_count\":1,\"age\":{\"name\":\"P40Y,\",\"label\":\"40 and over\"}},"
             + "{\"_count\":1,\"age\":null}]}",
         schema.groupBy(PEOPLE).select(s(COUNT), s("age")).retrieveJSON());
     assertEquals(
         GROUP_BY
-            + "{\"_count\":1,\"ages\":{\"name\":\",P40Y\",\"label\":\"x < 40\"}},"
-            + "{\"_count\":1,\"ages\":{\"name\":\"P40Y,\",\"label\":\"x ≥ 40\"}},"
+            + "{\"_count\":1,\"ages\":{\"name\":\",P40Y\",\"label\":\"under 40\"}},"
+            + "{\"_count\":1,\"ages\":{\"name\":\"P40Y,\",\"label\":\"40 and over\"}},"
             + "{\"_count\":4,\"ages\":null}]}",
         schema.groupBy(PEOPLE).select(s(COUNT), s("ages")).retrieveJSON());
     assertEquals("400 days", idsInBin(schema, "age", ",P1Y"));

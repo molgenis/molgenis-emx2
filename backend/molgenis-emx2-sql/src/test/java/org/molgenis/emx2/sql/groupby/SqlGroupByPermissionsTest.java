@@ -361,7 +361,8 @@ class SqlGroupByPermissionsTest {
     assertEquals(
         oneAndOthers.formatted("true,label:true"), groupByAs(role, number, by("visits.urgent")));
     assertEquals(
-        oneAndOthers.formatted("30,,label:x ≥ 30"), groupByAs(role, number, by("visits.minutes")));
+        oneAndOthers.formatted("30,,label:30 and over"),
+        groupByAs(role, number, by("visits.minutes")));
     assertTrue(groupByAs(role + SITES, number, by("visits.sites")).contains("by:{name:A,label:A}"));
     assertTrue(groupByAs(role + REGIONS, number, by("site.region")).contains("name:north"));
     assertRefused(role, PATIENTS, number, by("born"));
