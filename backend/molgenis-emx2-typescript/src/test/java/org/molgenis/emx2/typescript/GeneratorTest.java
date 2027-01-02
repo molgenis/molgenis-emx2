@@ -16,6 +16,9 @@ import org.junit.jupiter.api.TestMethodOrder;
 import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.SchemaMetadata;
+import org.molgenis.emx2.TableMetadata;
+import org.molgenis.emx2.TableType;
 import org.molgenis.emx2.datamodels.DataModels;
 import org.molgenis.emx2.datamodels.test.ProductComponentPartsExample;
 import org.molgenis.emx2.datamodels.test.SimpleTypeTestExample;
@@ -102,6 +105,28 @@ class GeneratorTest {
     new Generator().generate(schema, printWriter, false);
 
     assertTrue(stringWriter.toString().contains("PetStore_"));
+  }
+
+  @Test
+  void theRootInterfaceHasTheModuleColumnsAsOptional() {
+    Schema schema = db.dropCreateSchema(GeneratorTest.class.getSimpleName() + "Modules");
+    TableMetadata blood =
+        table("Blood", column("volume", ColumnType.INT).setRequired(true))
+            .setTableType(TableType.MODULE);
+    blood.setInheritNames("Sample");
+    SchemaMetadata model = new SchemaMetadata();
+    model.create(
+        table("Sample", column("id").setPkey(), column("kind", ColumnType.MODULE_ARRAY)), blood);
+    schema.migrate(model);
+    StringWriter stringWriter = new StringWriter();
+
+    new Generator().generate(schema, new PrintWriter(stringWriter), false);
+
+    String generated = stringWriter.toString();
+    String sample =
+        generated.substring(
+            generated.indexOf("interface ISample "), generated.indexOf("ISample_agg"));
+    assertTrue(sample.contains("    volume?: number;"), sample);
   }
 
   private String fileToString(String file) throws IOException {

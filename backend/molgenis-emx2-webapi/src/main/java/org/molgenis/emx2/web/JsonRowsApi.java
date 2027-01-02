@@ -29,6 +29,7 @@ import org.molgenis.emx2.PermissionEvaluator;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.Table;
 import org.molgenis.emx2.TableMetadata;
+import org.molgenis.emx2.TableType;
 import org.molgenis.emx2.graphql.GraphqlExecutor;
 import org.molgenis.emx2.graphql.GraphqlTableFragmentGenerator;
 import org.molgenis.emx2.json.JsonUtil;
@@ -161,7 +162,9 @@ public final class JsonRowsApi {
     StringBuilder query = new StringBuilder("{");
     List<String> ids = new ArrayList<>();
     for (TableMetadata table : schema.getMetadata().getTables()) {
-      if (!table.getColumns().isEmpty() && PermissionEvaluator.canView(schema, table)) {
+      if (table.getTableType() != TableType.MODULE
+          && !table.getColumns().isEmpty()
+          && PermissionEvaluator.canView(schema, table)) {
         ids.add(table.getIdentifier());
         query
             .append(

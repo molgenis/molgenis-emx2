@@ -10,6 +10,7 @@ import static org.molgenis.emx2.sql.MetadataUtils.*;
 import static org.molgenis.emx2.sql.SqlColumnRefArrayExecutor.createRefArrayConstraints;
 import static org.molgenis.emx2.sql.SqlColumnRefArrayExecutor.removeRefArrayConstraints;
 import static org.molgenis.emx2.sql.SqlColumnRefExecutor.createRefConstraints;
+import static org.molgenis.emx2.sql.SqlTableMetadataExecutor.checkNoColumnWithSameNameExistsInSubclass;
 import static org.molgenis.emx2.sql.SqlTypeUtils.getPsqlType;
 import static org.molgenis.emx2.sql.SqlTypeUtils.getTypedValue;
 import static org.molgenis.emx2.utils.JavaScriptUtils.executeJavascript;
@@ -17,7 +18,9 @@ import static org.molgenis.emx2.utils.JavaScriptUtils.executeJavascript;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 import org.jooq.*;
 import org.jooq.Record;
 import org.jooq.Table;
@@ -376,14 +379,60 @@ public final class SqlColumnExecutor {
             table.getRootTable().getTableName()));
   }
 
+  static void validateModuleFamily(Column c) {
+    TableMetadata table = c.getTable();
+    if (c.getColumnType().isModule() && !table.getInheritNames().isEmpty()) {
+      throw new MolgenisException(
+          "Column "
+              + c.getTableName()
+              + "."
+              + c.getName()
+              + " is invalid: "
+              + c.getColumnType()
+              + " can only be declared on the root table");
+    }
+    TableMetadata root = table.getRootTable();
+    if (table.getTableType() == TableType.MODULE) {
+      checkNoColumnWithSameNameExistsInSubclass(
+          c.getName(), root, table, ((SqlSchemaMetadata) root.getSchema()).getJooq());
+    } else {
+      root.getModuleTables().stream()
+          .filter(module -> module.getLocalColumn(c.getName()) != null)
+          .findFirst()
+          .ifPresent(
+              module -> {
+                throw new MolgenisException(
+                    String.format(
+                        "Cannot create column '%s.%s' because this column name already exists in module '%s'",
+                        c.getTableName(), c.getName(), module.getTableName()));
+              });
+    }
+    SqlTableMetadata.validateColumnIdentifierIsFree(columnsBesideModules(table, root), c);
+  }
+
+  // the columns a column of this table can collide with because one of the two is in a module
+  private static List<Column> columnsBesideModules(TableMetadata table, TableMetadata root) {
+    if (table.getTableType() != TableType.MODULE) {
+      return root.getColumnsOfModules();
+    }
+    return root.getColumnsIncludingSubclassesAndModulesExcludingHeadings().stream()
+        .filter(column -> !column.getTableName().equals(table.getTableName()))
+        .toList();
+  }
+
   private static void validateAllowedValues(Column c) {
     String[] values = c.getAllowedValues();
     boolean hasValues = values != null && values.length > 0;
-    if (!c.getColumnType().isEnum()) {
+    boolean isModule = c.getColumnType().isModule();
+    if (!c.getColumnType().isEnum() && !isModule) {
       if (hasValues) {
         throw new MolgenisException(
             "allowedValues can only be set on ENUM or ENUM_ARRAY, not on " + c.getColumnType());
       }
+      c.setAllowedValues((String[]) null);
+      return;
+    }
+    if (!hasValues && isModule) {
       c.setAllowedValues((String[]) null);
       return;
     }
@@ -399,7 +448,23 @@ public final class SqlColumnExecutor {
       throw new MolgenisException(
           "'allowedValues' cannot contain duplicates: '" + String.join("', '", trimmed) + "'");
     }
+    if (isModule) {
+      validateModuleNames(c, trimmed);
+    }
     c.setAllowedValues(trimmed);
+  }
+
+  private static void validateModuleNames(Column c, String[] names) {
+    Set<String> modules =
+        c.getTable().getModuleTables().stream()
+            .map(TableMetadata::getTableName)
+            .collect(Collectors.toSet());
+    for (String name : names) {
+      if (!modules.contains(name)) {
+        throw new MolgenisException(
+            "'" + name + "' in 'allowedValues' is not a module of table " + c.getTableName());
+      }
+    }
   }
 
   static void validateDisplay(Column c) {

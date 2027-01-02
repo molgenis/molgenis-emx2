@@ -93,13 +93,12 @@ public class Generator {
 
       Set<String> seenColumns = new LinkedHashSet<>();
       for (Column column : table.getColumnsIncludingSubclasses()) {
-        String columnName = convertToCamelCase(column.getName());
-        if (shouldSkipColumn(column, seenColumns, columnName)) {
-          continue;
+        writeField(writer, schema, column, seenColumns, column.isRequired());
+      }
+      if (table.getInheritNames().isEmpty()) {
+        for (Column column : table.getColumnsOfModules()) {
+          writeField(writer, schema, column, seenColumns, false);
         }
-        String fieldValue = toTypeScriptInterfaceFieldValue(schema, column);
-        String optional = column.isRequired() ? "" : "?";
-        writer.println(String.format("    %s%s: %s;", columnName, optional, fieldValue));
       }
       writer.println("}");
       writer.println("");
@@ -116,6 +115,16 @@ public class Generator {
     writer.close();
   }
 
+  private void writeField(
+      PrintWriter writer, Schema schema, Column column, Set<String> seenColumns, boolean required) {
+    String columnName = convertToCamelCase(column.getName());
+    if (!shouldSkipColumn(column, seenColumns, columnName)) {
+      String fieldValue = toTypeScriptInterfaceFieldValue(schema, column);
+      String optional = required ? "" : "?";
+      writer.println(String.format("    %s%s: %s;", columnName, optional, fieldValue));
+    }
+  }
+
   private boolean shouldSkipColumn(Column column, Set<String> seenColumns, String columnName) {
     return column.getColumnType().isHeading()
         || column.isSystemColumn()
@@ -128,7 +137,8 @@ public class Generator {
     return switch (columnType) {
       case BOOL -> "boolean";
       case BOOL_ARRAY -> "boolean[]";
-      case EMAIL, STRING, TEXT, DATE, DATETIME, UUID, AUTO_ID, HYPERLINK, LONG, ENUM -> "string";
+      case EMAIL, STRING, TEXT, DATE, DATETIME, UUID, AUTO_ID, HYPERLINK, LONG, ENUM, MODULE ->
+          "string";
       case EMAIL_ARRAY,
           STRING_ARRAY,
           TEXT_ARRAY,
@@ -137,7 +147,8 @@ public class Generator {
           UUID_ARRAY,
           HYPERLINK_ARRAY,
           LONG_ARRAY,
-          ENUM_ARRAY ->
+          ENUM_ARRAY,
+          MODULE_ARRAY ->
           "string[]";
       case INT, DECIMAL, NON_NEGATIVE_INT -> "number";
       case INT_ARRAY, DECIMAL_ARRAY, NON_NEGATIVE_INT_ARRAY -> "number[]";

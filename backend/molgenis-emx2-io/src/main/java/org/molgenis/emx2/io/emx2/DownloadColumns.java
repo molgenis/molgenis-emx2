@@ -11,6 +11,7 @@ import org.molgenis.emx2.Column;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Reference;
 import org.molgenis.emx2.TableMetadata;
+import org.molgenis.emx2.TableType;
 
 public final class DownloadColumns {
   private DownloadColumns() {
@@ -23,6 +24,7 @@ public final class DownloadColumns {
 
   public static List<String> resolve(
       TableMetadata metadata, List<String> requestedColumnNames, boolean includeSystemColumns) {
+    requireDownloadable(metadata);
     List<String> downloadNames =
         metadata.getDownloadColumnNames().stream().map(Column::getName).toList();
     if (requestedColumnNames == null || requestedColumnNames.isEmpty()) {
@@ -48,10 +50,7 @@ public final class DownloadColumns {
         result.add(nameOrId);
         continue;
       }
-      Column column = metadata.getColumn(nameOrId);
-      if (column == null) {
-        column = metadata.getColumnByIdentifier(nameOrId);
-      }
+      Column column = findColumn(metadata, nameOrId);
       if (column == null || column.isHeading()) {
         unknownRequestedColumnIdentifiers.add(nameOrId);
       } else {
@@ -66,6 +65,31 @@ public final class DownloadColumns {
               + metadata.getTableName());
     }
     return new ArrayList<>(result);
+  }
+
+  static void requireDownloadable(TableMetadata metadata) {
+    if (metadata.getTableType() == TableType.MODULE) {
+      throw new MolgenisException(
+          "Table "
+              + metadata.getTableName()
+              + " is a module: its columns are in the download of table "
+              + metadata.getRootTable().getTableName()
+              + " and its subclasses");
+    }
+  }
+
+  private static Column findColumn(TableMetadata metadata, String nameOrId) {
+    Column column = metadata.getColumn(nameOrId);
+    if (column == null) {
+      column = metadata.getColumnByIdentifier(nameOrId);
+    }
+    if (column != null) {
+      return column;
+    }
+    return metadata.getColumnsOfModules().stream()
+        .filter(c -> c.getName().equals(nameOrId) || c.getIdentifier().equals(nameOrId))
+        .findFirst()
+        .orElse(null);
   }
 
   private static List<String> expand(Column column) {

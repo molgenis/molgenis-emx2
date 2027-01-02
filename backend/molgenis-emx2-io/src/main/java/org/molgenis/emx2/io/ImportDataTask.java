@@ -6,8 +6,11 @@ import static org.molgenis.emx2.io.emx2.Emx2Members.MEMBERS_TABLE;
 import static org.molgenis.emx2.io.emx2.Emx2Roles.ROLES_TABLE;
 
 import java.util.*;
+import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.Table;
+import org.molgenis.emx2.TableMetadata;
+import org.molgenis.emx2.TableType;
 import org.molgenis.emx2.io.tablestore.TableStore;
 import org.molgenis.emx2.tasks.Task;
 import org.molgenis.emx2.utils.NameMatch;
@@ -54,6 +57,7 @@ public class ImportDataTask extends Task {
     for (Table table : schema.getTablesSorted()) {
       if (tableStore.containsTable(table.getName())
           && (includeTableNames == null || includeTableNames.contains(table.getName()))) {
+        requireNotModule(table);
         ImportTableTask importTableTask = new ImportTableTask(tableStore, table, isStrict());
         this.addSubTask(importTableTask);
         importTableTask.run();
@@ -86,5 +90,17 @@ public class ImportDataTask extends Task {
       this.addSubTask("Import data skipped: No data sheet included").setSkipped();
     }
     this.complete();
+  }
+
+  private static void requireNotModule(Table table) {
+    TableMetadata metadata = table.getMetadata();
+    if (metadata.getTableType() == TableType.MODULE) {
+      throw new MolgenisException(
+          "Table "
+              + table.getName()
+              + " is a module: put its columns in the file of "
+              + metadata.getRootTable().getTableName()
+              + " or one of its subclasses");
+    }
   }
 }

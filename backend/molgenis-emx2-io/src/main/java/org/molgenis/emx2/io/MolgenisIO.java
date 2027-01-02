@@ -10,6 +10,7 @@ import java.util.List;
 import org.molgenis.emx2.PermissionEvaluator;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.Table;
+import org.molgenis.emx2.TableType;
 import org.molgenis.emx2.io.emx1.Emx1;
 import org.molgenis.emx2.io.emx2.Emx2Members;
 import org.molgenis.emx2.io.emx2.Emx2Roles;
@@ -31,10 +32,14 @@ public final class MolgenisIO {
 
     for (String tableName : schema.getTableNames()) {
       Table table = schema.getTable(tableName);
-      if (PermissionEvaluator.canView(schema, table.getMetadata())) {
+      if (hasDataFile(table) && PermissionEvaluator.canView(schema, table.getMetadata())) {
         writeTableToStore(store, table, includeSystemColumns);
       }
     }
+  }
+
+  private static boolean hasDataFile(Table table) {
+    return table.getMetadata().getTableType() != TableType.MODULE;
   }
 
   public static void toDirectory(Path directory, Schema schema, boolean includeSystemColumns) {
@@ -61,7 +66,10 @@ public final class MolgenisIO {
         "attributes", List.of("UNSUPPORTED"), Emx1.getEmx1Attributes(schema.getMetadata()));
     // write data
     for (String tableName : schema.getTableNames()) {
-      outputTable(store, schema.getTable(tableName));
+      Table table = schema.getTable(tableName);
+      if (hasDataFile(table)) {
+        outputTable(store, table);
+      }
     }
   }
 

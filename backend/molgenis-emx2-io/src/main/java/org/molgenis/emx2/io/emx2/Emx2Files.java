@@ -10,6 +10,7 @@ import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Operator;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Table;
+import org.molgenis.emx2.TableType;
 import org.molgenis.emx2.io.tablestore.TableAndFileStore;
 
 public final class Emx2Files {
@@ -19,16 +20,17 @@ public final class Emx2Files {
   }
 
   public static void outputFiles(TableAndFileStore store, Table table) {
-    for (Column c : table.getMetadata().getColumns()) {
+    for (Column c : table.getMetadata().getColumnsIncludingModules()) {
       if (c.isFile()) {
         // query the identifiers of this, and then retrieve (slow, but scalable) and write
         List<Row> rows = table.select(s(c.getName())).retrieveRows();
+        Table holder = tableHolding(table, c);
         for (Row r : rows) {
           if (r.notEmpty(c.getName())) {
 
             // get the files one by one
             List<Row> fileRows =
-                table
+                holder
                     .select(
                         s(
                             c.getName(),
@@ -53,5 +55,13 @@ public final class Emx2Files {
         }
       }
     }
+  }
+
+  /** A module column can only be filtered on in its own table. */
+  private static Table tableHolding(Table table, Column column) {
+    if (column.getTable().getTableType() == TableType.MODULE) {
+      return table.getSchema().getTable(column.getTableName());
+    }
+    return table;
   }
 }

@@ -139,7 +139,7 @@ public class SqlQuery extends QueryBean {
     // will generally be all you need
     if (select.getColumnNames().isEmpty()) {
       for (Column c :
-          table.getColumns().stream()
+          table.getColumnsIncludingModules().stream()
               .filter(
                   column ->
                       Arrays.stream(options).noneMatch(option -> option == EXCLUDE_MG_COLUMNS)
@@ -184,7 +184,9 @@ public class SqlQuery extends QueryBean {
         table
             .getJooq()
             .select(rowSelectFields(table, tableAlias, select))
-            .from(tableWithInheritanceJoin(table).as(alias(tableAlias)));
+            .from(
+                tableWithInheritanceJoin(table, selectedModules(table, select))
+                    .as(alias(tableAlias)));
 
     // joins for refback selection
     from = refJoins(table, tableAlias, from, select, new ArrayList<>());
@@ -226,7 +228,7 @@ public class SqlQuery extends QueryBean {
 
     List<Field<?>> fields = new ArrayList<>();
     for (SelectColumn select : selection.getSubselect()) {
-      Column column = getColumnByName(table, select.getColumn());
+      Column column = getSelectedColumn(table, select.getColumn());
       if (column.isFile()) {
         // check what they want to get, contents, mimetype, size, filename and/or extension
         if (select.getSubselect().isEmpty() || select.has("id")) {
@@ -332,11 +334,9 @@ public class SqlQuery extends QueryBean {
     } else {
       // select all on root level as default
       if (select.getSubselect().isEmpty()) {
-        for (Column c : table.getColumns()) {
-          if (!c.isHeading()) {
-            select.select(c.getName());
-          }
-        }
+        table.getColumnsIncludingModules().stream()
+            .filter(c -> !c.isHeading())
+            .forEach(c -> select.select(c.getName()));
       }
       fields.add(
           jsonSubselect(table, null, tableAlias, select, getFilter(), getSearchTerms())
@@ -367,7 +367,15 @@ public class SqlQuery extends QueryBean {
     String subAlias = tableAlias + (parentColumn != null ? "-" + parentColumn.getName() : "");
     Collection<Field<?>> selection = jsonSubselectFields(table, subAlias, select);
     return jsonField(
-        table, parentColumn, tableAlias, select, filters, searchTerms, subAlias, selection);
+        table,
+        parentColumn,
+        tableAlias,
+        select,
+        filters,
+        searchTerms,
+        subAlias,
+        selection,
+        selectedModules(table, select));
   }
 
   private Field<?> jsonField(
@@ -378,14 +386,22 @@ public class SqlQuery extends QueryBean {
       Filter filters,
       String[] searchTerms,
       String subAlias,
-      Collection<Field<?>> selection) {
+      Collection<Field<?>> selection,
+      List<TableMetadata> modules) {
     DSLContext jooq = table.getJooq();
 
     // query without all nested joins for the json
     // note: another optimization would be to only include fields needed instead of asterisk
     SelectConnectByStep<Record> filterQuery =
         jsonFilterQuery(
-            table, List.of(asterisk()), column, tableAlias, subAlias, filters, searchTerms);
+            table,
+            List.of(asterisk()),
+            modules,
+            column,
+            tableAlias,
+            subAlias,
+            filters,
+            searchTerms);
     filterQuery = limitOffsetOrderBy(table, select, filterQuery);
 
     // use filtered/sorted/limited/offsetted to produce json including only the joins needed
@@ -414,6 +430,7 @@ public class SqlQuery extends QueryBean {
     return jsonFilterQuery(
         table,
         table.getPrimaryKeyFields().stream().map(f -> (SelectFieldOrAsterisk) f).toList(),
+        List.of(),
         column,
         tableAlias,
         subAlias,
@@ -424,6 +441,7 @@ public class SqlQuery extends QueryBean {
   private SelectConditionStep<Record> jsonFilterQuery(
       SqlTableMetadata table,
       List<SelectFieldOrAsterisk> selection,
+      List<TableMetadata> modules,
       Column column,
       String tableAlias,
       String subAlias,
@@ -450,14 +468,14 @@ public class SqlQuery extends QueryBean {
       return table
           .getJooq()
           .select(selection)
-          .from(tableWithInheritanceJoin(table).as(alias(filterAlias)))
+          .from(tableWithInheritanceJoin(table, modules).as(alias(filterAlias)))
           .where(conditions);
     } else {
       return (SelectConditionStep<Record>)
           table
               .getJooq()
               .select(selection)
-              .from(tableWithInheritanceJoin(table).as(alias(filterAlias)));
+              .from(tableWithInheritanceJoin(table, modules).as(alias(filterAlias)));
     }
   }
 
@@ -619,9 +637,8 @@ public class SqlQuery extends QueryBean {
     for (SelectColumn select : selection.getSubselect()) {
       Column column =
           select.getColumn().endsWith("_agg") || select.getColumn().endsWith("_groupBy")
-              ? getColumnByName(
-                  table, select.getColumn().replace("_agg", "").replace("_groupBy", ""))
-              : getColumnByName(table, select.getColumn());
+              ? getSelectedColumn(table, withoutAggregateSuffix(select.getColumn()))
+              : getSelectedColumn(table, select.getColumn());
 
       // add the fields, using subselects for references
       if (column.isFile()) {
@@ -752,7 +769,8 @@ public class SqlQuery extends QueryBean {
         fields.add(jsonObject(result.toArray(new JSONEntry[0])).as(field.getColumn()));
       }
     }
-    return jsonField(table, column, tableAlias, select, filters, searchTerms, subAlias, fields);
+    return jsonField(
+        table, column, tableAlias, select, filters, searchTerms, subAlias, fields, List.of());
   }
 
   private Field<Integer> getCountField(SqlTableMetadata table) {
@@ -923,6 +941,85 @@ public class SqlQuery extends QueryBean {
         .as(convertToCamelCase(groupBy.getColumn()));
   }
 
+  private static Table<Record> tableWithInheritanceJoin(
+      TableMetadata table, List<TableMetadata> modules) {
+    Table<Record> result = tableWithInheritanceJoin(table);
+    for (TableMetadata module : modules) {
+      result =
+          result
+              .leftJoin(module.getJooqTable())
+              .using(module.getPrimaryKeyFields().toArray(new Field<?>[0]));
+    }
+    return result;
+  }
+
+  private static List<TableMetadata> selectedModules(TableMetadata table, SelectColumn selection) {
+    if (table.getTableType() == TableType.MODULE) {
+      return List.of();
+    }
+    return table.getModuleTables().stream()
+        .filter(
+            module ->
+                selection.getSubselect().stream()
+                    .anyMatch(
+                        select ->
+                            findColumn(
+                                    table,
+                                    module.getNonInheritedColumns(),
+                                    withoutAggregateSuffix(select.getColumn()))
+                                != null))
+        .toList();
+  }
+
+  private static String withoutAggregateSuffix(String columnName) {
+    return columnName.replaceFirst("(_agg|_groupBy)$", "");
+  }
+
+  private static Column getSelectedColumn(TableMetadata table, String columnName) {
+    Column column = findColumn(table, table.getColumnsOfModules(), columnName);
+    if (column != null) {
+      return column;
+    }
+    return getColumnByName(table, columnName);
+  }
+
+  private static Column findColumn(TableMetadata table, List<Column> columns, String columnName) {
+    for (Column column : columns) {
+      if (column.getName().equals(columnName)) {
+        return column;
+      }
+    }
+    return findColumnPart(table, columns, columnName);
+  }
+
+  /** A key part of a composite reference, or one of the columns that hold a file. */
+  private static Column findColumnPart(
+      TableMetadata table, List<Column> columns, String columnName) {
+    for (Column c : columns) {
+      if (c.isReference()) {
+        for (Reference ref : c.getReferences()) {
+          // can also request composite reference columns, can only be used on row level queries
+          if (ref.getColumnName().equals(columnName)) {
+            return new Column(table, columnName, true).setType(ref.getPrimitiveType());
+          }
+        }
+      }
+    }
+    for (Column c : columns) {
+      if (c.isFile()
+          && columnName.startsWith(c.getName())
+          && (columnName.equals(c.getName())
+              || columnName.endsWith(FILE_MIMETYPE)
+              || columnName.endsWith(FILE_FILENAME)
+              || columnName.endsWith(FILE_EXTENSION)
+              || columnName.endsWith(FILE_SIZE)
+              || columnName.endsWith(FILE_CONTENTS))) {
+        return new Column(table, columnName);
+      }
+    }
+    return null;
+  }
+
   private static Table<Record> tableWithInheritanceJoin(TableMetadata table) {
 
     Table<Record> result = table.getJooqTable();
@@ -973,7 +1070,7 @@ public class SqlQuery extends QueryBean {
     if (selection != null) {
       for (SelectColumn select : selection.getSubselect()) {
         // check if is refback for join (cut of the part behind .)
-        Column column = getColumnByName(table, select.getColumn());
+        Column column = getSelectedColumn(table, select.getColumn());
         if (column.isRefback()) {
           String subAlias = alias(tableAlias + "-refbackjoin-" + column.getName());
           if (!aliasList.contains(subAlias)) {
@@ -1824,29 +1921,9 @@ public class SqlQuery extends QueryBean {
       return column;
     }
     if (column == null || (isRowQuery && column.isReference() && !column.isRefback())) {
-      // is reference?
-      for (Column c : table.getColumnsIncludingSubclasses()) {
-        if (c.isReference()) {
-          for (Reference ref : c.getReferences()) {
-            // can also request composite reference columns, can only be used on row level queries
-            if (ref.getColumnName().equals(columnName)) {
-              return new Column(table, columnName, true).setType(ref.getPrimitiveType());
-            }
-          }
-        }
-      }
-      // is file?
-      for (Column c : table.getColumnsIncludingSubclasses()) {
-        if (c.isFile()
-            && columnName.startsWith(c.getName())
-            && (columnName.equals(c.getName())
-                || columnName.endsWith(FILE_MIMETYPE)
-                || columnName.endsWith(FILE_FILENAME)
-                || columnName.endsWith(FILE_EXTENSION)
-                || columnName.endsWith(FILE_SIZE)
-                || columnName.endsWith(FILE_CONTENTS))) {
-          return new Column(table, columnName);
-        }
+      Column part = findColumnPart(table, table.getColumnsIncludingSubclasses(), columnName);
+      if (part != null) {
+        return part;
       }
       throw new MolgenisException(
           "Query failed: Column '" + columnName + "' is unknown in table " + table.getTableName());

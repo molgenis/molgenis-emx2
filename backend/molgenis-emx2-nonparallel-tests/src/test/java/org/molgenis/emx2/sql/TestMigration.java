@@ -3,6 +3,7 @@ package org.molgenis.emx2.sql;
 import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.name;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.TableMetadata.table;
@@ -228,6 +229,46 @@ public class TestMigration {
     } finally {
       database.becomeAdmin();
     }
+  }
+
+  @Test
+  void migration42GivesSubclassesTheRowPolicyOfANewDatabase() {
+    Schema schema = database.dropCreateSchema("TestMigration42");
+    schema.create(table("Sample", column("id").setPkey(), column("visit").setPkey()));
+    schema.create(table("Biopsy").setInheritNames("Sample"));
+    schema.create(table("SkinBiopsy").setInheritNames("Biopsy"));
+    schema.createRole("Nurse");
+    schema.grant("Nurse", new TablePermission("Sample").select(true).rowLevel(true));
+    List<String> newPolicies = getRowPolicies("TestMigration42");
+    assertEquals(3, newPolicies.size());
+
+    for (String subclass : List.of("Biopsy", "SkinBiopsy")) {
+      ((SqlDatabase) database)
+          .getJooq()
+          .execute(
+              "ALTER POLICY mg_roles_row_match ON {0} USING ({1}) WITH CHECK ({1})",
+              name("TestMigration42", subclass),
+              DSL.condition(
+                  "EXISTS (SELECT 1 FROM \"TestMigration42\".\"Sample\" AS root_row, unnest(root_row.mg_roles) AS role_name"
+                      + " WHERE root_row.id = id AND root_row.visit = visit"
+                      + " AND pg_has_role(current_user, 'MG_ROLE_TestMigration42/' || role_name, 'member'))"));
+    }
+    assertNotEquals(newPolicies, getRowPolicies("TestMigration42"));
+
+    executeMigrationFile(
+        database, "migration42.sql", "match row policies of subclasses on the key of the row");
+
+    assertEquals(newPolicies, getRowPolicies("TestMigration42"));
+  }
+
+  private static List<String> getRowPolicies(String schemaName) {
+    return ((SqlDatabase) database)
+        .getJooq()
+        .fetch(
+            "SELECT concat_ws(' ', tablename, qual, with_check) AS policy FROM pg_policies"
+                + " WHERE schemaname = {0} AND policyname = 'mg_roles_row_match' ORDER BY tablename",
+            DSL.inline(schemaName))
+        .getValues("policy", String.class);
   }
 
   @Test

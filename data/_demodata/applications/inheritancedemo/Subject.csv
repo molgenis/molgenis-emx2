@@ -1,3 +1,3 @@
-subjectId,name,sex
-SUBJ001,Alice Bakker,female
-SUBJ002,Bob Claassen,male
+subjectId,name,sex,diagnoses,ageOfDiagnosis,weight,skinSymptoms,skinSeverity,neuroDegradationScore,assessmentDate
+SUBJ001,Alice Bakker,female,CockayneSyndrome,3,42.5,,,,
+SUBJ002,Bob Claassen,male,XerodermaPigmentosum,,,true,3,,

@@ -314,7 +314,8 @@ public final class Emx2 {
           TABLE_EXTENDS,
           table.getInheritNames().isEmpty() ? null : String.join(",", table.getInheritNames()));
       row.setString(
-          TABLE_TYPE, table.getTableType().equals(TableType.ONTOLOGIES) ? "ONTOLOGIES" : null);
+          TABLE_TYPE,
+          table.getTableType() == TableType.DATA ? null : table.getTableType().toString());
       row.setString(COLUMN_NAME, null);
       row.setString(COLUMN_FORM_LABEL, null);
       row.setString(COLUMN_TYPE, null);

@@ -52,6 +52,7 @@ public class SqlTable implements Table {
 
   @Override
   public int insert(Iterable<Row> rows) {
+    requireNotModule();
     rowOwnership().validateAndAssignOwnerWhenOmitted(rows);
     try {
       return executeTransaction(db, getSchema().getName(), getName(), rows, INSERT);
@@ -67,6 +68,7 @@ public class SqlTable implements Table {
 
   @Override
   public int update(Iterable<Row> rows) {
+    requireNotModule();
     rowOwnership().validateOwners(rows); // an update keeps the owner the row already has
     try {
       return this.executeTransaction(db, getSchema().getName(), getName(), rows, UPDATE);
@@ -82,11 +84,22 @@ public class SqlTable implements Table {
 
   @Override
   public int save(Iterable<Row> rows) {
+    requireNotModule();
     rowOwnership().validateAndAssignOwnerWhenOmitted(rows);
     try {
       return this.executeTransaction(db, getSchema().getName(), getName(), rows, SAVE);
     } catch (Exception e) {
       throw new SqlMolgenisException("Upsert into table '" + getName() + "' failed", e);
+    }
+  }
+
+  private void requireNotModule() {
+    if (metadata.getTableType() == TableType.MODULE) {
+      throw new MolgenisException(
+          "Table "
+              + getName()
+              + " is a module: write its data through table "
+              + metadata.getRootTable().getTableName());
     }
   }
 
@@ -96,6 +109,7 @@ public class SqlTable implements Table {
 
   @Override
   public void truncate() {
+    requireNotModule();
     db.tx(
         database -> {
           truncateTransaction((SqlDatabase) database, getSchema().getName(), getName());
@@ -160,8 +174,9 @@ public class SqlTable implements Table {
           for (Row row : rows) {
 
             // set table class if not set, and see for first time
-            if (row.notEmpty(MG_TABLECLASS)
-                && !subclassRows.containsKey(row.getString(MG_TABLECLASS))) {
+            if (!row.notEmpty(MG_TABLECLASS)) {
+              row.set(MG_TABLECLASS, tableClass);
+            } else if (!subclassRows.containsKey(row.getString(MG_TABLECLASS))) {
 
               // validate
               String rowTableName = row.getString(MG_TABLECLASS);
@@ -192,8 +207,6 @@ public class SqlTable implements Table {
                           + "'");
                 }
               }
-            } else {
-              row.set(MG_TABLECLASS, tableClass);
             }
 
             // create batches for each table class
@@ -267,6 +280,7 @@ public class SqlTable implements Table {
 
     // execute
     SqlTable table = schema.getTable(subclassName.split("\\.")[1]);
+    table.requireNotModule();
     if (UPDATE.equals(transactionType)) {
       List<Column> updateColumns = getUpdateColumns(table, columnsProvided);
       SqlRowProcessor rowProcessor =
@@ -283,10 +297,15 @@ public class SqlTable implements Table {
       List<UpdatePair> updatePairs = pair(rows, rowsToUpdate, primaryKeyColumns);
       // Update the rows from the db with the update values
       List<Row> updatePreview = merge(updatePairs, primaryKeyColumns);
+      List<Row> storedRows = updatePairs.stream().map(UpdatePair::existing).toList();
+      ModuleBatch modules =
+          new ModuleBatch(table, transactionType, columnsProvided, updatePreview, storedRows);
       // Validate
       rowProcessor.validateAndCompute(updatePreview);
+      modules.validate(table.getMetadata().getColumns(), updateColumns);
 
       count.set(count.get() + table.updateBatch(updatePreview, updateColumns));
+      modules.write();
 
     } else if (SAVE.equals(transactionType) || INSERT.equals(transactionType)) {
       List<Column> insertColumns = getInsertColumns(table, columnsProvided);
@@ -294,11 +313,20 @@ public class SqlTable implements Table {
       if (SAVE.equals(transactionType)) {
         copyKeptFiles(table, rows);
       }
+      ModuleBatch modules =
+          new ModuleBatch(
+              table,
+              transactionType,
+              columnsProvided,
+              rows,
+              table.getStoredRootRows(rows, transactionType));
       SqlRowProcessor rowProcessor = new SqlRowProcessor(schema.getDatabase(), insertColumns);
       rowProcessor.validateAndCompute(rows);
+      modules.validate(insertColumns, getColumnsToOverwriteOnConflict(insertColumns));
       count.set(
           count.get()
               + table.insertBatch(rows, SAVE.equals(transactionType), insertColumns).size());
+      modules.write();
     } else {
       throw new MolgenisException(
           "Internal error in executeBatch: transaction type "
@@ -322,15 +350,30 @@ public class SqlTable implements Table {
         continue;
       }
 
-      for (String file : pair.row().getKeptFiles()) {
-        for (String suffix : FILE_COLUMN_SUFFIXES) {
-          pair.row().set(file + suffix, pair.existing().getValueMap().get(file + suffix));
-        }
+      copyFiles(pair.row().getKeptFiles(), pair.existing(), pair.row());
+    }
+  }
+
+  static void copyFiles(Set<String> files, Row from, Row to) {
+    for (String file : files) {
+      for (String suffix : FILE_COLUMN_SUFFIXES) {
+        to.set(file + suffix, from.getValueMap().get(file + suffix));
       }
     }
   }
 
-  private static boolean containsBinaryField(List<Column> updateColumns) {
+  /** For each row the stored row of the root table, or null when there is none to read. */
+  private List<Row> getStoredRootRows(List<Row> rows, MutationType type) {
+    if (!SAVE.equals(type) || getMetadata().getModuleColumns().isEmpty()) {
+      return Collections.nCopies(rows.size(), null);
+    }
+    List<Row> stored = getInheritanceChain().getFirst().getLocalRowsByRowKey(rows, true);
+    return pair(rows, stored, getMetadata().getPrimaryKeyColumns()).stream()
+        .map(UpdatePair::existing)
+        .toList();
+  }
+
+  static boolean containsBinaryField(List<Column> updateColumns) {
     return updateColumns.stream()
         // references are never binary, and getJooqField throws for refback or composite keys
         .filter(c -> !c.isReference())
@@ -393,7 +436,7 @@ public class SqlTable implements Table {
    * Key of a row as a list of typed values, decomposing references into their underlying columns so
    * rows coming from the database compare equal to rows coming from the request.
    */
-  private static List<Object> getKeyValues(Row row, List<Column> keyColumns) {
+  static List<Object> getKeyValues(Row row, List<Column> keyColumns) {
     List<Object> keyValues = new ArrayList<>();
     for (Column key : keyColumns) {
       if (key.isReference()) {
@@ -433,7 +476,7 @@ public class SqlTable implements Table {
     }
   }
 
-  private static List<Column> getInsertColumns(SqlTable table, Set<String> columnsProvided) {
+  static List<Column> getInsertColumns(SqlTable table, Set<String> columnsProvided) {
     return table.getMetadata().getColumnsWithoutHeadings().stream()
         .filter(
             c ->
@@ -444,7 +487,7 @@ public class SqlTable implements Table {
         .toList();
   }
 
-  private static List<Column> getUpdateColumns(SqlTable table, Set<String> columnsProvided) {
+  static List<Column> getUpdateColumns(SqlTable table, Set<String> columnsProvided) {
     return getInsertColumns(table, columnsProvided).stream()
         .filter(c -> !c.isReadonly() && !c.isPrimaryKey())
         .filter(
@@ -497,8 +540,7 @@ public class SqlTable implements Table {
     return records;
   }
 
-  private List<Record> insertLocalBatch(
-      List<Row> rows, boolean updateOnConflict, List<Column> columns) {
+  List<Record> insertLocalBatch(List<Row> rows, boolean updateOnConflict, List<Column> columns) {
     MgDefaults mgDefaults = isRoot() ? MgDefaults.of(this) : null;
 
     InsertValuesStepN<Record> step = createInsertStep(columns);
@@ -609,16 +651,18 @@ public class SqlTable implements Table {
 
   private int updateBatch(List<Row> rows, List<Column> updateColumns) {
     int count = 0;
+    // a change of module data alone still counts as an update of the root row
+    boolean hasModules = !getMetadata().getModuleColumns().isEmpty();
     for (SqlTable current : getInheritanceChain()) {
       List<Column> columns = getLocalStoredColumns(current, updateColumns);
-      if (!columns.isEmpty()) {
+      if (!columns.isEmpty() || hasModules && current.isRoot()) {
         count = current.updateLocalBatch(rows, columns);
       }
     }
     return count;
   }
 
-  private int updateLocalBatch(List<Row> rows, List<Column> columns) {
+  int updateLocalBatch(List<Row> rows, List<Column> columns) {
     List<Column> pkeyFields = getMetadata().getPrimaryKeyColumns();
 
     // create batch of updates
@@ -661,7 +705,7 @@ public class SqlTable implements Table {
     }
   }
 
-  private static List<Column> getLocalStoredColumns(SqlTable table, List<Column> updateColumns) {
+  static List<Column> getLocalStoredColumns(SqlTable table, List<Column> updateColumns) {
     List<String> updateColumnNames = updateColumns.stream().map(Column::getName).toList();
     List<Column> storedColumns =
         table.getMetadata().getStoredColumns().stream()
@@ -701,6 +745,7 @@ public class SqlTable implements Table {
 
   @Override
   public int delete(Iterable<Row> rows, boolean strict) {
+    requireNotModule();
     long start = System.currentTimeMillis();
 
     AtomicInteger nrDeleted = new AtomicInteger(0);
@@ -786,7 +831,7 @@ public class SqlTable implements Table {
     return query().search(terms);
   }
 
-  private static int deleteBatch(SqlTable table, Collection<Row> rows) {
+  static int deleteBatch(SqlTable table, Collection<Row> rows) {
     if (!rows.isEmpty()) {
       List<String> keyNames =
           table.getMetadata().getPrimaryKeyFields().stream()
@@ -834,7 +879,7 @@ public class SqlTable implements Table {
    * The current state of rows as identified by their primary key values, not including the columns
    * inherited from any superclass.
    */
-  private List<Row> getLocalRowsByRowKey(Collection<Row> keyColumns, boolean skipBinaryData) {
+  List<Row> getLocalRowsByRowKey(Collection<Row> keyColumns, boolean skipBinaryData) {
     Condition whereCondition = getByRowKey(keyColumns);
     // select typed fields instead of 'selectFrom(table)': the jooq table is untyped, so values
     // would come back as raw jdbc objects (e.g. a PGInterval that Period.parse cannot read)

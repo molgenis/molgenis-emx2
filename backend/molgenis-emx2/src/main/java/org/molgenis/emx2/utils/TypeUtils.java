@@ -596,7 +596,7 @@ public class TypeUtils {
       List<Column> columns =
           primaryKeyOnly
               ? metadata.getPrimaryKeyColumns()
-              : metadata.getColumnsIncludingSubclassesExcludingHeadings();
+              : metadata.getColumnsIncludingSubclassesAndModulesExcludingHeadings();
       for (Column column : columns) {
         if (field.containsKey(column.getIdentifier())) {
           Object fieldValue = field.get(column.getIdentifier());

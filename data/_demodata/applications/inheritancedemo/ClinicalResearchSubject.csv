@@ -1,3 +1,3 @@
-subjectId,name,sex,clinicalCentreId,lastVisitDate,biobanked,consentFormId,trialEnrolment
-SUBJ007,Greta Houten,female,UMCG-NL,2025-02-10,false,CF-2024-062,XPTRIAL-004
-SUBJ008,Hanna Ismail,female,AMC-NL,2025-02-28,true,CF-2024-088,XPTRIAL-007
+subjectId,name,sex,clinicalCentreId,lastVisitDate,biobanked,consentFormId,trialEnrolment,diagnoses,ageOfDiagnosis,weight,skinSymptoms,skinSeverity,neuroDegradationScore,assessmentDate
+SUBJ007,Greta Houten,female,UMCG-NL,2025-02-10,false,CF-2024-062,XPTRIAL-004,AdvancedCockayne,2,48.3,,,6,2025-02-10
+SUBJ008,Hanna Ismail,female,AMC-NL,2025-02-28,true,CF-2024-088,XPTRIAL-007,,,,,,,

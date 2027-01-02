@@ -217,7 +217,7 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
 
   public List<Column> getDownloadColumnNames() {
     List<Column> list = new ArrayList<>();
-    for (Column column : getColumns()) {
+    for (Column column : getColumnsIncludingModules()) {
       if (!column.isHeading()) {
         if (column.isFile()) {
           list.add(column(column.getName()));
@@ -840,11 +840,67 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
       return;
     }
     for (TableMetadata table : getSchema().getTables()) {
-      if (table.getInheritNames().contains(getTableName()) && emitted.add(table.getTableName())) {
+      if (table.getTableType() != TableType.MODULE
+          && table.getInheritNames().contains(getTableName())
+          && emitted.add(table.getTableName())) {
         result.add(table);
         table.collectSubclassTablesDeduped(result, emitted);
       }
     }
+  }
+
+  /** The module tables of this table's root, a module always after the module it extends. */
+  public List<TableMetadata> getModuleTables() {
+    if (getSchema() == null) {
+      return Collections.emptyList();
+    }
+    TableMetadata root = getRootTable();
+    return root.getSchema().getTables().stream()
+        .filter(table -> table.getTableType() == TableType.MODULE)
+        .filter(table -> table.getRootTable().getTableName().equals(root.getTableName()))
+        .sorted(Comparator.comparingInt(table -> table.getAncestorsRootFirst().size()))
+        .toList();
+  }
+
+  /** The named modules and the modules they extend, a module always after the module it extends. */
+  public List<TableMetadata> getModuleTables(Collection<String> names) {
+    List<TableMetadata> modules = getModuleTables();
+    Set<String> active = new HashSet<>();
+    for (TableMetadata module : modules) {
+      if (names.contains(module.getTableName())) {
+        active.add(module.getTableName());
+        module.getAncestorsRootFirst().forEach(ancestor -> active.add(ancestor.getTableName()));
+      }
+    }
+    return modules.stream().filter(module -> active.contains(module.getTableName())).toList();
+  }
+
+  /** The columns of the module tables, which a root or subclass row reads and writes as its own. */
+  public List<Column> getColumnsOfModules() {
+    if (getTableType() == TableType.MODULE) {
+      return List.of();
+    }
+    return getModuleTables().stream()
+        .flatMap(module -> module.getNonInheritedColumns().stream())
+        .filter(column -> !column.isHeading())
+        .toList();
+  }
+
+  /** The columns a row of this table has: its own, inherited ones and those of module tables. */
+  public List<Column> getColumnsIncludingModules() {
+    return Stream.concat(getColumns().stream(), getColumnsOfModules().stream()).toList();
+  }
+
+  public List<Column> getColumnsIncludingSubclassesAndModulesExcludingHeadings() {
+    return Stream.concat(
+            getColumnsIncludingSubclassesExcludingHeadings().stream(),
+            getColumnsOfModules().stream())
+        .toList();
+  }
+
+  /** The columns of type MODULE or MODULE_ARRAY, in which a row selects its modules. */
+  public List<Column> getModuleColumns() {
+    return getColumns().stream().filter(column -> column.getColumnType().isModule()).toList();
   }
 
   /**
@@ -896,6 +952,7 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
    * column name defined by more than one ancestor.
    */
   public void validateInheritance() {
+    validateModuleInheritance();
     getAllInheritNames();
     getRootTable();
     Map<String, String> ownerByColumn = new LinkedHashMap<>();
@@ -918,6 +975,32 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
                   + "'). Column names must be unique across all parents.");
         }
       }
+    }
+  }
+
+  private void validateModuleInheritance() {
+    if (getTableType() == TableType.MODULE) {
+      boolean sameSchema = getImportSchema() == null || getImportSchema().equals(getSchemaName());
+      if (inheritNames.size() != 1 || !sameSchema) {
+        throw new MolgenisException(
+            "Table '"
+                + getTableName()
+                + "' is a module and must extend exactly one table of its own schema: the root or a"
+                + " module");
+      }
+      TableMetadata parent = requireInheritedTables().get(0);
+      if (parent.getTableType() != TableType.MODULE && !parent.getInheritNames().isEmpty()) {
+        throw new MolgenisException(
+            "Table '"
+                + getTableName()
+                + "' is a module and cannot extend subclass '"
+                + parent.getTableName()
+                + "': extend the root or a module");
+      }
+    } else if (requireInheritedTables().stream()
+        .anyMatch(parent -> parent.getTableType() == TableType.MODULE)) {
+      throw new MolgenisException(
+          "Table '" + getTableName() + "' cannot extend a module: only a module can");
     }
   }
 

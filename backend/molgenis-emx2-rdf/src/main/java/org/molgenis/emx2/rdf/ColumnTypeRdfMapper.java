@@ -45,6 +45,8 @@ public abstract class ColumnTypeRdfMapper {
           entry(ColumnType.JSON, RdfColumnType.STRING),
           entry(ColumnType.ENUM, RdfColumnType.STRING),
           entry(ColumnType.ENUM_ARRAY, RdfColumnType.STRING),
+          entry(ColumnType.MODULE, RdfColumnType.SKIP),
+          entry(ColumnType.MODULE_ARRAY, RdfColumnType.SKIP),
 
           // NUMERIC
           entry(ColumnType.INT, RdfColumnType.INT),

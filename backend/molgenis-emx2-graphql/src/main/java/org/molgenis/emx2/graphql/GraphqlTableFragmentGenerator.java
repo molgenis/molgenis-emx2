@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.PermissionEvaluator;
 import org.molgenis.emx2.Schema;
@@ -102,15 +103,21 @@ public final class GraphqlTableFragmentGenerator {
     if (rowShape) {
       return rowColumns(table, depth);
     }
-    return depth == 0 ? table.getPrimaryKeyColumns() : table.getStoredColumns();
+    return depth == 0 ? table.getPrimaryKeyColumns() : storedColumnsWithModules(table);
+  }
+
+  private static List<Column> storedColumnsWithModules(TableMetadata table) {
+    return Stream.concat(
+            table.getStoredColumns().stream(),
+            table.getColumnsOfModules().stream().filter(column -> !column.isRefback()))
+        .toList();
   }
 
   public static List<Column> rowColumns(TableMetadata table) {
-    return table.getColumnsIncludingSubclasses().stream()
+    return table.getColumnsIncludingSubclassesAndModulesExcludingHeadings().stream()
         .filter(
             column ->
-                !column.isHeading()
-                    && !column.isRefback()
+                !column.isRefback()
                     && (!column.isSystemColumn()
                         || MG_TABLECLASS.equals(column.getName())
                         || MG_DRAFT.equals(column.getName())))

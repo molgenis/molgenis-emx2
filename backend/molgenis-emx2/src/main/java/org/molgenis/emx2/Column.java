@@ -119,6 +119,16 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
     return allowedValues;
   }
 
+  /** A module column without allowedValues allows every module of its table. */
+  public String[] getEffectiveAllowedValues() {
+    if (allowedValues == null && getColumnType().isModule()) {
+      return getTable().getModuleTables().stream()
+          .map(TableMetadata::getTableName)
+          .toArray(String[]::new);
+    }
+    return allowedValues;
+  }
+
   public Column setAllowedValues(String... allowedValues) {
     this.allowedValues = allowedValues;
     return this;

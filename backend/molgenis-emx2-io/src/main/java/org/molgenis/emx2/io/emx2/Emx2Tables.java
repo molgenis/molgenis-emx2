@@ -24,6 +24,7 @@ public final class Emx2Tables {
 
   private static void outputTable(TableStore store, Table table, boolean includeSystemColumns) {
     TableMetadata metadata = table.getMetadata();
+    DownloadColumns.requireDownloadable(metadata);
     List<String> downloadColumnNames =
         table.getMetadata().getDownloadColumnNames().stream()
             .filter(
@@ -55,7 +56,11 @@ public final class Emx2Tables {
   }
 
   private static boolean isFileType(Column c, TableMetadata metadata) {
-    Column metaDataColumn = metadata.getColumn(c.getName());
+    Column metaDataColumn =
+        metadata.getColumnsIncludingModules().stream()
+            .filter(column -> column.getName().equals(c.getName()))
+            .findFirst()
+            .orElse(null);
     return (metaDataColumn == null && c.getName().endsWith(FILE_FILENAME))
         || (metaDataColumn != null && !metaDataColumn.isFile());
   }

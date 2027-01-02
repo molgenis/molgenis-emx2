@@ -1330,6 +1330,45 @@ class TestRowLevelSecurity {
   }
 
   @Test
+  void rowLevelGrantOnRootAppliesToWritesThroughSubclass() {
+    database.becomeAdmin();
+    Schema schema = database.dropCreateSchema("TestRlsInheritWrites");
+    schema.create(table("Sample").add(column("id").setPkey()));
+    schema.create(table("Biopsy").setInheritName("Sample").add(column("depth")));
+    for (String role : List.of("TeamA", "TeamB")) {
+      schema.createRole(role);
+      schema.grant(
+          role,
+          new TablePermission("Sample").select(true).update(true).delete(true).rowLevel(true));
+    }
+    schema.addMember(USER_TEAM_A, "TeamA");
+    schema
+        .getTable("Biopsy")
+        .insert(
+            new Row().set("id", "a1").set("depth", "10").set(MG_ROLES, new String[] {"TeamA"}),
+            new Row().set("id", "a2").set("depth", "10").set(MG_ROLES, new String[] {"TeamA"}),
+            new Row().set("id", "b1").set("depth", "20").set(MG_ROLES, new String[] {"TeamB"}));
+
+    database.setActiveUser(USER_TEAM_A);
+    try {
+      Table biopsy = database.getSchema(schema.getName()).getTable("Biopsy");
+      biopsy.update(
+          new Row().set("id", "a1").set("depth", "11"),
+          new Row().set("id", "b1").set("depth", "99"));
+      biopsy.delete(new Row().set("id", "a2"), new Row().set("id", "b1"));
+    } finally {
+      database.becomeAdmin();
+    }
+
+    assertEquals(
+        List.of("a1 11", "b1 20"),
+        database.getSchema(schema.getName()).getTable("Biopsy").retrieveRows().stream()
+            .map(row -> row.getString("id") + " " + row.getString("depth"))
+            .sorted()
+            .toList());
+  }
+
+  @Test
   void rlsGrantPropagatesAcrossMultiLevelChain() {
     database.becomeAdmin();
     String grand = "Grand";

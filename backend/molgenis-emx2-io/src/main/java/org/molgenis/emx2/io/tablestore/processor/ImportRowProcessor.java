@@ -36,7 +36,7 @@ public class ImportRowProcessor implements RowProcessor {
     int index = 0;
     List<Row> importBatch = new ArrayList<>();
     List<Row> deleteBatch = new ArrayList<>();
-    List<Column> columns = table.getMetadata().getColumns();
+    List<Column> columns = table.getMetadata().getColumnsIncludingModules();
 
     while (iterator.hasNext()) {
       Row row = iterator.next();

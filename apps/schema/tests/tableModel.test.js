@@ -253,6 +253,23 @@ test("a column changed away from enum does not save its allowed values", async (
   assert.ok(!("allowedValues" in table.columns[1]));
 });
 
+test("a module column saves its list of modules", async () => {
+  const { toSaveTables } = await import(moduleUrl);
+  const [table] = toSaveTables(
+    saveColumns([
+      { name: "a", table: "T", columnType: "MODULE", allowedValues: ["M1"] },
+      {
+        name: "b",
+        table: "T",
+        columnType: "MODULE_ARRAY",
+        allowedValues: ["M1", "M2"],
+      },
+    ])
+  );
+  assert.deepStrictEqual(table.columns[0].allowedValues, ["M1"]);
+  assert.deepStrictEqual(table.columns[1].allowedValues, ["M1", "M2"]);
+});
+
 test("a column keeps only the displays its type allows", async () => {
   const { toSaveTables } = await import(moduleUrl);
   const [table] = toSaveTables(
