@@ -8,6 +8,8 @@ import graphql.ExecutionResult;
 import graphql.GraphQL;
 import graphql.GraphQLError;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Database;
@@ -53,5 +55,32 @@ class GraphqlExecutorTest {
     assertEquals(rawErrors.get(0).getMessage(), exception.getMessage());
     assertEquals(1, exception.getSuppressed().length);
     assertEquals(rawErrors.get(1).getMessage(), exception.getSuppressed()[0].getMessage());
+  }
+
+  @Test
+  void variableOfWrongType_errorNamesExpectedAndGivenType() {
+    GraphqlExecutor schemaGraphql =
+        new GraphqlExecutor(TestDatabaseFactory.getTestDatabase().getSchema(SCHEMA_NAME));
+    Map<String, Object> column = Map.of("name", "flag", "columnType", "STRING", "required", true);
+    Map<String, Object> table = Map.of("name", "Wrong", "columns", List.of(column));
+
+    Locale defaultLocale = Locale.getDefault();
+    Locale.setDefault(Locale.GERMAN);
+    MolgenisException exception;
+    try {
+      exception =
+          assertThrows(
+              MolgenisException.class,
+              () ->
+                  schemaGraphql.executeWithoutSession(
+                      "mutation($tables:[MolgenisTableInput]){change(tables:$tables){message}}",
+                      Map.of("tables", List.of(table))));
+    } finally {
+      Locale.setDefault(defaultLocale);
+    }
+
+    assertEquals(
+        "Variable 'tables' has an invalid value: Expected a String input, but it was a 'Boolean'",
+        exception.getMessage());
   }
 }

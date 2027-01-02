@@ -192,7 +192,7 @@
               <div class="col-4" v-if="column.columnType !== 'CONSTANT'">
                 <InputSelect
                   id="column_key"
-                  v-model="column.key"
+                  v-model.number="column.key"
                   :options="[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]"
                   label="key"
                 />
@@ -545,7 +545,8 @@ export default {
       this.modalVisible = false;
     },
     setRequired() {
-      this.column.required = this.requiredSelect;
+      this.column.required =
+        this.requiredSelect === null ? null : String(this.requiredSelect);
     },
     displayOptions,
     refLinkCandidates() {

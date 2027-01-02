@@ -144,6 +144,8 @@ public class GraphqlExecutor {
         graphql.execute(
             ExecutionInput.newExecutionInput(query)
                 .graphQLContext(graphQLContext)
+                // ROOT: there is no _en bundle, so ENGLISH would fall back to the JVM locale
+                .locale(Locale.ROOT)
                 .variables(variables == null ? Map.of() : variables)
                 .build());
 

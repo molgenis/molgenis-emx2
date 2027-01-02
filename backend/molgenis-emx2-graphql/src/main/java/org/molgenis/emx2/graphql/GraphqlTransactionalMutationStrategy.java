@@ -79,12 +79,11 @@ class GraphqlTransactionalMutationStrategy extends AsyncSerialExecutionStrategy 
   }
 
   @Override
-  protected CompletableFuture<ExecutionResult> resolveField(
-      ExecutionContext context, ExecutionStrategyParameters parameters) {
+  protected Object fetchField(ExecutionContext context, ExecutionStrategyParameters parameters) {
     if (context.getGraphQLContext().hasKey(Schema.class) && !context.getErrors().isEmpty()) {
-      return CompletableFuture.completedFuture(new ExecutionResultImpl(null, List.of()));
+      return null;
     }
-    return super.resolveField(context, parameters);
+    return super.fetchField(context, parameters);
   }
 
   private static List<String> mutationFieldNames(ExecutionStrategyParameters parameters) {
