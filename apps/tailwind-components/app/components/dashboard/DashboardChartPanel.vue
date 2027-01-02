@@ -31,6 +31,7 @@ import {
   buildTotalQuery,
   GROUP_BY_PAGE_SIZE,
 } from "../../utils/dashboard/query";
+import { pieLayout } from "../../utils/dashboard/pieLayout";
 import { countTitle } from "../../utils/dashboard/pivot";
 import { categoricalColors, mutedColor } from "../../utils/viz";
 import Button from "../Button.vue";
@@ -93,23 +94,33 @@ const areaRoom = computed(() =>
 const pieSlot = useTemplateRef<HTMLElement>("pieSlot");
 const { width: pieSlotWidth } = useElementSize(pieSlot);
 const { height: pieRootHeight } = useElementSize(pieRoot);
-const MIN_PIE_HEIGHT = 100;
 const PIE_MARGIN = 10;
 const LABEL_CHAR_WIDTH = 9;
-const overhead = ref<number | null>(null);
+const chrome = ref<number | null>(null);
+const legendShown = ref(0);
+const legendNatural = ref(0);
 const legendBeside = computed(
   () => areaRoom.value > 0 && areaWidth.value > areaRoom.value * 1.5
 );
 
+const measureLegend = () => {
+  const list = pieRoot.value?.querySelector("ul");
+  legendShown.value = list?.offsetHeight ?? 0;
+  legendNatural.value = list?.scrollHeight ?? 0;
+};
 const findPieRoot = () => {
   pieRoot.value =
     chartBox.value?.querySelector<HTMLElement>("[data-pie-root]") ?? null;
+  measureLegend();
 };
 onMounted(findPieRoot);
 onUpdated(findPieRoot);
 
 watch(pieRootHeight, (drawn) => {
-  if (drawn > 0) overhead.value = drawn - pieHeight.value;
+  if (drawn > 0) {
+    measureLegend();
+    chrome.value = drawn - pieHeight.value - legendShown.value;
+  }
 });
 
 const labelRoom = computed(
@@ -119,12 +130,17 @@ const labelRoom = computed(
     LABEL_CHAR_WIDTH
 );
 
-const pieHeight = computed(() => {
-  if (overhead.value === null || areaRoom.value <= 0) return 320;
-  const widthCap = pieSlotWidth.value - 2 * (labelRoom.value - PIE_MARGIN);
-  const fit = Math.min(areaRoom.value - overhead.value, widthCap);
-  return Math.max(MIN_PIE_HEIGHT, Math.round(fit));
-});
+const pieRoomOf = computed(() =>
+  chrome.value === null || areaRoom.value <= 0
+    ? null
+    : pieLayout({
+        areaRoom: areaRoom.value,
+        chrome: chrome.value,
+        legend: legendNatural.value,
+        widthCap: pieSlotWidth.value - 2 * (labelRoom.value - PIE_MARGIN),
+      })
+);
+const pieHeight = computed(() => pieRoomOf.value?.pieHeight ?? 320);
 const barRow = computed(() =>
   barData.value.some((bar) => bar.xValue.length > 28) ? 48 : 36
 );
@@ -320,7 +336,9 @@ const barData = computed(() =>
             ref="chartArea"
             class="chart relative isolate min-h-24 flex-none"
             :style="
-              chartKind === 'pie' ? undefined : { height: `${barsHeight}px` }
+              chartKind === 'pie'
+                ? { '--legend-max': `${pieRoomOf?.legendMax ?? 72}px` }
+                : { height: `${barsHeight}px` }
             "
           >
             <div
@@ -425,7 +443,7 @@ const barData = computed(() =>
   width: 100%;
 }
 .chart :deep(ul) {
-  max-height: 4.5rem;
+  max-height: var(--legend-max, 4.5rem);
   overflow-y: auto;
 }
 </style>
