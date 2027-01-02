@@ -386,7 +386,7 @@ class TestGraphqlAdminFields {
     Map<String, Object> updateUser = new HashMap<>();
     updateUser.put("email", TEST_PERSOON.value());
     updateUser.put("password", "12345678");
-    updateUser.put("enabled", "false");
+    updateUser.put("enabled", false);
 
     List<Map<String, String>> revokedRoles = new ArrayList<>();
     Map<String, String> revokedRole = new HashMap<>();
